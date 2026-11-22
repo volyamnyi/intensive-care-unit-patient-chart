@@ -104,6 +104,13 @@ final class PrescriptionPdfPrintModel {
     record Group(Order order, int number, String label, Map<Integer, Cell> slots) { }
 
     static Group group(Order order, int number, LocalDate week, List<Cell> cells) {
+        List<String> plannedDoses = cells.stream()
+                .flatMap(cell -> cell.parts().stream())
+                .filter(part -> part.planned() || part.cancelled())
+                .map(Part::dose)
+                .filter(PrescriptionPdfSnapshot::present)
+                .distinct()
+                .toList();
         List<String> labels = new ArrayList<>();
         add(labels, "", order.name());
         if (labels.isEmpty()) {
@@ -111,6 +118,9 @@ final class PrescriptionPdfPrintModel {
         }
         add(labels, "", order.method());
         add(labels, "", order.regime());
+        if (plannedDoses.size() == 1) {
+            add(labels, "Планова доза: ", plannedDoses.getFirst());
+        }
         Map<Integer, Cell> slots = new LinkedHashMap<>();
         for (Cell cell : cells) {
             if (cell.periodIndex() >= 0) {
