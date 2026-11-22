@@ -196,6 +196,20 @@ class ProsthesisRepositoryTest {
         assertThat(upper.getProductType()).isEqualTo(ProductType.UPPER_LIMB);
         assertThat(upper.getStatus()).isEqualTo(TemplateStatus.ACTIVE);
 
+        FlowTemplate upperDraft = templateRepository
+                .findById(UUID.fromString("c0000004-0000-0000-0000-000000000004"))
+                .orElseThrow();
+        assertThat(upperDraft.getName()).isEqualTo("TP-UL-02");
+        assertThat(upperDraft.getProductType()).isEqualTo(ProductType.UPPER_LIMB);
+        assertThat(upperDraft.getStatus()).isEqualTo(TemplateStatus.DRAFT);
+        List<TemplateStage> upperDraftStages = stageRepository.findByTemplateIdOrderByOrderIndex(upperDraft.getId());
+        assertThat(upperDraftStages).hasSize(10);
+        assertThat(upperDraftStages).extracting(TemplateStage::getOrderIndex)
+                .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        assertThat(upperDraftStages.stream()
+                .map(stage -> stepRepository.findByStageIdOrderByOrderIndex(stage.getId()).size())
+                .toList()).containsExactly(3, 2, 2, 3, 2, 2, 2, 2, 2, 1);
+
         FlowTemplate lower = templateRepository
                 .findById(UUID.fromString("c0000003-0000-0000-0000-000000000003"))
                 .orElseThrow();

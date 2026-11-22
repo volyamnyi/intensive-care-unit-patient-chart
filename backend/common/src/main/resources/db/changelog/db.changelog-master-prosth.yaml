@@ -53,3 +53,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: prosth/038-ll-step1-optional.sql
+  - include:
+      relativeToChangelogFile: true
+      file: prosth/039-default-ul02-template.sql
