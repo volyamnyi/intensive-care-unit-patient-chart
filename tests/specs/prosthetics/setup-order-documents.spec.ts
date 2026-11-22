@@ -6,7 +6,7 @@ const PROSTH = `${API}/prosthesis-manufacturing`;
 
 /**
  * MIS-stub note: every GET /orders/documents and every POST /provision costs
- * one stub round-trip for `spiDocumentProsthesCheck`, and GET /patients one
+ * upper/lower document-procedure stub round-trips, and GET /patients one
  * stub-roster fetch. This file therefore fetches the shared fixtures ONCE in
  * beforeAll — one login, one documents snapshot for patient 13373, one
  * patients snapshot — and all three tests reuse them. Only the calls under

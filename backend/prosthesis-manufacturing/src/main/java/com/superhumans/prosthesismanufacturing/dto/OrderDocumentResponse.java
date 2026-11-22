@@ -5,7 +5,7 @@ import lombok.experimental.FieldDefaults;
 
 /**
  * Read-only link to the order document hosted in MIS. Resolved by
- * {@code spiDocumentProsthesCheck} (real mode) or the legacy
+ * limb-specific document SPI (real mode) or the legacy
  * document-list envelope. The application never generates
  * or proxies PDF bytes — the client opens {@link #documentUrl} directly.
  */

@@ -74,7 +74,7 @@ class MisRealHttpChainTest {
             ]}""";
 
     private static final String DOCUMENT_ENVELOPE = """
-            {"spiDocumentProsthesCheck":[
+            {"spiDocumentUpperProsthesCheck":[
               {"documentTemplateID":120,"documentName":"Prosthetic Order"}
             ]}""";
 
@@ -170,7 +170,7 @@ class MisRealHttpChainTest {
         assertThat(docs).hasSize(1);
         assertThat(docs.get(0).getDocumentTemplateId()).isEqualTo(120L);
         JsonNode runJson = mapper.readTree(runHits.get(0).body);
-        assertThat(runJson.get("name").asText()).isEqualTo("spiDocumentProsthesCheck");
+        assertThat(runJson.get("name").asText()).isEqualTo("spiDocumentUpperProsthesCheck");
         assertThat(hasParam(runJson, "PatientID", "900001")).isTrue();
     }
 

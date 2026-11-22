@@ -41,7 +41,7 @@ import java.util.UUID;
 
 /**
  * Prosthetics flow reports. The order document itself is owned by MIS
- * (see {@code spiDocumentProsthesCheck.documentUrl}); the application only
+ * (see limb-specific document SPI {@code documentUrl}); the application only
  * generates the executed-process final report and the failure report.
  */
 @Service

@@ -30,7 +30,7 @@ java -jar backend/app/target/app-*.jar
 | Метод/шлях | Вхід | Вихід |
 |---|---|---|
 | `POST /token` | form: `grant_type=password`, `username={login}@@@{guid}`, `password=*` | `{access_token, token_type, expires_in, login}` |
-| `POST /api/run` | JSON `{name, params:[{name,value}], installationId}` + `Authorization: Bearer *` | `{spiPatientProsthesCheck:[...]}` / `{spiDocumentProsthesCheck:[...]}` / `{medicineItemKindDetails:[...]}` |
+| `POST /api/run` | JSON `{name, params:[{name,value}], installationId}` + `Authorization: Bearer *` | `{spiPatientProsthesCheck:[...]}` / `{spiDocumentUpperProsthesCheck:[...]}` / `{spiDocumentLowerProsthesCheck:[...]}` / `{medicineItemKindDetails:[...]}` |
 | `GET/HEAD /doc/<id>` | відомі id з фікстур | `200` плейсхолдер (probe `DocumentUrlAvailability` + `iframe` review-сторінки); невідомі → `404` |
 | `GET /health` | — | `200 {"status":"ok"}` |
 

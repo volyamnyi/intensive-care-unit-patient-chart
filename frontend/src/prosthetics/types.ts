@@ -296,7 +296,7 @@ export interface ProstheticsDraft {
   misDocumentTemplateName?: string | null;
 }
 
-/** MIS limb-prosthesis order document (spiDocumentProsthesCheck, templates 120/121). */
+/** MIS limb-prosthesis order document (upper/lower SPI procedures, templates 120/121). */
 export interface MisOrderDocument {
   documentId?: number;
   documentName?: string;
@@ -307,7 +307,7 @@ export interface MisOrderDocument {
   documentUrl?: string;
   patientId?: number;
   orderDate?: string;
-  /** Blank/order number from spiDocumentProsthesCheck (#283); absent stays undefined — never synthesised. */
+  /** Blank/order number from MIS (#283); absent stays undefined — never synthesised. */
   orderNumber?: string;
   patientFullName?: string;
   patientAddress?: string;

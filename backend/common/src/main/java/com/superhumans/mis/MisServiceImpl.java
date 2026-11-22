@@ -42,7 +42,8 @@ public class MisServiceImpl implements MisService {
     private final MeterRegistry meterRegistry;
 
     static final String SPI_PATIENT_PROCEDURE = "spiPatientProsthesCheck";
-    static final String SPI_DOCUMENT_PROCEDURE = "spiDocumentProsthesCheck";
+    static final String SPI_UPPER_DOCUMENT_PROCEDURE = "spiDocumentUpperProsthesCheck";
+    static final String SPI_LOWER_DOCUMENT_PROCEDURE = "spiDocumentLowerProsthesCheck";
     static final String SPI_MEDICINE_PROCEDURE = "spiMedicineItemKindDetails";
 
     @Override
@@ -118,17 +119,20 @@ public class MisServiceImpl implements MisService {
         if (patientId == null) {
             return List.of();
         }
-        JsonNode response = misApiClient.callMethod(
-                SPI_DOCUMENT_PROCEDURE,
-                new MisApiClient.Param("PatientID", String.valueOf(patientId))
-        );
+        MisApiClient.Param patientParam =
+                new MisApiClient.Param("PatientID", String.valueOf(patientId));
+        JsonNode upperResponse = misApiClient.callMethod(SPI_UPPER_DOCUMENT_PROCEDURE, patientParam);
+        JsonNode lowerResponse = misApiClient.callMethod(SPI_LOWER_DOCUMENT_PROCEDURE, patientParam);
         auditService.logAction("MIS", null, "GET_PATIENT_DOCUMENTS", getUserId());
-        return parseDocumentList(response);
+        List<DocumentMisDTO> documents = new ArrayList<>();
+        documents.addAll(parseDocumentList(upperResponse, SPI_UPPER_DOCUMENT_PROCEDURE));
+        documents.addAll(parseDocumentList(lowerResponse, SPI_LOWER_DOCUMENT_PROCEDURE));
+        return documents;
     }
 
-    private List<DocumentMisDTO> parseDocumentList(JsonNode response) {
+    private List<DocumentMisDTO> parseDocumentList(JsonNode response, String procedure) {
         JsonNode list = firstNonEmptyArray(
-                response, SPI_DOCUMENT_PROCEDURE, "documentList", "documents");
+                response, procedure, "documentList", "documents");
         if (list == null) {
             return List.of();
         }

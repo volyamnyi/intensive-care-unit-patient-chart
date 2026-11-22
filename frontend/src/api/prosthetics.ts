@@ -47,7 +47,7 @@ export const prostheticsOrderApi = {
   listByPatient: (patientId: string) => client.get<ProstheticsOrder[]>(`${BASE}/orders`, { params: { patientId } }),
   /**
    * MIS limb-prosthesis order documents for setup step 2
-   * (spiDocumentProsthesCheck narrowed to templates 120/121, 404 URLs excluded).
+   * (upper/lower limb document procedures narrowed to templates 120/121, 404 URLs excluded).
    * The picked documentUrl feeds step 3 (review).
    */
   listMisDocuments: (patientId: string, signal?: AbortSignal) =>

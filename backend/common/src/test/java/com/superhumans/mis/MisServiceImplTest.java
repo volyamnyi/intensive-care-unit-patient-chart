@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -62,10 +63,11 @@ class MisServiceImplTest {
     }
 
     private void stubDocumentList(String wrapperJson) {
-        // MisServiceImpl.getPatientDocuments passes one Param (PatientID -> patientId),
-        // so the double must match the varargs overload — a parameterless stub would
-        // return an empty list for the real call and mask the parsing under test.
-        when(client.callMethod(eq(MisServiceImpl.SPI_DOCUMENT_PROCEDURE), any(MisApiClient.Param.class)))
+        String procedure = wrapperJson.contains("spiDocumentLowerProsthesCheck")
+                || wrapperJson.contains("\"documentTemplateID\":121")
+                ? MisServiceImpl.SPI_LOWER_DOCUMENT_PROCEDURE
+                : MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE;
+        when(client.callMethod(eq(procedure), any(MisApiClient.Param.class)))
                 .thenReturn(json(wrapperJson));
     }
 
@@ -424,7 +426,7 @@ class MisServiceImplTest {
     @Test
     void getPatientDocuments_parsesFields_andReturnsEmptyForNullId() {
         stubDocumentList("""
-                {"spiDocumentProsthesCheck":[
+                {"spiDocumentUpperProsthesCheck":[
                   {"documentTemplateID":120,"documentName":"Prosthetic Order",
                    "patientDepartmentID":19,"documentUserLogin":"doctorn123",
                    "patientFullName":"Snihko Ivan Petrovych","age":45,
@@ -444,9 +446,36 @@ class MisServiceImplTest {
     }
 
     @Test
+    void getPatientDocuments_callsBothLimbProcedures_andCombinesTheirResults() {
+        when(client.callMethod(eq(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE),
+                any(MisApiClient.Param.class)))
+                .thenReturn(json("""
+                        {"spiDocumentUpperProsthesCheck":[
+                          {"documentTemplateId":120,"documentId":10}
+                        ]}
+                        """));
+        when(client.callMethod(eq(MisServiceImpl.SPI_LOWER_DOCUMENT_PROCEDURE),
+                any(MisApiClient.Param.class)))
+                .thenReturn(json("""
+                        {"spiDocumentLowerProsthesCheck":[
+                          {"documentTemplateId":121,"documentId":11}
+                        ]}
+                        """));
+
+        List<DocumentMisDTO> docs = service.getPatientDocuments(13373L);
+
+        assertThat(docs).extracting(DocumentMisDTO::getDocumentTemplateId)
+                .containsExactly(120L, 121L);
+        verify(client).callMethod(eq(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE),
+                any(MisApiClient.Param.class));
+        verify(client).callMethod(eq(MisServiceImpl.SPI_LOWER_DOCUMENT_PROCEDURE),
+                any(MisApiClient.Param.class));
+    }
+
+    @Test
     void getPatientDocuments_parsesOrderNumber_andLeavesNullWhenAbsent() {
         stubDocumentList("""
-                {"spiDocumentProsthesCheck":[
+                {"spiDocumentLowerProsthesCheck":[
                   {"documentTemplateID":121,"orderNumber":"BZ-2026-0042"},
                   {"documentTemplateID":121,"documentNumber":77123},
                   {"documentTemplateID":121}
@@ -467,7 +496,9 @@ class MisServiceImplTest {
 
     @Test
     void getPatientDocuments_returnsEmpty_whenNoDocumentArray() {
-        when(client.callMethod(eq(MisServiceImpl.SPI_DOCUMENT_PROCEDURE), any(MisApiClient.Param.class)))
+        when(client.callMethod(eq(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE), any(MisApiClient.Param.class)))
+                .thenReturn(json("{\"otherKey\":[]}"));
+        when(client.callMethod(eq(MisServiceImpl.SPI_LOWER_DOCUMENT_PROCEDURE), any(MisApiClient.Param.class)))
                 .thenReturn(json("{\"otherKey\":[]}"));
         assertThat(service.getPatientDocuments(900001L)).isEmpty();
     }

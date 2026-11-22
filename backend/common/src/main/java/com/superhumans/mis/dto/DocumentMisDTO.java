@@ -25,12 +25,12 @@ public class DocumentMisDTO {
     String documentApproveStatusCode;
     String documentApproveStatusName;
     String documentExternalId;
-    /** Direct link to the MIS document (populated by spiDocumentProsthesCheck). */
+    /** Direct link to the MIS document (populated by the limb-specific document SPI). */
     String documentUrl;
     Long patientId;
     LocalDateTime orderDate;
     /**
-     * Order/blank number from {@code spiDocumentProsthesCheck} (issue #283).
+     * Order/blank number from the limb-specific document SPI (issue #283).
      * Parsed tolerantly (String or numeric JSON); absent/blank stays null —
      * no synthetic fallback is ever generated (MIS is read-only).
      */

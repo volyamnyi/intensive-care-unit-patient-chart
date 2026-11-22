@@ -21,7 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Setup step 2 (order selection): {@code spiDocumentProsthesCheck} documents
+ * Setup step 2 (order selection): upper/lower limb MIS document SPI results
  * narrow to limb-prosthesis templates with live URLs.
  */
 @ExtendWith(MockitoExtension.class)

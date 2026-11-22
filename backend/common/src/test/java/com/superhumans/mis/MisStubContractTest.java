@@ -49,13 +49,20 @@ class MisStubContractTest {
         when(client.callMethod(MisServiceImpl.SPI_MEDICINE_PROCEDURE))
                 .thenReturn(wrap("medicineItemKindDetails", fixtures.get("medicines")));
         when(client.callMethod(
-                        eq(MisServiceImpl.SPI_DOCUMENT_PROCEDURE), any(MisApiClient.Param.class)))
+                        any(String.class), any(MisApiClient.Param.class)))
                 .thenAnswer(invocation -> {
+                    String procedure = invocation.getArgument(0);
                     MisApiClient.Param param = invocation.getArgument(1);
                     JsonNode docs = fixtures.get("documentsByPatientId").get(param.value());
                     ObjectNode envelope = mapper.createObjectNode();
-                    envelope.set("spiDocumentProsthesCheck",
-                            docs != null && docs.isArray() ? docs : mapper.createArrayNode());
+                    long templateId = procedure.equals(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE) ? 120L : 121L;
+                    var filtered = mapper.createArrayNode();
+                    if (docs != null && docs.isArray()) {
+                        docs.forEach(doc -> {
+                            if (doc.path("documentTemplateId").asLong() == templateId) filtered.add(doc);
+                        });
+                    }
+                    envelope.set(procedure, filtered);
                     return envelope;
                 });
     }

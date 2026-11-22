@@ -13,7 +13,7 @@ import { testUser } from '../../helpers/test-users';
  * E2E for TP-LL-02 Step 1 autofill (issue #283): opening
  * «Зняття та внесення об'ємних розмірів» (e0000020) prefills the 12 header
  * fields of the measurement blank from the picked MIS limb-order document
- * (`spiDocumentProsthesCheck` via `GET .../orders/documents`), fills the
+ * (lower-limb MIS document procedure via `GET .../orders/documents`), fills the
  * date with the local today, renders mobility as a 5-option dropdown, and
  * never overwrites manual edits.
  *

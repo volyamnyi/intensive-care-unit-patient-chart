@@ -83,8 +83,10 @@ public interface MisService {
     List<MedicineMisDTO> searchMedicineCatalog(String keyword);
 
     /**
-     * Retrieves patient documents from MIS (real mode: {@code spiDocumentProsthesCheck}).
-     * Used to link order templates with MIS patient documents.
+     * Retrieves both upper- and lower-limb patient documents from MIS using
+     * {@code spiDocumentUpperProsthesCheck} and
+     * {@code spiDocumentLowerProsthesCheck}. Used to link order templates with
+     * MIS patient documents.
      */
     List<DocumentMisDTO> getPatientDocuments(Long patientId);
 }

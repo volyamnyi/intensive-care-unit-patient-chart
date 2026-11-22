@@ -31,12 +31,14 @@ const path = require('node:path');
 const querystring = require('node:querystring');
 
 const SPI_PATIENT_PROCEDURE = 'spiPatientProsthesCheck';
-const SPI_DOCUMENT_PROCEDURE = 'spiDocumentProsthesCheck';
+const SPI_UPPER_DOCUMENT_PROCEDURE = 'spiDocumentUpperProsthesCheck';
+const SPI_LOWER_DOCUMENT_PROCEDURE = 'spiDocumentLowerProsthesCheck';
 const SPI_MEDICINE_PROCEDURE = 'spiMedicineItemKindDetails';
 
 const KNOWN_PROCEDURES = new Set([
   SPI_PATIENT_PROCEDURE,
-  SPI_DOCUMENT_PROCEDURE,
+  SPI_UPPER_DOCUMENT_PROCEDURE,
+  SPI_LOWER_DOCUMENT_PROCEDURE,
   SPI_MEDICINE_PROCEDURE,
 ]);
 
@@ -184,8 +186,12 @@ function createServer({ port = 9099, fixtures = loadFixtures() } = {}) {
         }
         const patientId = paramValue(envelope.params, 'PatientID');
         const docs = (fixtures.documentsByPatientId || {})[patientId] || [];
+        const templateId = name === SPI_UPPER_DOCUMENT_PROCEDURE ? 120 : 121;
         return sendJson(res, 200, {
-          [SPI_DOCUMENT_PROCEDURE]: withBase(structuredClone(docs), base),
+          [name]: withBase(
+            structuredClone(docs.filter((doc) => doc.documentTemplateId === templateId)),
+            base,
+          ),
         });
       }
 

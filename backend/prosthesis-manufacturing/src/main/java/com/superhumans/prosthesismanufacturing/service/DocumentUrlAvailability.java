@@ -14,7 +14,7 @@ import java.time.Duration;
 
 /**
  * Liveness probe for MIS-hosted document URLs
- * ({@code spiDocumentProsthesCheck} → {@code documentUrl}).
+ * (limb-specific document SPI → {@code documentUrl}).
  * <p>
  * Contract (setup flow, order step): a document whose URL answers
  * <b>404</b> is excluded from the selection. Every other outcome —

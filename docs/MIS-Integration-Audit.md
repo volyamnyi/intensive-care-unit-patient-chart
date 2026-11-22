@@ -126,7 +126,7 @@ Unit + Integration + Playwright E2E → Green CI (6/6)
 | `spz`-метод | `MisService`-метод | Рішення | Фаза |
 |---|---|---|---|
 | `spzIBPatientSearch` | `searchPatients/getPatient` | Заміна → `spiPatientProsthesCheck` | #256 |
-| `spzIBDocumentList` | `getPatientDocuments` | Заміна → `spiDocumentProsthesCheck` | #257 |
+| `spzIBDocumentList` | `getPatientDocuments` | Заміна → upper/lower limb document SPI procedures | #257, #459, #460 |
 | `spzIBMedicineDictionary` | `searchMedicineCatalog` | Заміна → `spiMedicineItemKindDetails` | #258 |
 | `spzIBUserDetails` | `getUser/getDepartmentUsers` | Видалення + споживачі (`GET /api/users/{id}`, `resolveUserName`, `UserMisDTO`) | #264 (підготовка #257) |
 | `spzIBCompanyDetails` | `getDepartments` | Видалення + споживачі (`company[0]`, `DepartmentDTO`) | #264 |
@@ -143,7 +143,8 @@ getPatientDocuments/searchMedicineCatalog/sendPdf` (`sendPdf` — не `spz`, л
 ### Відкриті питання до власника MIS (блокери)
 
 (a) спека real API: base URL, `/token`+`/run`, формати `spiPatientProsthesCheck` /
-`spiDocumentProsthesCheck` / `spiMedicineItemKindDetails`, помилки, таймаути, rate limits;
+`spiDocumentUpperProsthesCheck` / `spiDocumentLowerProsthesCheck` /
+`spiMedicineItemKindDetails`, помилки, таймаути, rate limits;
 (b) мапінг відділень 19/27/37 проти реальних ID; (c) семантика 120/121, окремий метод
 для 120, URL-vs-байти; (d) dual-mode vs hard cutover + credentials у CI (раннери
 корпоративний MIS не бачать — real-сюїти локально з `SKIPPED`, прецедент LDAP);
@@ -177,7 +178,9 @@ getPatientDocuments/searchMedicineCatalog/sendPdf` (`sendPdf` — не `spz`, л
 
 ### Phase 4 — documents (issue #257, DONE)
 
-- `getPatientDocuments(patientId)` у real-режимі викликає `spiDocumentProsthesCheck`
+- `getPatientDocuments(patientId)` у real-режимі викликає
+  `spiDocumentUpperProsthesCheck` і `spiDocumentLowerProsthesCheck`, об'єднуючи
+  результати для наявних споживачів
   (константа `SPI_DOCUMENT_PROCEDURE`) з параметром `PatientID`; wiremock —
   `spzIBDocumentList` до cutover.
 - `DocumentMisDTO` розширено до цільової форми: `documentUrl`, `patientId`,

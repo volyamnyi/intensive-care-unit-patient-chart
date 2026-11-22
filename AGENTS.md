@@ -226,7 +226,7 @@ Updated `docs/Технічне завдання карта Інтенсивно�
 | Get patient by ID | ✅ ALLOWED (read) | `spiPatientProsthesCheck` |
 | Get all patients under treatment | ✅ ALLOWED (read) | `spiPatientProsthesCheck` |
 | Get medicine catalog | ✅ ALLOWED (read) | `spiMedicineItemKindDetails` |
-| Get patient documents | ✅ ALLOWED (read) | `spiDocumentProsthesCheck` |
+| Get patient documents | ✅ ALLOWED (read) | `spiDocumentUpperProsthesCheck`, `spiDocumentLowerProsthesCheck` |
 | Send PDF to MIS | ❌ FORBIDDEN (removed Phase 16, #269) | ex-`sendPdf()` — PDFs stay local, download/print in-module |
 | Create patient | ❌ FORBIDDEN | Any `*Create`/`*Save` write method — must never be called |
 | Create schedule/appointment | ❌ FORBIDDEN | Any `*Create`/`*Save` write method — must never be called |

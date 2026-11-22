@@ -5,7 +5,7 @@ import type { MisOrderDocument } from './types';
  * розмірів» (`e0000020`, issue #283).
  *
  * Pure, UI-free helpers: a MIS limb-order document
- * (`spiDocumentProsthesCheck` via `GET .../orders/documents`) is mapped onto
+ * (the lower-limb document SPI via `GET .../orders/documents`) is mapped onto
  * the 12 `LowerLimbMeasurementForm` header fields. The wizard orchestration
  * (WizardScreen) owns fetching + state; this module owns the mapping rules:
  *

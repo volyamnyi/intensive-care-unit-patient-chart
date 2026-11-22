@@ -68,7 +68,8 @@ class MisWriteBanTripwireTest {
         // Negative self-check: the patterns above must flag a synthetic
         // violation, so the tripwire cannot pass vacuously.
         assertThat(WRITE_PROCEDURE.matcher("callMethod(\"spiPatientSave\")").find()).isTrue();
-        assertThat(WRITE_PROCEDURE.matcher("spiDocumentProsthesCheck").find()).isFalse();
+        assertThat(WRITE_PROCEDURE.matcher("spiDocumentUpperProsthesCheck").find()).isFalse();
+        assertThat(WRITE_PROCEDURE.matcher("spiDocumentLowerProsthesCheck").find()).isFalse();
         assertThat(TRANSFER.matcher("sendPdf(bytes)").find()).isTrue();
     }
 

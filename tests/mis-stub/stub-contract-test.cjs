@@ -150,17 +150,17 @@ describe('mis-stub medicine procedure', () => {
 });
 
 describe('mis-stub document procedure', () => {
-  it('returns 120/121 documents with live URLs for patient 13373', async () => {
-    const res = await runProcedure('spiDocumentProsthesCheck', [
+  it('returns only upper-limb template 120 documents for patient 13373', async () => {
+    const res = await runProcedure('spiDocumentUpperProsthesCheck', [
       { name: 'PatientID', value: '13373' },
       ...loginParams,
     ]);
     assert.equal(res.status, 200);
-    const docs = (await res.json()).spiDocumentProsthesCheck;
-    assert.equal(docs.length, 2);
+    const docs = (await res.json()).spiDocumentUpperProsthesCheck;
+    assert.equal(docs.length, 1);
     assert.deepEqual(
       docs.map((d) => d.documentTemplateId).sort(),
-      [120, 121],
+      [120],
     );
     for (const d of docs) {
       assert.ok(String(d.documentUrl).startsWith(`${base}/doc/`), 'URL points at this stub');
@@ -169,12 +169,12 @@ describe('mis-stub document procedure', () => {
   });
 
   it('returns documents for seed patient 900002 (TP-LL-02 prefill)', async () => {
-    const res = await runProcedure('spiDocumentProsthesCheck', [
+    const res = await runProcedure('spiDocumentLowerProsthesCheck', [
       { name: 'PatientID', value: '900002' },
       ...loginParams,
     ]);
     assert.equal(res.status, 200);
-    const docs = (await res.json()).spiDocumentProsthesCheck;
+    const docs = (await res.json()).spiDocumentLowerProsthesCheck;
     assert.equal(docs.length, 1);
     assert.equal(docs[0].documentTemplateId, 121);
     assert.ok(docs[0].patientFullName);
@@ -182,12 +182,12 @@ describe('mis-stub document procedure', () => {
   });
 
   it('returns an empty array for patients without documents', async () => {
-    const res = await runProcedure('spiDocumentProsthesCheck', [
+    const res = await runProcedure('spiDocumentUpperProsthesCheck', [
       { name: 'PatientID', value: '10101' },
       ...loginParams,
     ]);
     assert.equal(res.status, 200);
-    assert.deepEqual((await res.json()).spiDocumentProsthesCheck, []);
+    assert.deepEqual((await res.json()).spiDocumentUpperProsthesCheck, []);
   });
 });
 
@@ -224,11 +224,11 @@ describe('mis-stub strictness (drift detection)', () => {
 
 describe('mis-stub served documents', () => {
   it('serves known document URLs with 200 for GET and HEAD', async () => {
-    const docsRes = await runProcedure('spiDocumentProsthesCheck', [
+    const docsRes = await runProcedure('spiDocumentLowerProsthesCheck', [
       { name: 'PatientID', value: '13373' },
       ...loginParams,
     ]);
-    const docs = (await docsRes.json()).spiDocumentProsthesCheck;
+    const docs = (await docsRes.json()).spiDocumentLowerProsthesCheck;
     for (const d of docs) {
       assert.equal((await fetch(d.documentUrl)).status, 200);
       assert.equal((await fetch(d.documentUrl, { method: 'HEAD' })).status, 200);
