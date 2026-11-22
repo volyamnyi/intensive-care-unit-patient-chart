@@ -90,6 +90,30 @@ class TpLl02ValidationUnitTest {
                 .build();
     }
 
+    private SnapshotStep ul02MeasurementStep() {
+        return SnapshotStep.builder()
+                .id(UUID.fromString("e0000100-0000-0000-0000-000000000100"))
+                .name("Зняття мірок (з пацієнтом)")
+                .stepType("MEASUREMENT")
+                .mandatory(true)
+                .allowBackward(true)
+                .autoStartTimer(true)
+                .normDurationMin(20)
+                .elements(List.of())
+                .build();
+    }
+
+    private SnapshotStep ul02RequiredCheckboxStep() {
+        return SnapshotStep.builder()
+                .id(UUID.fromString("e0000101-0000-0000-0000-000000000101"))
+                .name("Виготовлення гіпсового негатива")
+                .stepType("CHECKLIST")
+                .mandatory(true)
+                .elements(List.of(
+                        SnapshotElement.builder().id(UUID.fromString("f0000401-0000-0000-0000-000000000401")).label("Гіпсовий негатив виготовлено").elementType("CHECKBOX").required(true).build()))
+                .build();
+    }
+
     private SnapshotStep measurementStepWithLegacySideNumbers() {
         return SnapshotStep.builder()
                 .id(UUID.fromString("e0000020-0000-0000-0000-000000000020"))
@@ -288,5 +312,100 @@ class TpLl02ValidationUnitTest {
                 {"f0000999-0000-0000-0000-000000000999": "150"}
                 """;
         assertThatCode(() -> service.validateValues(values, step)).doesNotThrowAnyException();
+    }
+
+    // Issue #463: UL-02 strict measurement validation (≥3 approved keys)
+    @Test
+    void ul02Measurement_zeroValuesFails() {
+        assertThatThrownBy(() -> service.validateValues("{}", ul02MeasurementStep()))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02Measurement_twoValuesFails() {
+        String values = "{\"chest_circumference\": \"18\", \"axilla_circumference\": \"24\"}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02MeasurementStep()))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02Measurement_threeValuesPasses() {
+        String values = "{\"chest_circumference\": \"18\", \"axilla_circumference\": \"24\", \"forearm_circumference\": \"20\"}";
+        assertThatCode(() -> service.validateValues(values, ul02MeasurementStep())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ul02Measurement_seventeenValuesPasses() {
+        StringBuilder sb = new StringBuilder("{");
+        String[] keys = {
+                "chest_circumference", "axilla_circumference", "epicondyle_circumference",
+                "forearm_circumference", "styloid_circumference", "acromion_to_epicondyle",
+                "epicondyle_to_thumb_tip", "axilla_to_epicondyle", "epicondyle_to_styloid",
+                "styloid_to_thumb_tip", "forearm_width", "cast_height_at_epicondyle",
+                "proximal_circumference", "distal_circumference", "distal_forearm_circumference",
+                "mid_forearm_circumference", "proximal_forearm_circumference"
+        };
+        for (int i = 0; i < keys.length; i++) {
+            if (i > 0) sb.append(",");
+            sb.append("\"").append(keys[i]).append("\":\"").append(10 + i).append("\"");
+        }
+        sb.append("}");
+        assertThatCode(() -> service.validateValues(sb.toString(), ul02MeasurementStep())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ul02Measurement_whitespaceOnlyFails() {
+        String values = "{\"chest_circumference\": \"   \", \"axilla_circumference\": \"\", \"forearm_circumference\": \"  \"}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02MeasurementStep()))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02Measurement_foreignKeysDoNotCount() {
+        String values = "{\"foo\": \"18\", \"bar\": \"24\", \"baz\": \"20\"}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02MeasurementStep()))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02Measurement_nonNumericValueFails() {
+        String values = "{\"chest_circumference\": \"abc\"}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02MeasurementStep()))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02Measurement_booleanValueFails() {
+        String values = "{\"chest_circumference\": true}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02MeasurementStep()))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    // Issue #463: strict required-checkbox validation for UL-02 snapshots
+    @Test
+    void ul02RequiredCheckbox_stringTrueFails() {
+        String values = "{\"f0000401-0000-0000-0000-000000000401\": \"true\"}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02RequiredCheckboxStep(), true))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02RequiredCheckbox_falseFails() {
+        String values = "{\"f0000401-0000-0000-0000-000000000401\": false}";
+        assertThatThrownBy(() -> service.validateValues(values, ul02RequiredCheckboxStep(), true))
+                .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+    }
+
+    @Test
+    void ul02RequiredCheckbox_truePasses() {
+        String values = "{\"f0000401-0000-0000-0000-000000000401\": true}";
+        assertThatCode(() -> service.validateValues(values, ul02RequiredCheckboxStep(), true)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ul02RequiredCheckbox_legacyStringTruePasses() {
+        String values = "{\"f0000401-0000-0000-0000-000000000401\": \"true\"}";
+        // Legacy (non-strict) keeps isBlank semantics: "true" is not blank → passes.
+        assertThatCode(() -> service.validateValues(values, ul02RequiredCheckboxStep(), false)).doesNotThrowAnyException();
     }
 }
