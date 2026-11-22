@@ -14,6 +14,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByLogin(String login);
     List<User> findAllByOrderByIdAsc();
 
+    @Query("select u.id as id, u.login as login from User u order by u.id")
+    List<UserLoginReference> findAllLoginReferences();
+
+    interface UserLoginReference {
+        Long getId();
+        String getLogin();
+    }
+
     @Query("select u.login from User u")
     List<String> findAllLogins();
 
