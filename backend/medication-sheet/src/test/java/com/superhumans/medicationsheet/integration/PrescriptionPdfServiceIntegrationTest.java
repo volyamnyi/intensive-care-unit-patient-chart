@@ -118,7 +118,7 @@ class PrescriptionPdfServiceIntegrationTest {
             String text = extractText(pdf);
             String flat = text.replaceAll("\\s+", " ");
             assertThat(flat).contains("Парацетамол");
-            assertThat(flat).contains("500 мг");
+            assertThat(flat).doesNotContain("500 мг", "Планова доза");
             assertThat(flat).contains("Тестовий Пацієнт");
             assertThat(flat).contains("25.07");
         }
