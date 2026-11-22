@@ -1,7 +1,6 @@
 package com.superhumans.medicationsheet.pdf;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -15,19 +14,15 @@ public record PrescriptionPdfSnapshot(LocalDate firstDay, List<Row> rows) {
     public record Order(UUID id, int sortOrder, String name, String method, String regime) { }
 
     public record Part(UUID id, UUID dayId, String period, String dose, boolean planned,
-                       boolean cancelled, boolean completed, boolean finished, boolean hasAttribution) {
+                       boolean cancelled, boolean completed, boolean finished, String doctorName, String nurseName) {
         boolean meaningful() {
-            return planned || cancelled || completed || finished || present(dose) || hasAttribution;
+            return planned || cancelled || completed || finished || present(dose)
+                    || present(doctorName) || present(nurseName);
         }
     }
 
-    public record Execution(UUID id, UUID partId, UUID executedBy, String status, String actualDose,
-                            LocalDateTime administeredAt, LocalDateTime dispensedAt, boolean manual,
-                            LocalDateTime executedAt, String comment) {
-        static final Comparator<Execution> CHRONOLOGY = Comparator
-                .comparing(Execution::administeredAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(Execution::executedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(Execution::id);
+    public record Execution(UUID id, UUID partId, UUID executedBy, String status) {
+        static final Comparator<Execution> CHRONOLOGY = Comparator.comparing(Execution::id);
 
         boolean confirmed() {
             return status != null && "Completed".equalsIgnoreCase(status.strip());

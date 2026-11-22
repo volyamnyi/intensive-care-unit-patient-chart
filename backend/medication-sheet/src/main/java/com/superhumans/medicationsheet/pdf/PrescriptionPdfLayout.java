@@ -14,10 +14,11 @@ final class PrescriptionPdfLayout {
     static final float PAGE_W = 841.92f, PAGE_H = 594.96f;
     static final float LEFT = 15.25f, RIGHT = 827f, WIDTH = RIGHT - LEFT, U = WIDTH / 1620;
     static final float SLOT = 45 * U, PAIR = 60 * U, NAME = 250 * U;
-    static final float FONT = 6.25f, SIGN = 5f, LEADING = 7.05f, PAD = 1.3f;
+    static final float FONT = 6.25f, SIGN = 5f, LEADING = 7.05f, HEADER_LEADING = 8f, PAD = 1.3f;
     static final int SLOTS = 28, PAIRS = 12;
     private static final Pattern GRAPHEME = Pattern.compile("\\X");
     final PdfFont font = PdfFonts.regular();
+    final PdfFont boldFont = PdfFonts.bold();
 
     static float column(int col) {
         return LEFT + U * switch (col) {
@@ -46,8 +47,10 @@ final class PrescriptionPdfLayout {
 
     Geometry geometry(Header header, int page) {
         float top = page == 0 ? 30.29f : 15.25f;
-        float authority = Math.max(60 * U, textHeight(wrap(header.authority(), 730 * U - 2 * PAD)));
-        float institution = Math.max(65 * U, textHeight(wrap(institution(header), 730 * U - 2 * PAD)));
+        float authority = Math.max(60 * U, textHeight(wrap(header.authority(), 730 * U - 2 * PAD, boldFont),
+                HEADER_LEADING));
+        float institution = Math.max(65 * U, textHeight(wrap(institution(header), 730 * U - 2 * PAD, boldFont),
+                HEADER_LEADING));
         float patient = Math.max(60 * U, Math.max(textHeight(wrap(patient(header), 880 * U - 2 * PAD)),
                 textHeight(wrap(room(header), 350 * U - 2 * PAD))));
         float bodyTop = top + authority + institution + 40 * U + patient + (30 + 45 + 20) * U;
@@ -59,10 +62,7 @@ final class PrescriptionPdfLayout {
     }
 
     Block measure(PrescriptionPdfPrintModel.Group group) {
-        List<String> details = new ArrayList<>();
-        group.details().forEach(detail -> details.addAll(wrap(detail, WIDTH - 2 * PAD)));
-        return new Block(group.order().id(), group.number(), wrap(group.label(), NAME - 2 * PAD),
-                List.copyOf(details), group.slots());
+        return new Block(group.order().id(), group.number(), wrap(group.label(), NAME - 2 * PAD), group.slots());
     }
 
     static float lineHeight(int lines) {
@@ -73,17 +73,21 @@ final class PrescriptionPdfLayout {
         return lines.isEmpty() ? 0 : lineHeight(lines.size()) + 2 * PAD;
     }
 
+    static float textHeight(List<String> lines, float leading) {
+        return lines.isEmpty() ? 0 : lines.size() * leading + 2 * PAD;
+    }
+
     /** The name occupies the pair rectangle itself; box padding is not part of the glyph fit. */
     static float pairHeight(Block b) {
         return Math.max(PAIR, lineHeight(b.label().size()));
     }
 
-    static float height(Block b) {
-        return pairHeight(b) + textHeight(b.details());
-    }
-
     /** Greedy word wrapping; split a word only between Unicode graphemes. */
     List<String> wrap(String text, float width) {
+        return wrap(text, width, font);
+    }
+
+    List<String> wrap(String text, float width, PdfFont textFont) {
         if (!PrescriptionPdfSnapshot.present(text)) {
             return List.of();
         }
@@ -92,8 +96,8 @@ final class PrescriptionPdfLayout {
             StringBuilder line = new StringBuilder();
             float used = 0;
             for (String word : paragraph.strip().split("\\s+")) {
-                float advance = font.getWidth(word, FONT);
-                float space = line.isEmpty() ? 0 : font.getWidth(" ", FONT);
+                float advance = textFont.getWidth(word, FONT);
+                float space = line.isEmpty() ? 0 : textFont.getWidth(" ", FONT);
                 if (!line.isEmpty() && used + space + advance > width) {
                     result.add(line.toString());
                     line.setLength(0);
@@ -111,7 +115,7 @@ final class PrescriptionPdfLayout {
                     var graphemes = GRAPHEME.matcher(word);
                     while (graphemes.find()) {
                         String glyph = graphemes.group();
-                        float w = font.getWidth(glyph, FONT);
+                        float w = textFont.getWidth(glyph, FONT);
                         if (w > width) {
                             throw overflow();
                         }

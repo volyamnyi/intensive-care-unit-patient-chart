@@ -8,6 +8,7 @@ import com.itextpdf.kernel.pdf.PdfReader;
 import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.kernel.pdf.canvas.PdfCanvas;
 import com.superhumans.medicationsheet.pdf.PrescriptionPdfPagePlan.Block;
+import com.superhumans.medicationsheet.pdf.PrescriptionPdfPagePlan.SlotSignatures;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -83,11 +84,8 @@ public class PrescriptionPdfRenderer {
             float y = plan.geometry().bodyTop();
             for (var placed : plan.rows()) {
                 pair(placed.top(), placed.pairHeight(), placed.block());
-                details(placed.block().details(), placed.top() + placed.pairHeight());
-                y = placed.top() + placed.height();
+                y = placed.top() + placed.pairHeight();
             }
-            details(plan.footerNotes(), y);
-            y += textHeight(plan.footerNotes());
             float bottom = plan.geometry().footerTop();
             if (y > bottom + 0.01f) {
                 throw overflow();
@@ -107,8 +105,8 @@ public class PrescriptionPdfRenderer {
             var g = p.geometry();
             float top = g.top(), w = 730 * U, center = LEFT + w, right = LEFT + 1080 * U;
             float band = g.authorityHeight() + g.institutionHeight() + 40 * U;
-            wrappedCell(LEFT, top, w, g.authorityHeight(), h.authority());
-            wrappedCell(LEFT, top + g.authorityHeight(), w, g.institutionHeight(), institution(h));
+            wrappedCell(LEFT, top, w, g.authorityHeight(), h.authority(), layout.boldFont);
+            wrappedCell(LEFT, top + g.authorityHeight(), w, g.institutionHeight(), institution(h), layout.boldFont);
             float codeTop = top + band - 40 * U;
             box(LEFT, codeTop, w, 40 * U);
             String code = clean(h.edrpou());
@@ -116,9 +114,10 @@ public class PrescriptionPdfRenderer {
                 // An unverified code must never be truncated or padded into an official identifier.
                 throw new IllegalStateException("Invalid institution EDRPOU for printing");
             }
-            one(LEFT, codeTop, w - 128, 40 * U, "Ідентифікаційний код ЄДРПОУ", FONT);
+            text(LEFT, codeTop, w - 128, 40 * U, "Ідентифікаційний код ЄДРПОУ", FONT, false);
             for (int i = 0; i < 8; i++) {
-                cell(center - 128 + 16 * i, codeTop + 4, 16, 40 * U - 8, code.isEmpty() ? "" : code.substring(i, i + 1), FONT);
+                cell(center - 128 + 16 * i, codeTop + 4, 16, 40 * U - 8,
+                        code.isEmpty() ? "" : code.substring(i, i + 1), FONT, layout.boldFont);
             }
             box(center, top, 350 * U, band);
             if (h.logo()) {
@@ -129,11 +128,14 @@ public class PrescriptionPdfRenderer {
                 canvas.addImageFittedIntoRectangle(ImageDataFactory.create(logo), new Rectangle(
                         center + (350 * U - 150.4f) / 2, PAGE_H - top - (band + 23.6f) / 2, 150.4f, 23.6f), false);
             }
-            cell(right, top, RIGHT - right, 40 * U, "МЕДИЧНА ДОКУМЕНТАЦІЯ", FONT);
-            wrappedCell(right, top + 40 * U, RIGHT - right, 50 * U, "Форма первинної облікової документації\n№ 003-4/о");
-            wrappedCell(right, top + 90 * U, RIGHT - right, band - 90 * U, "ЗАТВЕРДЖЕНО\nНаказ МОЗ України\n29.05.2013 № 435");
+            cell(right, top, RIGHT - right, 40 * U, "МЕДИЧНА ДОКУМЕНТАЦІЯ", FONT, layout.boldFont);
+            wrappedCell(right, top + 40 * U, RIGHT - right, 50 * U,
+                    "Форма первинної облікової документації\n№ 003-4/о", layout.boldFont);
+            wrappedCell(right, top + 90 * U, RIGHT - right, band - 90 * U,
+                    "ЗАТВЕРДЖЕНО\nНаказ МОЗ України\n29.05.2013 № 435", layout.boldFont);
             float y = top + band;
-            wrappedCell(LEFT, y, 390 * U, g.patientHeight(), "Номер медичної картки\nстаціонарного хворого");
+            wrappedCell(LEFT, y, 390 * U, g.patientHeight(),
+                    "Номер медичної картки\nстаціонарного хворого\n" + clean(h.patientId()));
             wrappedCell(LEFT + 390 * U, y, 880 * U, g.patientHeight(), patient(h));
             wrappedCell(LEFT + 1270 * U, y, 350 * U, g.patientHeight(), room(h));
             y += g.patientHeight();
@@ -162,7 +164,7 @@ public class PrescriptionPdfRenderer {
         }
 
         private void roleGrid(float y, float height, String title, Map<Integer, PrescriptionPdfPrintModel.Cell> owners,
-                              List<String> footer) {
+                              List<SlotSignatures> footer) {
             cell(LEFT, y, NAME, height, title, FONT);
             float half = height / 2;
             for (int c = 1; c < SLOTS + 3; c++) {
@@ -170,35 +172,62 @@ public class PrescriptionPdfRenderer {
                 String up = c == 1 ? "Лікар" : (owner == null ? "" : owner.plan());
                 String down = c == 1 ? "Сестра" : (owner != null && owner.done() ? "+" : "");
                 if (footer != null && c >= 3) {
-                    down = footer.get(c - 3);
+                    SlotSignatures names = footer.get(c - 3);
+                    up = names.doctor();
+                    down = names.nurse();
                 }
                 float x = column(c), w = column(c + 1) - x;
-                cell(x, y, w, half, up, FONT);
-                cell(x, y + half, w, half, down, footer != null && c >= 3 ? SIGN : FONT);
+                if (footer != null && c >= 3) {
+                    signatureCell(x, y, w, half, up);
+                    signatureCell(x, y + half, w, half, down);
+                } else {
+                    cell(x, y, w, half, up, FONT);
+                    cell(x, y + half, w, half, down, FONT);
+                }
             }
         }
 
-        private void details(List<String> lines, float y) {
-            if (!lines.isEmpty()) {
-                float h = textHeight(lines);
-                box(LEFT, y, WIDTH, h);
-                lines(LEFT, y, WIDTH, h, lines, false);
+        private void signatureCell(float x, float y, float w, float h, String value) {
+            box(x, y, w, h);
+            if (value == null || value.isEmpty()) {
+                return;
             }
+            float available = w - 2 * PAD;
+            float widthAtOnePoint = layout.font.getWidth(value, 1f);
+            float size = Math.min(SIGN, available / widthAtOnePoint);
+            text(x, y, w, h, value, size, true);
         }
 
         private void wrappedCell(float x, float y, float w, float h, String text) {
+            wrappedCell(x, y, w, h, text, layout.font);
+        }
+
+        private void wrappedCell(float x, float y, float w, float h, String value,
+                com.itextpdf.kernel.font.PdfFont font) {
             box(x, y, w, h);
-            lines(x, y, w, h, layout.wrap(text, w - 2 * PAD), true);
+            float leading = font == layout.boldFont ? HEADER_LEADING : LEADING;
+            lines(x, y, w, h, layout.wrap(value, w - 2 * PAD, font), true, font, leading);
         }
 
         private void lines(float x, float y, float w, float h, List<String> lines, boolean center) {
-            if (lineHeight(lines.size()) > h + 0.01f) {
+            lines(x, y, w, h, lines, center, layout.font);
+        }
+
+        private void lines(float x, float y, float w, float h, List<String> lines, boolean center,
+                com.itextpdf.kernel.font.PdfFont font) {
+            float leading = font == layout.boldFont ? HEADER_LEADING : LEADING;
+            lines(x, y, w, h, lines, center, font, leading);
+        }
+
+        private void lines(float x, float y, float w, float h, List<String> lines, boolean center,
+                com.itextpdf.kernel.font.PdfFont font, float leading) {
+            if (lines.size() * leading > h + 0.01f) {
                 throw overflow();
             }
-            float top = y + (h - lines.size() * LEADING) / 2;
+            float top = y + (h - lines.size() * leading) / 2;
             for (String line : lines) {
-                text(x, top, w, LEADING, line, FONT, center);
-                top += LEADING;
+                text(x, top, w, leading, line, FONT, center, font);
+                top += leading;
             }
         }
 
@@ -214,6 +243,12 @@ public class PrescriptionPdfRenderer {
             one(x, y, w, h, value, size);
         }
 
+        private void cell(float x, float y, float w, float h, String value, float size,
+                com.itextpdf.kernel.font.PdfFont font) {
+            box(x, y, w, h);
+            text(x, y, w, h, value, size, true, font);
+        }
+
         private void one(float x, float y, float w, float h, String value, float size) {
             text(x, y, w, h, value, size, true);
         }
@@ -222,7 +257,14 @@ public class PrescriptionPdfRenderer {
             if (value.isEmpty()) {
                 return;
             }
-            var font = layout.font;
+            text(x, y, w, h, value, size, center, layout.font);
+        }
+
+        private void text(float x, float y, float w, float h, String value, float size, boolean center,
+                com.itextpdf.kernel.font.PdfFont font) {
+            if (value.isEmpty()) {
+                return;
+            }
             float width = font.getWidth(value, size);
             float ascent = font.getAscent(value, size), descent = font.getDescent(value, size);
             if (width > w - (center ? 0.5f : 2 * PAD) + 0.02f || ascent - descent > h + 0.01f

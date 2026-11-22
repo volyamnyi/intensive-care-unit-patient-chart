@@ -1,5 +1,6 @@
 package com.superhumans.medicationsheet.pdf;
 
+import com.superhumans.repository.core.UserRepository.UserLoginReference;
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +17,9 @@ class PrescriptionPdfUsernameResolverTest {
 
     @Test
     void executorLoginResolvesOnlyFromPrimaryExecutor() {
-        Map<UUID, String> index = PrescriptionPdfUsernameResolver.index(List.of("nurse1", "nurse2"));
+        Map<UUID, String> index = PrescriptionPdfUsernameResolver.indexUsers(List.of(
+                new UserLoginReferenceFixture(1L, "nurse1"),
+                new UserLoginReferenceFixture(2L, "nurse2")));
 
         assertThat(index).containsEntry(nameUuid("nurse1"), "nurse1")
                 .containsEntry(nameUuid("nurse2"), "nurse2");
@@ -25,10 +28,35 @@ class PrescriptionPdfUsernameResolverTest {
     }
 
     @Test
-    void collisionAndBlankAreUnresolved() {
-        UUID id = UUID.randomUUID();
-        Map<UUID, String> index = PrescriptionPdfUsernameResolver.index(List.of("", "  "));
+    void blankUsersAreIgnored() {
+        Map<UUID, String> index = PrescriptionPdfUsernameResolver.indexUsers(List.of(
+                new UserLoginReferenceFixture(1L, ""),
+                new UserLoginReferenceFixture(2L, "  ")));
 
-        assertThat(index.getOrDefault(id, "")).isEmpty();
+        assertThat(index).isEmpty();
+    }
+
+    @Test
+    void plannedDoctorIdAndExecutionLoginBothResolveToUsername() {
+        long userId = 42L;
+        String login = "doctor.test";
+
+        Map<UUID, String> index = PrescriptionPdfUsernameResolver.indexUsers(
+                List.of(new UserLoginReferenceFixture(userId, login)));
+
+        assertThat(index).containsEntry(nameUuid(login), login)
+                .containsEntry(nameUuid(Long.toString(userId)), login);
+    }
+
+    private record UserLoginReferenceFixture(Long id, String login) implements UserLoginReference {
+        @Override
+        public Long getId() {
+            return id;
+        }
+
+        @Override
+        public String getLogin() {
+            return login;
+        }
     }
 }

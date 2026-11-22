@@ -1,5 +1,6 @@
 package com.superhumans.medicationsheet.pdf;
 
+import com.superhumans.repository.core.UserRepository.UserLoginReference;
 import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.List;
@@ -10,15 +11,27 @@ import java.util.UUID;
 final class PrescriptionPdfUsernameResolver {
     private PrescriptionPdfUsernameResolver() { }
 
-    static Map<UUID, String> index(List<String> logins) {
+    /** Index both execution UUIDs (login-derived) and planned-dose UUIDs (database-id-derived). */
+    static Map<UUID, String> indexUsers(List<UserLoginReference> users) {
         Map<UUID, String> result = new HashMap<>();
-        for (String login : logins) {
-            if (PrescriptionPdfSnapshot.present(login)) {
-                UUID id = UUID.nameUUIDFromBytes(login.getBytes(Charset.defaultCharset()));
-                // A collision cannot establish authorship. Keep the ambiguity even on a third match.
-                result.merge(id, login, (a, b) -> a.equals(b) ? a : "");
+        for (UserLoginReference user : users) {
+            String login = user.getLogin();
+            if (!PrescriptionPdfSnapshot.present(login)) {
+                continue;
+            }
+            add(result, UUID.nameUUIDFromBytes(login.getBytes(Charset.defaultCharset())), login);
+            if (user.getId() != null) {
+                add(result, UUID.nameUUIDFromBytes(user.getId().toString().getBytes(Charset.defaultCharset())), login);
             }
         }
         return Map.copyOf(result);
+    }
+
+    private static void add(Map<UUID, String> result, UUID id, String login) {
+        if (id == null || !PrescriptionPdfSnapshot.present(login)) {
+            return;
+        }
+        // A collision cannot establish authorship. Keep the ambiguity even on a third match.
+        result.merge(id, login, (a, b) -> a.equals(b) ? a : "");
     }
 }

@@ -5,23 +5,21 @@ import com.superhumans.medicationsheet.pdf.PrescriptionPdfSnapshot.Order;
 import com.superhumans.medicationsheet.pdf.PrescriptionPdfSnapshot.Part;
 import com.superhumans.medicationsheet.pdf.PrescriptionPdfSnapshot.Row;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
 
 /** The print unit is a named order + planned date + stored period. Neither role implies the other. */
 final class PrescriptionPdfPrintModel {
     static final Comparator<Order> ORDER = Comparator.comparingInt(Order::sortOrder).thenComparing(Order::id);
-    static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd.MM.uuuu");
-    static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss");
-    private static final String REVIEW = "Стан потребує звірки";
 
     record Key(UUID order, LocalDate date, String period) { }
     record Cell(Key key, List<Part> parts, List<Execution> events) {
@@ -38,11 +36,6 @@ final class PrescriptionPdfPrintModel {
 
         int periodIndex() {
             return PrescriptionPdfPeriod.CODES.indexOf(key.period());
-        }
-
-        String caption() {
-            return DAY.format(key.date()) + " / " + (periodIndex() < 0
-                    ? "невідомий період «" + key.period() + "»" : PrescriptionPdfPeriod.LABELS.get(periodIndex()));
         }
     }
 
@@ -108,12 +101,9 @@ final class PrescriptionPdfPrintModel {
         return new IllegalStateException("Inconsistent prescription PDF source graph");
     }
 
-    record Group(Order order, int number, String label, Map<Integer, Cell> slots, List<String> details) { }
+    record Group(Order order, int number, String label, Map<Integer, Cell> slots) { }
 
-    static Group group(Order order, int number, LocalDate week, List<Cell> cells, Map<UUID, String> logins) {
-        var doses = cells.stream().flatMap(c -> c.parts().stream()).filter(p -> p.planned() || p.cancelled())
-                .map(Part::dose).distinct().toList();
-        String common = doses.size() == 1 && PrescriptionPdfSnapshot.present(doses.getFirst()) ? doses.getFirst() : null;
+    static Group group(Order order, int number, LocalDate week, List<Cell> cells) {
         List<String> labels = new ArrayList<>();
         add(labels, "", order.name());
         if (labels.isEmpty()) {
@@ -121,97 +111,57 @@ final class PrescriptionPdfPrintModel {
         }
         add(labels, "", order.method());
         add(labels, "", order.regime());
-        add(labels, "Планова доза: ", common);
-        List<String> details = new ArrayList<>();
         Map<Integer, Cell> slots = new LinkedHashMap<>();
         for (Cell cell : cells) {
             if (cell.periodIndex() >= 0) {
                 slots.put((int) ChronoUnit.DAYS.between(week, cell.key().date()) * 4 + cell.periodIndex(), cell);
             }
-            describe(cell, common, logins, details);
         }
-        return new Group(order, number, String.join(" · ", labels), Map.copyOf(slots), List.copyOf(details));
+        return new Group(order, number, String.join(" · ", labels), Map.copyOf(slots));
     }
 
-    private static void describe(Cell cell, String common, Map<UUID, String> logins, List<String> details) {
-        String prefix = cell.caption() + ": ";
-        boolean collision = cell.parts().size() > 1;
-        if (collision || cell.periodIndex() < 0) {
-            details.add(prefix + REVIEW + (collision ? " — кілька вихідних частин: " + cell.parts().size() : ""));
-        }
-        Map<UUID, Integer> numbers = new HashMap<>();
-        for (Part p : cell.parts()) {
-            int index = numbers.size() + 1;
-            numbers.put(p.id(), index);
-            List<String> facts = new ArrayList<>();
-            if (collision || cell.periodIndex() < 0) {
-                facts.add("план=" + yes(p.planned()) + ", скасування=" + yes(p.cancelled())
-                        + ", виконано=" + yes(p.completed()) + ", завершено=" + yes(p.finished()));
-            }
-            if (p.cancelled()) {
-                facts.add("призначення скасовано" + (cell.done() ? " (факт виконання збережено)" : ""));
-            }
-            if (p.finished()) {
-                facts.add("виконання завершено");
-            }
-            boolean plan = p.planned() || p.cancelled();
-            if (!plan || common == null || collision) {
-                add(facts, plan ? "планова доза: " : "записана доза: ", p.dose());
-            }
-            if (!plan && !p.completed() && !p.finished() && (p.hasAttribution() || PrescriptionPdfSnapshot.present(p.dose()))) {
-                facts.add(REVIEW);
-            }
-            if (!facts.isEmpty()) {
-                details.add(prefix + (collision ? "частина " + index + " — " : "") + String.join("; ", facts));
+    static List<String> signers(List<Part> parts, List<Execution> events, boolean doctor,
+            Map<UUID, String> logins) {
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        if (doctor) {
+            parts.stream().filter(p -> p.planned() || p.cancelled())
+                    .map(Part::doctorName).map(name -> signer(name, logins))
+                    .filter(PrescriptionPdfSnapshot::present).forEach(names::add);
+        } else {
+            events.stream().filter(Execution::confirmed).map(Execution::executedBy)
+                    .filter(Objects::nonNull)
+                    .map(logins::get).filter(PrescriptionPdfSnapshot::present).forEach(names::add);
+            if (names.isEmpty()) {
+                parts.stream().filter(p -> p.completed() || p.finished())
+                        .map(Part::nurseName).map(PrescriptionPdfPrintModel::legacyNurse)
+                        .filter(PrescriptionPdfSnapshot::present).forEach(names::add);
             }
         }
-        for (int i = 0; i < cell.events().size(); i++) {
-            Execution e = cell.events().get(i);
-            List<String> facts = new ArrayList<>();
-            boolean several = cell.events().size() > 1;
-            if (several) {
-                facts.add("подія " + (i + 1) + "/" + cell.events().size());
-            }
-            if (collision) {
-                facts.add("частина " + numbers.get(e.partId()));
-            }
-            if (!e.confirmed()) {
-                facts.add(REVIEW);
-                add(facts, "статус: ", e.status());
-            }
-            add(facts, "фактична доза: ", e.actualDose());
-            if (e.administeredAt() != null) {
-                facts.add("введено " + TIME.format(e.administeredAt()));
-            }
-            if (e.dispensedAt() != null) {
-                facts.add("видано " + TIME.format(e.dispensedAt()));
-            }
-            if (e.manual()) {
-                facts.add("час зазначено вручну");
-            }
-            if (e.executedAt() != null) {
-                facts.add("внесено " + TIME.format(e.executedAt()));
-            }
-            add(facts, "коментар: ", e.comment());
-            if (e.confirmed() && e.executedBy() != null && (!facts.isEmpty() || cell.periodIndex() < 0)) {
-                add(facts, "виконавець: ", logins.get(e.executedBy()));
-            }
-            if (cell.periodIndex() < 0 && e.confirmed()) {
-                facts.add("виконано");
-            }
-            if (!facts.isEmpty()) {
-                details.add(prefix + String.join("; ", facts));
-            }
+        return List.copyOf(names);
+    }
+
+    private static String signer(String stored, Map<UUID, String> logins) {
+        if (!PrescriptionPdfSnapshot.present(stored)) {
+            return "";
+        }
+        try {
+            return logins.getOrDefault(UUID.fromString(stored.strip()), "");
+        } catch (IllegalArgumentException ex) {
+            return "";
         }
     }
 
-    private static String yes(boolean flag) {
-        return flag ? "так" : "ні";
+    private static String legacyNurse(String stored) {
+        if (!PrescriptionPdfSnapshot.present(stored)) {
+            return "";
+        }
+        String primary = stored.strip().split("/2P:", 2)[0].strip();
+        return primary;
     }
 
     private static void add(List<String> list, String prefix, String value) {
         if (PrescriptionPdfSnapshot.present(value)) {
-            list.add(prefix + value);
+            list.add(prefix + value.strip());
         }
     }
 

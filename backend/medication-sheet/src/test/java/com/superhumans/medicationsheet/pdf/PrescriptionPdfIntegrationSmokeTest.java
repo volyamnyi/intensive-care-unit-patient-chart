@@ -74,7 +74,8 @@ class PrescriptionPdfIntegrationSmokeTest {
                 PdfDocument document = new PdfDocument(reader)) {
             assertThat(document.getNumberOfPages()).isEqualTo(1);
             String text = PdfTextExtractor.getTextFromPage(document.getPage(1)).replaceAll("\\s+", " ");
-            assertThat(text).contains("Парацетамол", "500 мг", "Синтетичний пацієнт", "16.10.26", "Ранок", "Лікар", "Сестра");
+            assertThat(text).contains("Парацетамол", "Синтетичний пацієнт", "16.10.26", "Ранок", "Лікар", "Сестра")
+                    .doesNotContain("500 мг", "Планова доза", "Фактична доза", "Виконавець:", "С1");
         }
     }
 }

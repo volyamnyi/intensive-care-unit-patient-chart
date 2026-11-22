@@ -2,7 +2,6 @@ package com.superhumans.medicationsheet.pdf;
 
 import java.nio.charset.Charset;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +15,7 @@ class PrescriptionPdfPagePlannerTest {
 
     private static final PrescriptionPdfPagePlanner PLANNER = new PrescriptionPdfPagePlanner();
     private static final PrescriptionPdfPagePlan.Header HEADER = new PrescriptionPdfPagePlan.Header(
-            "Тестовий заклад", "00123456", null, null, false, "Синтетичний пацієнт", "");
+            "Тестовий заклад", "00123456", null, null, false, "Синтетичний пацієнт", "1001", "");
 
     private static UUID id(String value) {
         return UUID.nameUUIDFromBytes(value.getBytes(Charset.defaultCharset()));
@@ -25,12 +24,12 @@ class PrescriptionPdfPagePlannerTest {
     private static PrescriptionPdfSnapshot.Part part(String period, boolean planned, boolean cancelled,
             boolean completed, boolean finished, String dose, UUID dayId) {
         return new PrescriptionPdfSnapshot.Part(id(dayId + ":" + period), dayId, period, dose,
-                planned, cancelled, completed, finished, false);
+                planned, cancelled, completed, finished, null, null);
     }
 
-    private static PrescriptionPdfSnapshot.Execution event(UUID partId, String login, String status, LocalDateTime administeredAt) {
+    private static PrescriptionPdfSnapshot.Execution event(UUID partId, String login, String status) {
         return new PrescriptionPdfSnapshot.Execution(id("event" + partId + login), partId,
-                id(login), status, null, administeredAt, null, false, null, null);
+                id(login), status);
     }
 
     private static PrescriptionPdfSnapshot snapshot(List<PrescriptionPdfSnapshot.Row> rows, LocalDate anchor) {
@@ -124,7 +123,9 @@ class PrescriptionPdfPagePlannerTest {
         assertThat(cell).isNotNull();
         assertThat(cell.plan()).isEmpty();
         assertThat(cell.done()).isTrue();
-        assertThat(page.signatures()).hasSize(28).containsOnly("");
+        assertThat(page.signatures()).hasSize(28)
+                .allSatisfy(signatures -> assertThat(signatures)
+                        .isEqualTo(new PrescriptionPdfPagePlan.SlotSignatures("", "")));
     }
 
     @Test
@@ -148,21 +149,38 @@ class PrescriptionPdfPagePlannerTest {
         var p = part("night", false, false, false, false, null, day);
         var login = "nurse1";
         var date = LocalDate.of(2026, 10, 16);
-        var afterMidnight = date.plusDays(1).atTime(0, 5, 30);
-        var rows = List.of(new PrescriptionPdfSnapshot.Row(o, date, p, event(p.id(), login, "Completed", afterMidnight)),
-                new PrescriptionPdfSnapshot.Row(o, date, p, event(p.id(), "other", "Pending", null)));
+        var rows = List.of(new PrescriptionPdfSnapshot.Row(o, date, p, event(p.id(), login, "Completed")),
+                new PrescriptionPdfSnapshot.Row(o, date, p, event(p.id(), "other", "Pending")));
 
         var page = plan(snapshot(rows, date), Map.of(id(login), login, id("other"), "other")).getFirst();
 
         assertThat(page.signatures()).hasSize(28);
-        assertThat(page.signatures().get(3)).isEqualTo(login);
-        assertThat(page.signatures()).filteredOn(s -> !s.isEmpty()).containsExactly(login);
+        assertThat(page.signatures().get(3).nurse()).isEqualTo(login);
+        assertThat(page.signatures()).filteredOn(s -> !s.nurse().isEmpty())
+                .extracting(PrescriptionPdfPagePlan.SlotSignatures::nurse).containsExactly(login);
         var block = page.rows().getFirst().block();
         assertThat(block.owners()).containsOnlyKeys(3);
         assertThat(block.owners().get(3).plan()).isEmpty();
         assertThat(block.owners().get(3).done()).isTrue();
-        assertThat(block.details()).anySatisfy(s -> assertThat(s)
-                .contains("16.10.2026 / Ніч", "введено 17.10.2026 00:05:30"));
+        assertThat(String.join(" ", block.label())).doesNotContain("Планова доза", "фактична доза");
+    }
+
+    @Test
+    void plannedDoctorAndCompletedNurseAppearOnSeparateSignatureRows() {
+        var order = order(1);
+        var day = id("day");
+        var date = LocalDate.of(2026, 10, 16);
+        var doctorId = id("42");
+        var nurseId = id("nurse1");
+        var part = new PrescriptionPdfSnapshot.Part(id("part"), day, "morning", "5",
+                true, false, true, false, doctorId.toString(), "nurse1/2P:second-person");
+        var event = new PrescriptionPdfSnapshot.Execution(id("event"), part.id(), nurseId, "Completed");
+
+        var page = plan(snapshot(List.of(new PrescriptionPdfSnapshot.Row(order, date, part, event)), date),
+                Map.of(doctorId, "doctor1", nurseId, "nurse1")).getFirst();
+
+        assertThat(page.signatures().getFirst().doctor()).isEqualTo("doctor1");
+        assertThat(page.signatures().getFirst().nurse()).isEqualTo("nurse1");
     }
 
     @Test
@@ -170,7 +188,7 @@ class PrescriptionPdfPagePlannerTest {
         var o = order(1);
         var start = LocalDate.of(2026, 10, 16);
         var snap = snapshot(List.of(row(o, start, "morning", true)), start);
-        var header = new PrescriptionPdfPagePlan.Header("X", "00123456", null, null, false, "", "");
+        var header = new PrescriptionPdfPagePlan.Header("X", "00123456", null, null, false, "", "", "");
         assertThatThrownBy(() -> PLANNER.plan(snap, header, Map.of(), null, start))
                 .isInstanceOf(com.superhumans.exception.BadRequestException.class);
         assertThatThrownBy(() -> PLANNER.plan(snap, header, Map.of(), start.plusDays(1), start))

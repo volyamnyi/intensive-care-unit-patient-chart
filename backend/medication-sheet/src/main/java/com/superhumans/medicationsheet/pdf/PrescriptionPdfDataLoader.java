@@ -14,7 +14,6 @@ import jakarta.persistence.EntityManagerFactory;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,6 +29,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class PrescriptionPdfDataLoader {
+    private static final String PRINT_INSTITUTION = """
+            МЕДИЧНИЙ ЦЕНТР БЛАГОДІЙНОЇ ОРГАНІЗАЦІЇ
+            "БЛАГОДІЙНИЙ ФОНД "СУПЕРЛЮДИ"
+            Ліцензія: МОЗ № 926 від 18.05.2023 р.
+            Медичний центр БО «БФ «СУПЕРЛЮДИ»
+            79495, Львівська область, Львівський район,
+            м. Винники, вул. Івасюка, буд. 31""";
     // One PostgreSQL statement = one MVCC snapshot, including the anchor of the empty day scaffolding.
     // Count sibling parts BEFORE joining events: keep even a blank contributor to a key collision.
     private static final String CLINICAL = """
@@ -43,8 +49,7 @@ public class PrescriptionPdfDataLoader {
                 FROM days d JOIN prescription_day_parts p ON p.day_id = d.id AND p.is_deleted IS NOT TRUE
             ), facts AS (
                 SELECT p.*, e.id AS event_id, e.day_part_id AS event_part_id, e.status AS event_status,
-                       e.actual_dose, e.executed_by, e.executed_at, e.administered_at, e.dispensed_at,
-                       e.administered_at_manual, e.comment
+                       e.executed_by
                 FROM parts p LEFT JOIN prescription_executions e ON e.day_part_id = p.id AND e.is_deleted IS NOT TRUE
                 WHERE p.siblings > 1 OR p.is_planned OR p.is_planned_finished OR p.is_completed OR p.is_completed_finished
                    OR e.id IS NOT NULL OR nullif(trim(p.dose), '') IS NOT NULL
@@ -56,8 +61,7 @@ public class PrescriptionPdfDataLoader {
             FROM prescription_lists l LEFT JOIN facts f ON l.patient_id IS NOT NULL LEFT JOIN prescription_items i ON i.id = f.item_id
             WHERE l.id = ? AND l.is_deleted IS NOT TRUE
             """;
-    private static final List<String> SETTINGS = List.of("institution_name", "institution_edrpou",
-            "institution_authority", "institution_address", "prescription_print_profile");
+    private static final List<String> SETTINGS = List.of("institution_authority");
     private final EntityManager med;
     private final TransactionTemplate medRead;
     private final TransactionTemplate coreRead;
@@ -102,14 +106,14 @@ public class PrescriptionPdfDataLoader {
         Core core = coreRead.execute(tx -> {
             Map<String, String> values = new HashMap<>();
             settings.findByKeyIn(SETTINGS).forEach(setting -> values.put(setting.getKey(), setting.getValue()));
-            return new Core(values, PrescriptionPdfUsernameResolver.index(users.findAllLogins()));
+            return new Core(values, PrescriptionPdfUsernameResolver.indexUsers(users.findAllLoginReferences()));
         });
         // No database transaction spans the external lookup or rendering (#383).
         Optional<PatientDTO> patient = mis.getPatient(clinical.patientId());
         Map<String, String> s = core.settings();
-        var header = new PrescriptionPdfPagePlan.Header(s.get("institution_name"), s.get("institution_edrpou"),
-                s.get("institution_authority"), s.get("institution_address"), "superhumans".equals(s.get("prescription_print_profile")),
-                patient.map(PatientDTO::getFullName).orElse(""), patient.map(PatientDTO::getRoom).orElse(""));
+        var header = new PrescriptionPdfPagePlan.Header(PRINT_INSTITUTION, "44803597",
+                s.get("institution_authority"), "", true, patient.map(PatientDTO::getFullName).orElse(""),
+                Long.toString(clinical.patientId()), patient.map(PatientDTO::getRoom).orElse(""));
         return new LoadedSnapshot(clinical.snapshot(), header, core.logins());
     }
 
@@ -129,14 +133,11 @@ public class PrescriptionPdfDataLoader {
                     rs.getString("medicine_name"), rs.getString("medicine_method"), rs.getString("regime"));
             Part part = new Part(partId, rs.getObject("day_id", UUID.class), rs.getString("period"), rs.getString("dose"),
                     rs.getBoolean("is_planned"), rs.getBoolean("is_planned_finished"), rs.getBoolean("is_completed"),
-                    rs.getBoolean("is_completed_finished"), PrescriptionPdfSnapshot.present(rs.getString("doctor_name"))
-                    || PrescriptionPdfSnapshot.present(rs.getString("nurse_name")));
+                    rs.getBoolean("is_completed_finished"), rs.getString("doctor_name"), rs.getString("nurse_name"));
             UUID event = rs.getObject("event_id", UUID.class);
             rows.add(new Row(order, rs.getObject("day_date", LocalDate.class), part, event == null ? null
                     : new Execution(event, rs.getObject("event_part_id", UUID.class), rs.getObject("executed_by", UUID.class),
-                    rs.getString("event_status"), rs.getString("actual_dose"), rs.getObject("administered_at", LocalDateTime.class),
-                    rs.getObject("dispensed_at", LocalDateTime.class), rs.getBoolean("administered_at_manual"),
-                    rs.getObject("executed_at", LocalDateTime.class), rs.getString("comment"))));
+                    rs.getString("event_status"))));
         } while (rs.next());
         return new Clinical(patient, new PrescriptionPdfSnapshot(anchor, rows));
     }

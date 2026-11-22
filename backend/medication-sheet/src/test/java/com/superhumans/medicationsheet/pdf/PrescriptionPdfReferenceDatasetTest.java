@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfReader;
+import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -82,14 +83,14 @@ class PrescriptionPdfReferenceDatasetTest {
                 var row = sheet.get(position);
                 sheet.set(position, new PrescriptionPdfSnapshot.Row(row.order(), row.date(), row.part(),
                         new PrescriptionPdfSnapshot.Execution(id("event:" + index + ":" + slot), row.part().id(),
-                                id("login:" + nurse), "Completed", null, null, null, false, null, null)));
+                                id("login:" + nurse), "Completed")));
             }
             rows.addAll(sheet);
         }
         LocalDate anchor = weeks.stream().map(Week::start).min(LocalDate::compareTo).orElseThrow();
         var snapshot = new PrescriptionPdfSnapshot(anchor, rows);
         var header = new PrescriptionPdfPagePlan.Header("Тестовий заклад", "00123456", null, null,
-                false, "Синтетичний пацієнт", "");
+                false, "Синтетичний пацієнт", "1001", "");
         var plans = new PrescriptionPdfPagePlanner().plan(snapshot, header, logins, null, null);
 
         assertThat(plans).as("example %d physical pages", example).hasSize(pages);
@@ -100,10 +101,16 @@ class PrescriptionPdfReferenceDatasetTest {
                     .isEqualTo(LocalDate.parse(expected.get("start").asText()));
             assertThat(plan.rows()).as("example %d page %d occupied pairs", example, page + 1)
                     .hasSize(expected.get("rows").size());
-            long signed = plan.signatures().stream().filter(s -> !s.isEmpty()).count();
+            long signed = plan.signatures().stream().filter(s -> !s.nurse().isEmpty()).count();
             assertThat(signed).as("example %d page %d signed slots", example, page + 1)
                     .isEqualTo(List.of(expected.get("nurses").asText().split(" ")).stream()
                             .filter(nurse -> !".".equals(nurse)).count());
+            String[] expectedNurses = expected.get("nurses").asText().split(" ");
+            for (int slot = 0; slot < 28; slot++) {
+                assertThat(plan.signatures().get(slot).nurse())
+                        .as("example %d page %d nurse signature slot %d", example, page + 1, slot + 1)
+                        .isEqualTo(".".equals(expectedNurses[slot]) ? "" : expectedNurses[slot]);
+            }
         }
         assertThat(sha256(matrix(plans)))
                 .as("example %d planned/completed mark matrix", example)
@@ -111,6 +118,11 @@ class PrescriptionPdfReferenceDatasetTest {
         byte[] pdf = new PrescriptionPdfRenderer().render(plans);
         try (PdfDocument document = new PdfDocument(new PdfReader(new ByteArrayInputStream(pdf)))) {
             assertThat(document.getNumberOfPages()).as("example %d rendered pages", example).isEqualTo(pages);
+            for (int page = 1; page <= pages; page++) {
+                String text = PdfTextExtractor.getTextFromPage(document.getPage(page));
+                assertThat(text).as("example %d page %d contains only the compact grid", example, page)
+                        .doesNotContain("Планова доза", "фактична доза", "введено ", "виконавець:", "Підписи С");
+            }
         }
     }
 
@@ -131,7 +143,7 @@ class PrescriptionPdfReferenceDatasetTest {
                 rows.add(new PrescriptionPdfSnapshot.Row(order, date, new PrescriptionPdfSnapshot.Part(
                         id("part:" + order.id() + ":" + date + ":" + period),
                         id("day:" + order.id() + ":" + date), period, null,
-                        planned, false, completed, false, false), null));
+                        planned, false, completed, false, null, null), null));
             }
         }
         return rows;
