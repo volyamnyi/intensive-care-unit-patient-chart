@@ -95,6 +95,12 @@ const PPE_MEASUREMENT_GLOVES_LABEL = 'Нестерильні оглядові н
 // with any (including zero) filled values; the «Стегно R/L» pair rule is gone.
 const LOWER_LIMB_MEASUREMENT_STEP_ID = LOWER_LIMB_STEP_ID;
 
+// TP-UL-02 measurement step (issue #464): the same 17-field diagram form
+// (MeasurementForms.tsx) is reused for the upper-limb blank. ≥3 rule is
+// enforced by the backend validator (#463); PPE is informational only.
+const UPPER_LIMB_MEASUREMENT_STEP_ID = 'e0000100-0000-0000-0000-000000000100';
+const UPPER_LIMB_REVIEW_STEP_ID = 'e0000104-0000-0000-0000-000000000104';
+
 const STEP_TYPE_LABEL: Record<string, string> = {
   INFORMATION: 'інформація',
   MEASUREMENT: 'вимірювання',
@@ -330,6 +336,28 @@ function renderElements(
         onChange={onChange}
         errors={errors}
         elementTypes={Object.fromEntries(els.map((el) => [el.id, el.elementType]))}
+      />,
+    );
+    return out;
+  }
+  // TP-UL-02 measurement step (issue #464): reuse the 17-field diagram form.
+  if (stepId === UPPER_LIMB_MEASUREMENT_STEP_ID) {
+    const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE');
+    if (stepMessage) {
+      out.push(
+        <p
+          key={stepMessage.id}
+          className="rounded-md border-l-4 border-accent bg-muted p-3 text-sm font-medium"
+        >
+          {stepMessage.label}
+        </p>,
+      );
+    }
+    out.push(
+      <MeasurementForms
+        key="measurement-forms"
+        values={values}
+        onChange={(k, v) => onChange(k, v)}
       />,
     );
     return out;
@@ -1560,7 +1588,9 @@ export default function WizardScreen() {
   // prior-step values (survives reload/returning) and falls back to the
   // in-session capture while the user is still progressing through the process.
   const savedMeasurementValues = useMemo<Record<string, unknown>>(() => {
-    const raw = instance?.priorStepValues?.['e0000002-0000-0000-0000-000000000002'];
+    const raw =
+      instance?.priorStepValues?.['e0000002-0000-0000-0000-000000000002'] ??
+      instance?.priorStepValues?.[UPPER_LIMB_MEASUREMENT_STEP_ID];
     if (raw) {
       try {
         return JSON.parse(raw) as Record<string, unknown>;
@@ -2052,6 +2082,28 @@ export default function WizardScreen() {
                     />
                   </div>
                 </div>
+              ) : step.id === UPPER_LIMB_REVIEW_STEP_ID ? (
+                <div className="space-y-5">
+                  {renderElements(
+                    step.elements,
+                    values,
+                    instance?.currentStageId ?? undefined,
+                    step.id,
+                    (id, v) => setValues((s) => ({ ...s, [id]: v })),
+                    (file) => void uploadEvidence(step.elements[0], file),
+                    touched ? invalid : {},
+                  )}
+                  <div>
+                    <p className="text-sm text-muted-foreground">
+                      Заповнена форма з «ЕТАП 1: Зняття мірок (з пацієнтом)»:
+                    </p>
+                    <MeasurementForms
+                      values={savedMeasurementValues}
+                      onChange={() => {}}
+                      disabled
+                    />
+                  </div>
+                </div>
               ) : (
                 renderElements(
                   step.elements,
@@ -2059,7 +2111,10 @@ export default function WizardScreen() {
                   instance?.currentStageId ?? undefined,
                   step.id,
                   (id, v) => {
-                    if (step.id === 'e0000002-0000-0000-0000-000000000002') {
+                    if (
+                       step.id === 'e0000002-0000-0000-0000-000000000002' ||
+                       step.id === UPPER_LIMB_MEASUREMENT_STEP_ID
+                     ) {
                       measurementValuesRef.current = {
                         ...measurementValuesRef.current,
                         [id]: v,
@@ -2072,7 +2127,8 @@ export default function WizardScreen() {
                 )
               )}
             </div>
-            {snapshot?.productType === 'LOWER_LIMB' && instance?.currentExecutionId && (
+            {(snapshot?.productType === 'LOWER_LIMB' || snapshot?.name === 'TP-UL-02') &&
+              instance?.currentExecutionId && (
               <div className="pt-4">
                 <StepNoteAttachments instanceId={instance.id} executionId={instance.currentExecutionId} />
               </div>
