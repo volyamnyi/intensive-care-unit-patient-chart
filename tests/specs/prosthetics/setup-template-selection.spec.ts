@@ -403,13 +403,13 @@ test.describe('Prosthetics setup — technology route on review (#449/#454)', ()
 
       const routes = routesGroup(page);
       await expect(routes).toBeVisible({ timeout: 15000 });
-      await expect(routes.getByRole('radio')).toHaveCount(3);
+      await expect(routes.getByRole('radio')).toHaveCount(1);
       await expect(routeLabel(page, temp.name)).toBeVisible();
 
-      await expect(page.getByRole('button', { name: 'Оберіть маршрут' })).toBeDisabled();
-      expect(await draftTemplateId(page)).toBeNull();
-
-      await routeLabel(page, temp.name).click();
+      await expect(
+        page.getByText('Автоматично обрано єдиний сумісний активний шаблон'),
+      ).toBeVisible();
+      await expect(page.getByText('Автоматично обрано').first()).toBeVisible();
       await expect(routeLabel(page, temp.name).getByRole('radio')).toBeChecked();
       expect(await draftTemplateId(page)).toBe(temp.id);
 
