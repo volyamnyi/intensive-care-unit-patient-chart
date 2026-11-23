@@ -56,3 +56,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: prosth/039-default-ul02-template.sql
+  - include:
+      relativeToChangelogFile: true
+      file: prosth/040-activate-ul02.sql
