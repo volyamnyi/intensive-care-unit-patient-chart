@@ -55,6 +55,30 @@ public class ProstheticsPdfService {
 
     /** Lower-limb side checkboxes: both are always printed explicitly (Так/Ні). */
     private static final String LOWER_LIMB_SIDE_R_KEY = "f0000312-0000-0000-0000-000000000312";
+
+    /**
+     * Frontend-defined measurement diagram keys (TP-UL-01/TP-UL-02, 17 fields) —
+     * these never exist as snapshot elements, so the report maps them to their
+     * human labels here instead of printing the raw key (issue #465).
+     */
+    private static final Map<String, String> MEASUREMENT_KEY_LABELS = Map.ofEntries(
+            Map.entry("chest_circumference", "Обхват грудей"),
+            Map.entry("axilla_circumference", "Обхват пахви"),
+            Map.entry("epicondyle_circumference", "Обхват надвиростків"),
+            Map.entry("forearm_circumference", "Обхват передпліччя"),
+            Map.entry("styloid_circumference", "Обхват шилоподібного відростка"),
+            Map.entry("acromion_to_epicondyle", "Акроміон — надвиросток"),
+            Map.entry("epicondyle_to_thumb_tip", "Надвиросток — кінчик великого пальця"),
+            Map.entry("axilla_to_epicondyle", "Пахва — надвиросток"),
+            Map.entry("epicondyle_to_styloid", "Надвиросток — шилоподібний відросток"),
+            Map.entry("styloid_to_thumb_tip", "Шилоподібний відросток — кінчик великого пальця"),
+            Map.entry("forearm_width", "Ширина передпліччя"),
+            Map.entry("cast_height_at_epicondyle", "Висота гіпсу на надвиростку"),
+            Map.entry("proximal_circumference", "Проксимальний обхват"),
+            Map.entry("distal_circumference", "Дистальний обхват"),
+            Map.entry("distal_forearm_circumference", "Дистальний обхват передпліччя"),
+            Map.entry("mid_forearm_circumference", "Обхват середньої третини передпліччя"),
+            Map.entry("proximal_forearm_circumference", "Проксимальний обхват передпліччя"));
     private static final String LOWER_LIMB_SIDE_L_KEY = "f0000313-0000-0000-0000-000000000313";
     private static final List<String> LOWER_LIMB_SIDE_KEYS =
             List.of(LOWER_LIMB_SIDE_R_KEY, LOWER_LIMB_SIDE_L_KEY);
@@ -213,9 +237,20 @@ public class ProstheticsPdfService {
             if (consumedKeys.contains(entry.getKey())) {
                 continue;
             }
+            Object value = entry.getValue();
+            // Absent/blank values are never rendered as "0"/"null" — only actually
+            // filled values appear in the report (issue #465).
+            if (value == null) {
+                continue;
+            }
+            if (value instanceof String s && s.isBlank()) {
+                continue;
+            }
             SnapshotElement element = elementsById.get(entry.getKey());
-            result.put(element == null ? entry.getKey() : element.getLabel(),
-                    formatSummaryValue(element, entry.getValue()));
+            String label = element == null
+                    ? MEASUREMENT_KEY_LABELS.getOrDefault(entry.getKey(), entry.getKey())
+                    : element.getLabel();
+            result.put(label, formatSummaryValue(element, value));
         }
         return result;
     }
