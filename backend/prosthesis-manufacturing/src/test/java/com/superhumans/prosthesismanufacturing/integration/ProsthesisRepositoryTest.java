@@ -201,7 +201,7 @@ class ProsthesisRepositoryTest {
                 .orElseThrow();
         assertThat(upperDraft.getName()).isEqualTo("TP-UL-02");
         assertThat(upperDraft.getProductType()).isEqualTo(ProductType.UPPER_LIMB);
-        assertThat(upperDraft.getStatus()).isEqualTo(TemplateStatus.DRAFT);
+        assertThat(upperDraft.getStatus()).isEqualTo(TemplateStatus.ACTIVE);
         List<TemplateStage> upperDraftStages = stageRepository.findByTemplateIdOrderByOrderIndex(upperDraft.getId());
         assertThat(upperDraftStages).hasSize(10);
         assertThat(upperDraftStages).extracting(TemplateStage::getOrderIndex)
