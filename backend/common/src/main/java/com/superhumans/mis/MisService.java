@@ -79,6 +79,23 @@ public interface MisService {
      * {@code medicine_catalog_cache}; that table is dropped in
      * {@code med/002-drop-allergy-and-medicine-cache.sql} and the legacy
      * dictionary call site is replaced by the SPI call.
+     * <p>
+     * <b>Medicine category — the criterion of the second-nurse (2P)
+     * confirmation (#467).</b> Every catalog entry carries the MIS medicine
+     * category ({@code medicineCategoryID}, see
+     * {@link MedicineMisDTO#getMedicineCategoryId()}):
+     * <ul>
+     *   <li>category {@code 7} — the dose requires the confirmation of a
+     *       second nurse;</li>
+     *   <li>any other KNOWN category — a single nurse executes the dose;</li>
+     *   <li>an UNKNOWN category ({@code null}: the medicine is not in the
+     *       catalog, MIS is unavailable, or the name matches several
+     *       categories) — <b>fail closed</b>: the confirmation of a second
+     *       nurse stays mandatory.</li>
+     * </ul>
+     * The rule is owned by the server (the medication-sheet execution
+     * service re-checks the stored category on every execution); the client
+     * can neither supply nor switch it off.
      */
     List<MedicineMisDTO> searchMedicineCatalog(String keyword);
 

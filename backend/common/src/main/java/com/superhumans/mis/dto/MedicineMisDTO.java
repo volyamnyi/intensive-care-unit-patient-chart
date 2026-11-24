@@ -26,6 +26,13 @@ public class MedicineMisDTO {
     String itemKindEan;
     Boolean itemKindIsDivisible;
     String itemKindDlc;
+    /**
+     * MIS medicine category id ({@code medicineCategoryID}) — the criterion of
+     * the second-nurse (2P) confirmation (#467): category {@code 7} requires
+     * the confirmation of a second nurse, any other KNOWN category is
+     * executed by a single nurse, and an UNKNOWN category ({@code null}) fails
+     * closed — the confirmation of a second nurse stays mandatory.
+     */
     Long medicineCategoryId;
     String medicineCategoryName;
     Long medicinePackageId;

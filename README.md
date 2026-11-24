@@ -50,7 +50,7 @@
 - **Hour Selector** — Visual 24-hour strip with color-coded completed/missed/current hours
 - **Fluid Balance** — View intake, output, daily and cumulative balance
 - **Nurse Sign-Off** — First stage of the two-stage signing workflow
-- **Prescription Execution** — Execute medication doses inline with 2-factor authorization popover
+- **Prescription Execution** — Execute medication doses inline with a 2-factor authorization popover. The second nurse is asked ONLY for the MIS medicine category 7 (antibiotics); every other known category is executed by a single nurse, and an unknown category fails closed (the second nurse stays mandatory) (#467/#468)
 - **Actual Time Capture** — While executing a dose, fix the real time of administration (and optionally of dispensing) to the second; the value is stored as a naive local timestamp and shown in the cell tooltip (#443)
 
 ### For Prosthetists / Prosthetics Administrators
@@ -387,8 +387,8 @@ java -jar app/target/app-*.jar
 | `PUT` | `/api/prescriptions/day-parts/{id}/cancel` | Doctor/HOD | Cancel medication («Відмінити препарат»; 422 if not planned or completed) |
 | `PUT` | `/api/prescriptions/day-parts/{id}/replan` | Doctor/HOD | Restore cancelled dose to planned, keeping the dose (422 if not cancelled or completed) |
 | `PUT` | `/api/prescriptions/day-parts/{id}/cancel-assignment` | Doctor/HOD | Reset one period cell to unplanned, siblings untouched (422 if completed) |
-| `PUT` | `/api/prescriptions/day-parts/{id}/complete` | Nurse/HOD | Complete day part — same two-person contract as `execute` (a different nurse's login/password in the body); creates the execution record (#359) |
-| `POST` | `/api/prescriptions/day-parts/{id}/execute` | Nurse/HOD | Execute dose (server-owned 2P auth: second NURSE + password, never the executor); optional `administeredAt`/`dispensedAt` record the actual times (#443) |
+| `PUT` | `/api/prescriptions/day-parts/{id}/complete` | Nurse/HOD | Complete day part — the same two-person contract as `execute`; creates the execution record (#359) |
+| `POST` | `/api/prescriptions/day-parts/{id}/execute` | Nurse/HOD | Execute dose. The second person is another NURSE (login + password of the witness, never the executor) and is required ONLY for the MIS medicine category 7 — any other known category is executed by a single nurse, an unknown category fails closed (the second nurse stays mandatory). The category is resolved by the server from the MIS catalog when the medicine is added; the client never supplies it. Optional `administeredAt`/`dispensedAt` record the actual times (#443/#467/#468) |
 | `PUT` | `/api/prescriptions/executions/{executionId}/actual-time` | `PRESCRIPTION_ACTUAL_TIME_EDIT` | Correct the recorded actual administration/dispensing time — mandatory reason + optimistic lock (409 on a stale version); append-only audit (#444/#446) |
 | `GET` | `/api/prescriptions/medicine-catalog?keyword=` | Yes | Medicine catalog search |
 | `GET` | `/api/prescriptions/{listId}/pdf/info` | `PATIENT_VIEW` | Page count + file name (no PII) |
@@ -502,8 +502,8 @@ icu-patient-chart/
 │   │   │                         security config, multi-DB wiring, platform controllers (auth/user/patient/admin/audit/
 │   │   │                         settings), `entity/base` + `entity/core` (User, Permission, RolePermission,
 │   │   │                         AuditLog, ...), `repository/core`, exception handlers, MIS client, services (Auth,
-│   │   │                         Audit, PermissionService/PermissionCatalog), Liquibase changelogs (master yamls + 55
-│   │   │                         SQL files in `db/changelog/{core (16), icu (11), med (11), prosth (17)}/`)
+│   │   │                         Audit, PermissionService/PermissionCatalog), Liquibase changelogs (master yamls + 59
+│   │   │                         SQL files in `db/changelog/{core (16), icu (11), med (12), prosth (20)}/`)
 │   ├── icu-chart/              ← ICU chart feature: `com.superhumans.icu.*` (entities + repositories) + ICU domain
 │   │                             packages (controller ×13, service ×16, dto, mapper); depends on common
 │   ├── medication-sheet/       ← medication sheet feature (`com.superhumans.medicationsheet.*`); depends on common
@@ -525,8 +525,8 @@ icu-patient-chart/
 │       ├── services/           # AuthContext
 │       ├── layouts/            # Doctor, Nurse, Global layouts
 │       ├── lib/ utils/         # shared helpers (clinicalRanges, errorMessage)
-  │   └── test/               # Vitest tests (111 files)
-├── tests/                      # Playwright E2E (100 spec files, 10 projects)
+  │   └── test/               # Vitest tests (112 files)
+├── tests/                      # Playwright E2E (105 spec files, 10 projects)
 │   ├── playwright.config.ts
 │   ├── pages/                  # Page objects (7)
 │   ├── fixtures/               # Role-based test fixtures
@@ -547,9 +547,9 @@ icu-patient-chart/
 | `mvn -pl app spring-boot:run` | Dev server on `:8085` |
 | `mvn clean package -DskipTests` | Build JAR |
 | `mvn compile` | Compile only |
-| `mvn test` | Run unit tests (167 test files) |
+| `mvn test` | Run unit tests (255 test files) |
 | `mvn verify` | Unit tests + JaCoCo coverage floor (0.50 instruction / 0.40 branch per module) — the CI backend-test gate |
-| `mvn test -Pintegration-test` | Run integration tests (233) — requires Docker/PostgreSQL |
+| `mvn test -Pintegration-test` | Run integration tests (398) — requires Docker/PostgreSQL |
 
 #### Frontend
 | Command | Action |
@@ -558,12 +558,12 @@ icu-patient-chart/
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | Oxlint |
 | `npx tsc --noEmit` | Type-check without build |
-| `npm t` | Run Vitest tests (1062 across 111 files) |
+| `npm t` | Run Vitest tests (1083 across 112 files) |
 
 #### E2E Tests (`cd tests`)
 | Command | Action |
 |---|---|
-| `npx playwright test` | Run all E2E tests (103 files: 102 specs + auth setup, 495 tests) |
+| `npx playwright test` | Run all E2E tests (106 files: 105 specs + auth setup, 502 tests) |
 | `npx playwright test --project=doctor-chromium --project=hod-chromium --workers=1` | Run only doctor + HOD tests |
 | `npx playwright test --ui` | Run with Playwright UI mode |
 | `npx playwright test --list` | List tests |
@@ -579,16 +579,16 @@ icu-patient-chart/
 | `backend-test` | `mvn clean test` (unit, PostgreSQL service) | Same |
 | `backend-integration` | `mvn test -Pintegration-test` | Same |
 | `frontend-test` | Vitest + production build | Same |
-| `e2e-test` | Playwright (102 spec files; `needs: backend-test, frontend-test`) | Same |
+| `e2e-test` | Playwright (105 spec files; `needs: backend-test, frontend-test`) | Same |
 | `build` | JAR + frontend dist artifacts | Main push only; needs all 5 jobs |
 
 CI jobs run in parallel when triggered; if any fails, fix and repeat until every check passes.
 
 ### Testing Summary
-- **Backend tests**: 251 test files across the multi-module reactor — common (66) + icu-chart (96) + medication-sheet (29) + prosthesis-manufacturing (58) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
+- **Backend tests**: 255 test files across the multi-module reactor — common (66) + icu-chart (96) + medication-sheet (32) + prosthesis-manufacturing (59) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
 - **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1062 tests (111 files) — includes responsive + prosthetics suites
-- **E2E Playwright tests**: 103 files (495 tests: 102 specs + auth setup), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
+- **Frontend Vitest tests**: 1083 tests (112 files) — includes responsive + prosthetics suites
+- **E2E Playwright tests**: 106 files (502 tests: 105 specs + auth setup), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 
 ### Resolved Issues (from exploratory testing — #71-#74)
