@@ -91,6 +91,9 @@ class PrescriptionControllerTest {
     private MisService misService;
 
     @MockitoBean
+    private MedicineCategoryResolver medicineCategoryResolver;
+
+    @MockitoBean
     private com.superhumans.auth.JwtTokenProvider jwtTokenProvider;
 
     @MockitoBean
@@ -239,7 +242,8 @@ class PrescriptionControllerTest {
         PrescriptionItem item = PrescriptionItem.builder()
                 .list(testList).medicineName("Paracetamol").status("Active").build();
         item.setId(itemId);
-        when(itemService.addItem(eq(listId), eq("Paracetamol"), isNull(), eq("PO"), eq("BID")))
+        when(medicineCategoryResolver.resolveCategoryId("Paracetamol")).thenReturn(3L);
+        when(itemService.addItem(eq(listId), eq("Paracetamol"), isNull(), eq("PO"), eq("BID"), eq(3L)))
                 .thenReturn(item);
 
         mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
@@ -248,6 +252,29 @@ class PrescriptionControllerTest {
                         .with(TestSecurityHelper.doctor()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.medicineName").value("Paracetamol"));
+    }
+
+    @Test
+    void addItem_resolvesTheCategoryFromMis_andNeverTrustsTheClient() throws Exception {
+        // #467: the category comes from MIS only. The request body carries no
+        // category, and the resolved one is what reaches the write.
+        PrescriptionItem item = PrescriptionItem.builder()
+                .list(testList).medicineName("Amoxicillin").status("Active")
+                .medicineCategoryId(7L).build();
+        item.setId(itemId);
+        when(medicineCategoryResolver.resolveCategoryId("Amoxicillin")).thenReturn(7L);
+        when(itemService.addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L)))
+                .thenReturn(item);
+
+        mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"medicineName\":\"Amoxicillin\",\"medicineCategoryId\":1}")
+                        .with(TestSecurityHelper.doctor()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.medicineCategoryId").value(7));
+
+        verify(medicineCategoryResolver).resolveCategoryId("Amoxicillin");
+        verify(itemService).addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L));
     }
 
     @Test
@@ -468,9 +495,8 @@ class PrescriptionControllerTest {
     }
 
     @Test
-    void completeDose_rejectsARequestWithoutSecondPersonCredentials() throws Exception {
-        // The bypass in #359 was "no second person at all" - that must be a 400,
-        // not a silent completion.
+    void completeDose_rejectsARequestWithoutADose() throws Exception {
+        // The executed dose is a mandatory field of the request.
         mockMvc.perform(put("/api/prescriptions/day-parts/{dayPartId}/complete", dayPartId)
                         .with(TestSecurityHelper.nurse()))
                 .andExpect(status().isBadRequest());
@@ -479,16 +505,44 @@ class PrescriptionControllerTest {
     }
 
     @Test
-    void completeDose_rejectsBlankSecondPersonCredentials() throws Exception {
+    void completeDose_forwardsMissingSecondPersonCredentialsToTheService() throws Exception {
+        // #467: the second-nurse confirmation is category-dependent, so the
+        // controller cannot decide it - the service does (category 7 and unknown
+        // categories => 400, every other category => executed without a witness).
+        PrescriptionDayPart part = PrescriptionDayPart.builder()
+                .period("morning").dose("50mg").isPlanned(true).isCompleted(true).build();
+        part.setId(dayPartId);
+        when(executionService.execute(eq(dayPartId), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(PrescriptionExecution.builder().dayPart(part).build());
+
+        mockMvc.perform(put("/api/prescriptions/day-parts/{dayPartId}/complete", dayPartId)
+                        .with(TestSecurityHelper.nurse())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actualDose\":\"50mg\"}"))
+                .andExpect(status().isOk());
+
+        verify(executionService).execute(eq(dayPartId), eq(2L), eq("user"),
+                eq("50mg"), isNull(), isNull(), isNull(), isNull());
+    }
+
+    @Test
+    void completeDose_forwardsBlankSecondPersonCredentialsToTheService() throws Exception {
+        PrescriptionDayPart part = PrescriptionDayPart.builder()
+                .period("morning").dose("50mg").isPlanned(true).isCompleted(true).build();
+        part.setId(dayPartId);
+        when(executionService.execute(eq(dayPartId), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(PrescriptionExecution.builder().dayPart(part).build());
+
         mockMvc.perform(put("/api/prescriptions/day-parts/{dayPartId}/complete", dayPartId)
                         .with(TestSecurityHelper.nurse())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"actualDose":"50mg","secondPersonLogin":" ",
                                  "secondPersonPassword":" "}"""))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk());
 
-        verify(executionService, never()).execute(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(executionService).execute(eq(dayPartId), eq(2L), eq("user"),
+                eq("50mg"), eq(" "), eq(" "), isNull(), isNull());
     }
 
     @Test

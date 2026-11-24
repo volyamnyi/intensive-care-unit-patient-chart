@@ -15,6 +15,7 @@ import com.superhumans.medicationsheet.entity.PrescriptionDayPart;
 import com.superhumans.medicationsheet.entity.PrescriptionExecution;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
+import com.superhumans.medicationsheet.service.MedicineCategoryResolver;
 import com.superhumans.medicationsheet.service.PrescriptionExecutionService;
 import com.superhumans.medicationsheet.service.PrescriptionItemService;
 import com.superhumans.medicationsheet.service.PrescriptionListService;
@@ -55,6 +56,7 @@ public class PrescriptionController {
     VitalSignService vitalSignService;
     PrescriptionPdfService prescriptionPdfService;
     MisService misService;
+    MedicineCategoryResolver medicineCategoryResolver;
     PrescriptionListMapper prescriptionListMapper;
     PrescriptionItemMapper prescriptionItemMapper;
     PrescriptionDayPartMapper prescriptionDayPartMapper;
@@ -170,8 +172,13 @@ public class PrescriptionController {
     public PrescriptionItemResponse addItem(
             @PathVariable UUID listId,
             @Valid @RequestBody PrescriptionItemAddRequest req) {
+        // The medicine category comes from MIS only (#467) - never from the
+        // client. It is resolved BEFORE the write transaction opens, because a
+        // MIS round trip must not run inside it (#383).
+        Long medicineCategoryId = medicineCategoryResolver.resolveCategoryId(req.getMedicineName());
         return prescriptionItemMapper.toResponse(itemService.addItem(
-                listId, req.getMedicineName(), req.getMedicineAtcCode(), req.getMedicineMethod(), req.getRegime()));
+                listId, req.getMedicineName(), req.getMedicineAtcCode(), req.getMedicineMethod(), req.getRegime(),
+                medicineCategoryId));
     }
 
     @PreAuthorize("@permissionService.has('PRESCRIPTION_CREATE')")

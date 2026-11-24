@@ -246,6 +246,119 @@ class PrescriptionExecutionServiceTest {
                 .hasMessageContaining("не може бути тією ж");
     }
 
+    // --- second-nurse rule by MIS medicine category (#467) ---
+
+    /** Attaches a medicine item with the given MIS category to the executed day part. */
+    private void withMedicineCategory(Long categoryId) {
+        PrescriptionItem item = PrescriptionItem.builder()
+                .medicineName("Test")
+                .medicineCategoryId(categoryId)
+                .build();
+        PrescriptionItemDay day = PrescriptionItemDay.builder()
+                .item(item)
+                .dayDate(LocalDate.now())
+                .build();
+        item.getDays().add(day);
+        testPart.setDay(day);
+    }
+
+    @Test
+    void execute_categorySeven_requiresSecondNurse() {
+        withMedicineCategory(7L);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+        when(userRepository.findByLogin(SECOND_USER_LOGIN)).thenReturn(Optional.of(secondUser));
+        when(passwordEncoder.matches(SECOND_USER_PASSWORD, secondUser.getPasswordHash())).thenReturn(true);
+        when(executionRepository.save(any(PrescriptionExecution.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(partRepository.save(any(PrescriptionDayPart.class))).thenReturn(testPart);
+
+        service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN, TEST_DOSE,
+                SECOND_USER_LOGIN, SECOND_USER_PASSWORD, null, null);
+
+        verify(executionRepository).save(execCaptor.capture());
+        assertThat(execCaptor.getValue().getRequires2pAuth()).isTrue();
+        assertThat(execCaptor.getValue().getSecondPersonId())
+                .isEqualTo(UUID.nameUUIDFromBytes(SECOND_USER_LOGIN.getBytes()));
+        verify(partRepository).save(partCaptor.capture());
+        assertThat(partCaptor.getValue().getNurseName())
+                .isEqualTo(CURRENT_USER_LOGIN + "/2P:" + SECOND_USER_LOGIN);
+
+        verify(auditEmitter).emit(eq("medication"), emitCaptor.capture());
+        AuditEvent event = emitCaptor.getValue().get();
+        assertThat(event.actor().witness()).isNotNull();
+        assertThat(event.actor().witness().login()).isEqualTo(SECOND_USER_LOGIN);
+    }
+
+    @Test
+    void execute_categorySeven_withoutSecondPerson_isRejected() {
+        // The witness is mandatory for category 7 - a missing login/password is
+        // a 400, never a silent completion.
+        withMedicineCategory(7L);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+
+        assertThatThrownBy(() -> service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN,
+                TEST_DOSE, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Помилка автентифікації другої особи");
+
+        verifyNoInteractions(userRepository);
+        verify(executionRepository, never()).save(any(PrescriptionExecution.class));
+    }
+
+    @Test
+    void execute_otherCategory_executesWithoutSecondNurse() {
+        // Any category other than 7 executes without a witness nurse - the
+        // second-person credentials are not even looked up.
+        withMedicineCategory(3L);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+        when(executionRepository.save(any(PrescriptionExecution.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(partRepository.save(any(PrescriptionDayPart.class))).thenReturn(testPart);
+
+        service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN, TEST_DOSE, null, null, null, null);
+
+        verify(executionRepository).save(execCaptor.capture());
+        assertThat(execCaptor.getValue().getRequires2pAuth()).isFalse();
+        assertThat(execCaptor.getValue().getSecondPersonId()).isNull();
+        assertThat(execCaptor.getValue().getExecutedBy())
+                .isEqualTo(UUID.nameUUIDFromBytes(CURRENT_USER_LOGIN.getBytes()));
+        verify(partRepository).save(partCaptor.capture());
+        assertThat(partCaptor.getValue().getNurseName()).isEqualTo(CURRENT_USER_LOGIN);
+
+        verifyNoInteractions(userRepository);
+        verify(auditEmitter).emit(eq("medication"), emitCaptor.capture());
+        assertThat(emitCaptor.getValue().get().actor().witness()).isNull();
+    }
+
+    @Test
+    void execute_unknownCategory_keepsSecondNurseMandatory() {
+        // Fail closed: an unknown category (legacy rows, a name MIS does not
+        // know) is never treated as "no confirmation needed".
+        withMedicineCategory(null);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+
+        assertThatThrownBy(() -> service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN,
+                TEST_DOSE, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Помилка автентифікації другої особи");
+
+        verifyNoInteractions(userRepository);
+        verify(executionRepository, never()).save(any(PrescriptionExecution.class));
+    }
+
+    @Test
+    void execute_invalidCategory_keepsSecondNurseMandatory() {
+        // A non-positive category id is invalid - fail closed as well.
+        withMedicineCategory(0L);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+
+        assertThatThrownBy(() -> service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN,
+                TEST_DOSE, null, null, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Помилка автентифікації другої особи");
+
+        verifyNoInteractions(userRepository);
+        verify(executionRepository, never()).save(any(PrescriptionExecution.class));
+    }
+
     // --- actual time (#443) ---
 
     @Test

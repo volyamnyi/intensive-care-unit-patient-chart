@@ -13,6 +13,13 @@ public class PrescriptionItemResponse {
     UUID listId;
     String medicineName;
     String medicineAtcCode;
+    /**
+     * MIS medicine category captured at add time ({@code medicineCategoryID}).
+     * Null = category unknown -> the server keeps requiring the second-nurse
+     * confirmation (fail closed). The client only mirrors the rule for the UI;
+     * the server stays the authority.
+     */
+    Long medicineCategoryId;
     String medicineMethod;
     String regime;
     String status;

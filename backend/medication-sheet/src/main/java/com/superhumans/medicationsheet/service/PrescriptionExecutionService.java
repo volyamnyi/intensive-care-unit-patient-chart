@@ -51,6 +51,36 @@ public class PrescriptionExecutionService {
     PasswordEncoder passwordEncoder;
     DomainAuditEmitter auditEmitter;
 
+    /**
+     * The only medicine category that requires the second-nurse confirmation
+     * (2P): {@code medicineCategoryID = 7} from MIS. Every other category
+     * executes without a witness nurse.
+     */
+    public static final long SECOND_NURSE_CATEGORY_ID = 7L;
+
+    /**
+     * The second-nurse confirmation is mandatory for category 7 and for every
+     * item whose category is unknown ({@code null} or a non-positive id).
+     *
+     * <p>An unknown category is NEVER treated as "no confirmation needed": the
+     * server fails closed, so legacy rows, medicines MIS does not know and
+     * ambiguous catalog names keep the current (2P mandatory) behaviour. The
+     * criterion is the MIS category only — never the drug name, group or type.
+     */
+    static boolean secondNurseRequired(Long medicineCategoryId) {
+        return medicineCategoryId == null
+                || medicineCategoryId <= 0
+                || medicineCategoryId == SECOND_NURSE_CATEGORY_ID;
+    }
+
+    /** The category of the medicine the executed day part belongs to; null when it cannot be read. */
+    private static Long medicineCategoryIdOf(PrescriptionDayPart part) {
+        if (part == null || part.getDay() == null || part.getDay().getItem() == null) {
+            return null;
+        }
+        return part.getDay().getItem().getMedicineCategoryId();
+    }
+
     @Transactional
     public PrescriptionExecution execute(UUID dayPartId, Long currentUserId, String currentUserLogin, String actualDose, String secondPersonLogin, String secondPersonPassword,
             String administeredAtRaw, String dispensedAtRaw) {
@@ -96,33 +126,48 @@ public class PrescriptionExecutionService {
         UUID firstPersonUuid = UUID.nameUUIDFromBytes(currentUserLogin.getBytes());
         String nurseName = currentUserLogin;
 
-        // Server-owned policy: every dose execution requires two-person
-        // authentication with a different nurse's credentials. The client can
-        // never opt out of the second-nurse check (audit finding A12).
-        User secondPerson = userRepository.findByLogin(secondPersonLogin)
-                .orElseThrow(() -> new IllegalArgumentException("Помилка автентифікації другої особи"));
+        // Server-owned policy (#467): the second-nurse confirmation is mandatory
+        // only for the MIS medicine category 7. Every other known category
+        // executes without a witness nurse; an unknown category fails closed and
+        // keeps the confirmation mandatory. The client can never opt out of a
+        // required confirmation (audit finding A12).
+        Long medicineCategoryId = medicineCategoryIdOf(part);
+        boolean secondNurseRequired = secondNurseRequired(medicineCategoryId);
+        User secondPerson = null;
+        String secondPersonLoginUsed = null;
+        UUID secondPersonUuid = null;
 
-        if (!passwordEncoder.matches(secondPersonPassword == null ? "" : secondPersonPassword, secondPerson.getPasswordHash())) {
-            throw new IllegalArgumentException("Невірний пароль другої особи");
+        if (secondNurseRequired) {
+            if (secondPersonLogin == null || secondPersonLogin.isBlank()) {
+                throw new IllegalArgumentException("Помилка автентифікації другої особи");
+            }
+            secondPersonLoginUsed = secondPersonLogin;
+            secondPerson = userRepository.findByLogin(secondPersonLoginUsed)
+                    .orElseThrow(() -> new IllegalArgumentException("Помилка автентифікації другої особи"));
+
+            if (!passwordEncoder.matches(secondPersonPassword == null ? "" : secondPersonPassword,
+                    secondPerson.getPasswordHash())) {
+                throw new IllegalArgumentException("Невірний пароль другої особи");
+            }
+
+            if (secondPerson.getRole() != UserRole.NURSE) {
+                throw new IllegalArgumentException("Друга особа повинна мати роль медсестри");
+            }
+
+            if (secondPerson.getId().equals(currentUserId)) {
+                throw new IllegalArgumentException("Друга особа не може бути тією ж, що виконує призначення");
+            }
+
+            secondPersonUuid = UUID.nameUUIDFromBytes(secondPersonLoginUsed.getBytes());
+            nurseName = currentUserLogin + "/2P:" + secondPersonLoginUsed;
         }
-
-        if (secondPerson.getRole() != UserRole.NURSE) {
-            throw new IllegalArgumentException("Друга особа повинна мати роль медсестри");
-        }
-
-        if (secondPerson.getId().equals(currentUserId)) {
-            throw new IllegalArgumentException("Друга особа не може бути тією ж, що виконує призначення");
-        }
-
-        UUID secondPersonUuid = UUID.nameUUIDFromBytes(secondPersonLogin.getBytes());
-        nurseName = currentUserLogin + "/2P:" + secondPersonLogin;
 
         PrescriptionExecution exec = PrescriptionExecution.builder()
                 .dayPart(part)
                 .executedAt(now)
                 .actualDose(actualDose)
                 .status("Completed")
-                .requires2pAuth(true)
+                .requires2pAuth(secondNurseRequired)
                 .secondPersonId(secondPersonUuid)
                 .administeredAt(administeredAt)
                 .dispensedAt(dispensedAt)
@@ -138,10 +183,12 @@ public class PrescriptionExecutionService {
         part.setUpdatedBy(currentUserId);
         partRepository.save(part);
 
-        log.info("Dose executed: dayPartId={}", dayPartId);
+        log.info("Dose executed: dayPartId={}, medicineCategoryId={}, secondNurseRequired={}",
+                dayPartId, medicineCategoryId, secondNurseRequired);
         final UUID executedDayPartId = dayPartId;
         final Long executedFirstPersonId = currentUserId;
-        final Long executedSecondPersonId = secondPerson.getId();
+        final Long executedSecondPersonId = secondPerson == null ? null : secondPerson.getId();
+        final String executedSecondPersonLogin = secondPersonLoginUsed;
         // Field-only facts (D4/§B5 - clinical values are never attached):
         // administeredAt only when manually entered, dispensedAt when present.
         List<AuditEvent.AuditChange> changes = new ArrayList<>();
@@ -153,6 +200,18 @@ public class PrescriptionExecutionService {
         if (dispensedAt != null) {
             changes.add(AuditChanges.fieldChanged("dispensedAt", DataClass.CLINICAL));
         }
+        // The witness nurse is the second actor of the audit event - it exists
+        // only when the second-nurse confirmation was required and performed.
+        AuditEvent.AuditActor witness = executedSecondPersonId == null
+                ? null
+                : new AuditEvent.AuditActor(
+                        AuditEvent.ActorType.USER,
+                        executedSecondPersonId.toString(),
+                        executedSecondPersonLogin,
+                        null,
+                        java.util.Set.of("NURSE"),
+                        null,
+                        null);
         auditEmitter.emit("medication", () -> AuditEvent.builder()
                 .actor(new AuditEvent.AuditActor(
                         AuditEvent.ActorType.USER,
@@ -161,14 +220,7 @@ public class PrescriptionExecutionService {
                         null,
                         java.util.Set.of(),
                         null,
-                        new AuditEvent.AuditActor(
-                                AuditEvent.ActorType.USER,
-                                executedSecondPersonId == null ? null : executedSecondPersonId.toString(),
-                                secondPersonLogin,
-                                null,
-                                java.util.Set.of("NURSE"),
-                                null,
-                                null)))
+                        witness))
                 .eventClass(EventClass.BUSINESS)
                 .module("medication")
                 .functionalArea("dose")

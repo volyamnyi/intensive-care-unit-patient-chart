@@ -26,6 +26,18 @@ public class PrescriptionItem extends BaseEntity {
     @Column(name = "medicine_atc_code", length = 20)
     String medicineAtcCode;
 
+    /**
+     * MIS medicine category ({@code medicineCategoryID} from
+     * {@code spiMedicineItemKindDetails}) captured from the live MIS catalog
+     * when the item is created. It is the ONLY criterion for the second-nurse
+     * confirmation: category 7 (high risk) requires it, every other valid
+     * category does not. {@code null} means "category unknown" - legacy rows
+     * and names MIS does not know - and the execution rule then fails closed
+     * (2P stays mandatory).
+     */
+    @Column(name = "medicine_category_id")
+    Long medicineCategoryId;
+
     @Column(name = "medicine_method", length = 255)
     String medicineMethod;
 

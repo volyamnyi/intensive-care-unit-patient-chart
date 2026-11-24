@@ -301,7 +301,10 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
     private UUID newItemId() {
         closeOpenListsForTestPatient();
         PrescriptionList list = listService.create(1003L);
-        return itemService.addItem(list.getId(), "IT-Drug", null, "IV", "test").getId();
+        // The MIS category is resolved by the controller before the write; this
+        // integration helper passes null ("category unknown"), which keeps the
+        // second-nurse confirmation mandatory (#467).
+        return itemService.addItem(list.getId(), "IT-Drug", null, "IV", "test", null).getId();
     }
 
     /**
@@ -473,7 +476,7 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
     void removeDay_lastDay_returnsUnprocessableEntity() {
         closeOpenListsForTestPatient();
         PrescriptionList list = listService.create(1003L);
-        UUID itemId = itemService.addItem(list.getId(), "IT-Single", null, "IV", "test").getId();
+        UUID itemId = itemService.addItem(list.getId(), "IT-Single", null, "IV", "test", null).getId();
         List<PrescriptionItemDay> days = itemService.getDays(itemId);
         for (PrescriptionItemDay d : days.subList(1, days.size())) {
             itemService.removeDay(itemId, d.getId(), 1L);

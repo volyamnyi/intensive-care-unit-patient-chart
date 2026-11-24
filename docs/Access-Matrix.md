@@ -64,7 +64,7 @@ Endpoint count (code): **153**
 |---|---|---|
 | `common` | 177 | 24 |
 | `icu-chart` | 84 | 54 |
-| `medication-sheet` | 71 | 32 |
+| `medication-sheet` | 72 | 32 |
 | `prosthesis-manufacturing` | 101 | 43 |
 
 ## Endpoint matrix

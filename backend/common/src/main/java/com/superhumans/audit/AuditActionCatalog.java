@@ -251,10 +251,14 @@ public final class AuditActionCatalog {
                     false, Flag.MANDATORY, Flag.WRITE),
             // #359 removed medication.dose.complete: the complete endpoint is now a
             // two-person alias of execute, so the dose is audited once, as
-            // medication.dose.execute (USER_AND_WITNESS) - the standalone completion
-            // action had no emitter left.
+            // medication.dose.execute - the standalone completion action had no
+            // emitter left.
+            // #467: the witness nurse is no longer mandatory for every dose -
+            // the second-person confirmation applies to the MIS medicine
+            // category 7 only. The actor is therefore a USER; the witness is
+            // attached when the confirmation was required and performed.
             a("medication.dose.execute", "medication", "dose", ActionType.DOSE_EXECUTE,
-                    EventClass.BUSINESS, ActorPolicy.USER_AND_WITNESS, DataClass.CLINICAL,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.CLINICAL,
                     false, Flag.MANDATORY, Flag.WRITE),
             a("medication.dose.actual_time.update", "medication", "dose", ActionType.UPDATE,
                     EventClass.BUSINESS, ActorPolicy.USER, DataClass.CLINICAL,

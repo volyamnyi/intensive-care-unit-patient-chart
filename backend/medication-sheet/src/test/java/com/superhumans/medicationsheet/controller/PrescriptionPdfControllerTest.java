@@ -77,6 +77,9 @@ class PrescriptionPdfControllerTest {
     private MisService misService;
 
     @MockitoBean
+    private com.superhumans.medicationsheet.service.MedicineCategoryResolver medicineCategoryResolver;
+
+    @MockitoBean
     private com.superhumans.auth.JwtTokenProvider jwtTokenProvider;
 
     @MockitoBean

@@ -10,8 +10,19 @@ import lombok.experimental.FieldDefaults;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PrescriptionExecuteRequest {
     @NotBlank @Size(max = 100) String actualDose;
-    @NotBlank @Size(max = 50) String secondPersonLogin;
-    @NotBlank @Size(max = 100) String secondPersonPassword;
+    /**
+     * Login of the witness nurse. Required ONLY for the MIS medicine category 7
+     * (and for items whose category is unknown - the server fails closed);
+     * every other category executes without it (#467). When the confirmation is
+     * required, a missing/blank value is a 400.
+     */
+    @Size(max = 50) String secondPersonLogin;
+    /**
+     * Password of the witness nurse - same rule as {@link #secondPersonLogin}:
+     * optional on the wire, mandatory for the categories that need the
+     * second-nurse confirmation.
+     */
+    @Size(max = 100) String secondPersonPassword;
     /**
      * Optional actual administration time, ISO local "yyyy-MM-dd'T'HH:mm[:ss]"
      * (#443). Absent/blank → server defaults to now(); any parse failure is a

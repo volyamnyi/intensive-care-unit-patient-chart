@@ -52,8 +52,17 @@ public class PrescriptionItemService {
         return items;
     }
 
+    /**
+     * Creates a medicine item with its 21-day grid.
+     *
+     * @param medicineCategoryId the MIS medicine category resolved from the
+     *     live MIS catalog by {@link MedicineCategoryResolver} before the write
+     *     (never taken from the client). {@code null} means "category unknown"
+     *     and keeps the second-nurse confirmation mandatory.
+     */
     @Transactional
-    public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime) {
+    public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
+            Long medicineCategoryId) {
         PrescriptionList list = listRepository.findById(listId)
                 .orElseThrow(() -> new NotFoundException("List not found: " + listId));
         requireNotFinished(list);
@@ -65,6 +74,7 @@ public class PrescriptionItemService {
                 .list(list)
                 .medicineName(medicineName)
                 .medicineAtcCode(normalizeAtc(atcCode))
+                .medicineCategoryId(medicineCategoryId)
                 .medicineMethod(method)
                 .regime(regime)
                 .status("Active")
@@ -108,8 +118,8 @@ public class PrescriptionItemService {
             }
         }
         partRepository.saveAll(parts);
-        log.info("Prescription item added: id={}, medicine={}, atc={}, 21 days created",
-                item.getId(), medicineName, item.getMedicineAtcCode());
+        log.info("Prescription item added: id={}, medicine={}, atc={}, category={}, 21 days created",
+                item.getId(), medicineName, item.getMedicineAtcCode(), item.getMedicineCategoryId());
         final UUID createdItemId = item.getId();
         auditEmitter.emit("medication", () -> AuditEvent.builder()
                 .actor(AuditActorResolver.fromCurrentContext())

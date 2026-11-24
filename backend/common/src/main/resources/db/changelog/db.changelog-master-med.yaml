@@ -32,3 +32,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: med/030-execution-actual-time.sql
+  - include:
+      relativeToChangelogFile: true
+      file: med/031-prescription-medicine-category-id.sql
