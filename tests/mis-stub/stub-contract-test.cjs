@@ -147,6 +147,31 @@ describe('mis-stub medicine procedure', () => {
     );
     assert.ok(enabled);
   });
+
+  // #469: the medicine categories drive the second-nurse rule (#467/#468):
+  // category 7 mandates the 2P confirmation, every other KNOWN category
+  // executes with a single nurse and an UNKNOWN category fails closed.
+  it('exposes exactly one category-7 medicine and one known non-7 medicine', async () => {
+    const res = await runProcedure('spiMedicineItemKindDetails', loginParams);
+    assert.equal(res.status, 200);
+    const catalog = (await res.json()).medicineItemKindDetails;
+
+    const category7 = catalog.filter((m) => m.medicineCategoryID === 7);
+    assert.equal(category7.length, 1, 'exactly one medicine carries category 7');
+    assert.equal(category7[0].itemKindName, 'Амоксиклавін 250 mg');
+
+    const knownNon7 = catalog.find((m) => m.itemKindName === 'Німезид 100 mg');
+    assert.ok(knownNon7, 'the stub exposes a medicine with a known non-7 category');
+    assert.equal(knownNon7.medicineCategoryID, 5);
+    assert.notEqual(knownNon7.medicineCategoryID, 7);
+
+    // The widely used fixture stays WITHOUT a category on purpose: an unknown
+    // category must fail closed (the 2P confirmation stays mandatory), so the
+    // existing specs keep proving that path.
+    const paracetamol = catalog.find((m) => m.itemKindName === 'Paracetamol 500 mg');
+    assert.ok(paracetamol);
+    assert.equal(paracetamol.medicineCategoryID, undefined);
+  });
 });
 
 describe('mis-stub document procedure', () => {

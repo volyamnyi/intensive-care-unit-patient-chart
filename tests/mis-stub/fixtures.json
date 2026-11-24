@@ -468,6 +468,30 @@
       "itemKindManufacturer": "Стаб-Фарма",
       "itemKindIsDisabled": false,
       "itemKindATC": "B05BA01"
+    },
+    {
+      "itemKindID": 106,
+      "itemKindName": "Амоксиклавін 250 mg",
+      "medicineCategoryRef": 3,
+      "medicineCategoryID": 7,
+      "medicineCategoryName": "Антибіотики",
+      "itemKindCode": "AMOX-250",
+      "itemKindUnit": "табл.",
+      "itemKindManufacturer": "Стаб-Фарма",
+      "itemKindIsDisabled": false,
+      "itemKindATC": "J01CR02"
+    },
+    {
+      "itemKindID": 107,
+      "itemKindName": "Німезид 100 mg",
+      "medicineCategoryRef": 3,
+      "medicineCategoryID": 5,
+      "medicineCategoryName": "Знеболювальні препарати",
+      "itemKindCode": "NIM-100",
+      "itemKindUnit": "табл.",
+      "itemKindManufacturer": "Стаб-Фарма",
+      "itemKindIsDisabled": false,
+      "itemKindATC": "M01AB05"
     }
   ]
 }

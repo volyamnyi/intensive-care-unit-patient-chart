@@ -329,6 +329,41 @@ class PrescriptionExecutionServiceTest {
     }
 
     @Test
+    void execute_categoryFive_executesWithoutSecondNurse() {
+        // #469: category 5 is a known non-7 category - the dose is executed by
+        // a single nurse, exactly like every other category but 7.
+        withMedicineCategory(5L);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+        when(executionRepository.save(any(PrescriptionExecution.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(partRepository.save(any(PrescriptionDayPart.class))).thenReturn(testPart);
+
+        service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN, TEST_DOSE, null, null, null, null);
+
+        verify(executionRepository).save(execCaptor.capture());
+        assertThat(execCaptor.getValue().getRequires2pAuth()).isFalse();
+        assertThat(execCaptor.getValue().getSecondPersonId()).isNull();
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void execute_categorySeven_withInvalidCredentials_isRejected() {
+        // #469: for category 7 the witness credentials are validated - a wrong
+        // password is a 400, never a silently completed dose.
+        withMedicineCategory(7L);
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+        when(userRepository.findByLogin(SECOND_USER_LOGIN)).thenReturn(Optional.of(secondUser));
+        when(passwordEncoder.matches(WRONG_PASSWORD, secondUser.getPasswordHash())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN,
+                TEST_DOSE, SECOND_USER_LOGIN, WRONG_PASSWORD, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Невірний пароль другої особи");
+
+        verify(executionRepository, never()).save(any(PrescriptionExecution.class));
+        verify(partRepository, never()).save(any(PrescriptionDayPart.class));
+    }
+
+    @Test
     void execute_unknownCategory_keepsSecondNurseMandatory() {
         // Fail closed: an unknown category (legacy rows, a name MIS does not
         // know) is never treated as "no confirmation needed".

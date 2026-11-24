@@ -97,7 +97,7 @@ class MisStubContractTest {
     void catalog_parsesAllEntriesWithDisabledFlag() {
         List<MedicineMisDTO> catalog = service.searchMedicineCatalog(null);
 
-        assertThat(catalog).hasSize(5);
+        assertThat(catalog).hasSize(7);
         assertThat(catalog.stream().map(MedicineMisDTO::getName))
                 .contains("Paracetamol 500 mg");
         assertThat(catalog.stream()
@@ -105,11 +105,42 @@ class MisStubContractTest {
                 .hasSize(1);
     }
 
+    /**
+     * #469: the medicine categories drive the second-nurse rule (#467/#468) -
+     * category 7 mandates the 2P confirmation, every other KNOWN category
+     * executes with a single nurse, an UNKNOWN category fails closed.
+     */
+    @Test
+    void catalog_exposesTheMedicineCategoriesOfTheSecondNurseRule() {
+        List<MedicineMisDTO> catalog = service.searchMedicineCatalog(null);
+
+        assertThat(catalog.stream()
+                        .filter(medicine -> Long.valueOf(7L).equals(medicine.getMedicineCategoryId())))
+                .hasSize(1)
+                .allSatisfy(medicine -> assertThat(medicine.getName()).isEqualTo("Амоксиклавін 250 mg"));
+
+        MedicineMisDTO knownNon7 = catalog.stream()
+                .filter(medicine -> "Німезид 100 mg".equals(medicine.getName()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(knownNon7.getMedicineCategoryId()).isEqualTo(5L);
+
+        // The widely used fixture stays WITHOUT a category on purpose: an
+        // unknown category must fail closed (the 2P confirmation stays
+        // mandatory), so the existing specs keep proving that path.
+        MedicineMisDTO paracetamol = catalog.stream()
+                .filter(medicine -> "Paracetamol 500 mg".equals(medicine.getName()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(paracetamol.getMedicineCategoryId()).isNull();
+    }
+
     @Test
     void catalog_filtersByKeywordCaseInsensitively() {
         assertThat(service.searchMedicineCatalog("paracetamol")).hasSize(1);
-        assertThat(service.searchMedicineCatalog("  ")).hasSize(5);
+        assertThat(service.searchMedicineCatalog("  ")).hasSize(7);
         assertThat(service.searchMedicineCatalog("aspirin")).hasSize(1);
+        assertThat(service.searchMedicineCatalog("амоксиклавін")).hasSize(1);
     }
 
     @Test
