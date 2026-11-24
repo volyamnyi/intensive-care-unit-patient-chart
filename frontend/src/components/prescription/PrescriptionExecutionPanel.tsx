@@ -9,6 +9,12 @@ interface PrescriptionExecutionPanelProps {
   dayParts: PrescriptionDayPart[];
   onExecute: (dayPartId: string, actualDose: string, secondPersonLogin: string, secondPersonPassword: string) => Promise<void>;
   executing?: boolean;
+  /**
+   * UX mirror of the server rule (#467): return false to execute the part
+   * without the second-nurse dialog. Defaults to "always require" (fail
+   * closed) because the panel has no medicine category of its own.
+   */
+  requiresSecondNurseForPart?: (part: PrescriptionDayPart) => boolean;
 }
 
 const periodLabels: Record<string, string> = {
@@ -18,7 +24,7 @@ const periodLabels: Record<string, string> = {
   night: 'Ніч',
 };
 
-export default function PrescriptionExecutionPanel({ dayParts, onExecute, executing }: PrescriptionExecutionPanelProps) {
+export default function PrescriptionExecutionPanel({ dayParts, onExecute, executing, requiresSecondNurseForPart }: PrescriptionExecutionPanelProps) {
   const [actualDoses, setActualDoses] = useState<Record<string, string>>({});
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [secondPersonLogin, setSecondPersonLogin] = useState('');
@@ -26,6 +32,12 @@ export default function PrescriptionExecutionPanel({ dayParts, onExecute, execut
   const [secondPersonError, setSecondPersonError] = useState('');
 
   const plannedParts = dayParts.filter((p) => p.isPlanned && !p.isCompleted);
+
+  const requiresSecondNurse = (partId: string) => {
+    const part = dayParts.find((p) => p.id === partId);
+    if (!part || !requiresSecondNurseForPart) return true;
+    return requiresSecondNurseForPart(part);
+  };
 
   const open2fa = (partId: string) => {
     if (!actualDoses[partId]?.trim()) return;
@@ -38,6 +50,26 @@ export default function PrescriptionExecutionPanel({ dayParts, onExecute, execut
   const close2fa = () => {
     setSelectedPartId(null);
     setSecondPersonError('');
+  };
+
+  const executeDirectly = async (partId: string) => {
+    setSecondPersonError('');
+    try {
+      // A non-7 category needs no second nurse; the server ignores the empty
+      // credentials for it (#467).
+      await onExecute(partId, actualDoses[partId], '', '');
+    } catch (err: any) {
+      setSecondPersonError(err?.response?.data?.message || err?.message || 'Не вдалося виконати дозу');
+    }
+  };
+
+  const handleExecuteClick = (partId: string) => {
+    if (!actualDoses[partId]?.trim()) return;
+    if (!requiresSecondNurse(partId)) {
+      void executeDirectly(partId);
+      return;
+    }
+    open2fa(partId);
   };
 
   const commitExecute = async () => {
@@ -57,6 +89,9 @@ export default function PrescriptionExecutionPanel({ dayParts, onExecute, execut
 
   return (
     <>
+      {secondPersonError && !selectedPartId && (
+        <p className="text-xs text-destructive" role="alert">{secondPersonError}</p>
+      )}
       <div className="overflow-x-auto touch-pan-x">
         <Table>
           <TableHeader>
@@ -86,7 +121,7 @@ export default function PrescriptionExecutionPanel({ dayParts, onExecute, execut
                     size="sm"
                     variant="default"
                     disabled={executing || !actualDoses[part.id]?.trim()}
-                    onClick={() => open2fa(part.id)}
+                    onClick={() => handleExecuteClick(part.id)}
                   >
                     Виконати
                   </Button>

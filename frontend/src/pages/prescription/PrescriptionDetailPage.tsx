@@ -191,7 +191,13 @@ export default function PrescriptionDetailPage() {
     setError(null)
     try {
       await prescriptionApi.executeDose(dayPartId, {
-        actualDose, secondPersonLogin, secondPersonPassword, administeredAt, dispensedAt,
+        actualDose,
+        // #467: the witness credentials are sent only when they were actually
+        // collected. For a medicine category that does not need a second nurse
+        // the server ignores them, and omitting them keeps the request honest.
+        ...(secondPersonLogin.trim() ? { secondPersonLogin, secondPersonPassword } : {}),
+        administeredAt,
+        dispensedAt,
       })
       if (id) await reloadAfterMutation(id)
     } catch (err) {

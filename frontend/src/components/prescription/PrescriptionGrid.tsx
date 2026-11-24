@@ -6,6 +6,7 @@ import ExecuteDosePopover from './ExecuteDosePopover';
 import DeleteConfirmPopover from './DeleteConfirmPopover';
 import ActualTimeCorrectionDialog from './ActualTimeCorrectionDialog';
 import { actualTimeErrorMessage, currentLocalIso, validateActualTime } from '@/lib/actualTime';
+import { requiresSecondNurse } from '@/lib/secondNurse';
 
 export interface GridItem extends PrescriptionItem {
   cells: Map<string, PrescriptionDayPart>;
@@ -136,13 +137,14 @@ export default function PrescriptionGrid({
     return null;
   }, [execAdministeredAt, execDispensedEnabled, execDispensedAt, execMinDate, execMaxDate]);
 
-  const proceedTo2fa = () => {
-    if (!execDose.trim() || execTimeError) return;
-    setSecondPersonLogin('');
-    setSecondPersonPassword('');
-    setSecondPersonError('');
-    setShow2fa(true);
-  };
+  // UX mirror of the server rule (#467): only category 7 (and an unknown
+  // category, fail closed) needs the second nurse. The server re-checks the
+  // stored category on execution and stays the authority.
+  const execItem = useMemo(() => {
+    if (!execDp) return null;
+    return items.find(it => it.dayParts?.some(dp => dp.id === execDp.id)) ?? null;
+  }, [items, execDp]);
+  const execRequires2P = execItem ? requiresSecondNurse(execItem.medicineCategoryId) : true;
 
   const commitExecute = async () => {
     if (!execDp || !onExecute) return;
@@ -156,10 +158,24 @@ export default function PrescriptionGrid({
       );
       closeExecute();
     } catch (err: any) {
-      setSecondPersonError(err?.response?.data?.message || err?.message || 'Помилка 2FA');
+      setSecondPersonError(err?.response?.data?.message || err?.message || 'Не вдалося виконати дозу');
     } finally {
       setExecuting(false);
     }
+  };
+
+  const proceed = () => {
+    if (!execDose.trim() || execTimeError) return;
+    if (!execRequires2P) {
+      // Single-nurse execution: skip the second-person dialog. The server
+      // ignores the empty credentials for a non-7 category.
+      void commitExecute();
+      return;
+    }
+    setSecondPersonLogin('');
+    setSecondPersonPassword('');
+    setSecondPersonError('');
+    setShow2fa(true);
   };
 
   const [deleteAnchor, setDeleteAnchor] = useState<HTMLElement | null>(null);
@@ -252,15 +268,19 @@ export default function PrescriptionGrid({
         execMaxDate={execMaxDate}
         executing={executing}
         show2fa={show2fa}
+        requiresSecondNurse={execRequires2P}
         secondPersonLogin={secondPersonLogin}
         onSecondPersonLoginChange={setSecondPersonLogin}
         secondPersonPassword={secondPersonPassword}
         onSecondPersonPasswordChange={setSecondPersonPassword}
         secondPersonError={secondPersonError}
         onCloseExecute={closeExecute}
-        onProceedTo2fa={proceedTo2fa}
+        onProceed={proceed}
         onCommitExecute={commitExecute}
-        onShow2faChange={setShow2fa}
+        onShow2faChange={(open) => {
+          setShow2fa(open);
+          if (!open) setSecondPersonError('');
+        }}
       />
 
       <ActualTimeCorrectionDialog

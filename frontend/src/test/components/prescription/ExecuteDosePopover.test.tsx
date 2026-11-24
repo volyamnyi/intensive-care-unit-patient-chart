@@ -29,25 +29,27 @@ function Harness({
   onDispensedEnabledChange,
   onDispensedAtChange,
   onTimeNow,
-  onProceedTo2fa,
+  onProceed,
   onCommitExecute,
   initialAdministeredAt = '2026-11-17T10:30:07',
   initialDispensedEnabled = false,
   initialDispensedAt = null,
   timeError = null,
   show2fa = false,
+  requiresSecondNurse = true,
 }: {
   onAdministeredAtChange?: (v: string | null) => void;
   onDispensedEnabledChange?: (v: boolean) => void;
   onDispensedAtChange?: (v: string | null) => void;
   onTimeNow?: () => void;
-  onProceedTo2fa?: () => void;
+  onProceed?: () => void;
   onCommitExecute?: () => void;
   initialAdministeredAt?: string | null;
   initialDispensedEnabled?: boolean;
   initialDispensedAt?: string | null;
   timeError?: string | null;
   show2fa?: boolean;
+  requiresSecondNurse?: boolean;
 }) {
   const [administeredAt, setAdministeredAt] = useState<string | null>(initialAdministeredAt);
   const [dispensedEnabled, setDispensedEnabled] = useState(initialDispensedEnabled);
@@ -76,13 +78,14 @@ function Harness({
         execMaxDate="2026-11-17"
         executing={false}
         show2fa={show2fa}
+        requiresSecondNurse={requiresSecondNurse}
         secondPersonLogin={login}
         onSecondPersonLoginChange={setLogin}
         secondPersonPassword={password}
         onSecondPersonPasswordChange={setPassword}
         secondPersonError=""
         onCloseExecute={vi.fn()}
-        onProceedTo2fa={() => onProceedTo2fa?.()}
+        onProceed={() => onProceed?.()}
         onCommitExecute={() => onCommitExecute?.()}
         onShow2faChange={vi.fn()}
       />
@@ -162,10 +165,10 @@ describe('ExecuteDosePopover — actual time capture (#443/#446)', () => {
   });
 
   it('opens the 2FA step and keeps the actual time out of it', async () => {
-    const onProceedTo2fa = vi.fn();
-    render(<Harness onProceedTo2fa={onProceedTo2fa} />);
+    const onProceed = vi.fn();
+    render(<Harness onProceed={onProceed} />);
     await userEvent.click(screen.getByRole('button', { name: 'Продовжити' }));
-    expect(onProceedTo2fa).toHaveBeenCalledTimes(1);
+    expect(onProceed).toHaveBeenCalledTimes(1);
   });
 
   it('renders the 2FA dialog and commits the execution', async () => {
@@ -179,5 +182,29 @@ describe('ExecuteDosePopover — actual time capture (#443/#446)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Підтвердити' })).not.toBeDisabled());
     await userEvent.click(screen.getByRole('button', { name: 'Підтвердити' }));
     expect(onCommitExecute).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ExecuteDosePopover — second-nurse gating (#467)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('keeps «Продовжити» and the 2FA step when the second nurse is required', () => {
+    render(<Harness />);
+    expect(screen.getByRole('button', { name: 'Продовжити' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Виконати' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Підтвердження другої медсестри/)).not.toBeInTheDocument();
+  });
+
+  it('offers a direct «Виконати» action when the second nurse is not required', async () => {
+    const onProceed = vi.fn();
+    render(<Harness requiresSecondNurse={false} onProceed={onProceed} />);
+    expect(screen.getByRole('button', { name: 'Виконати' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Продовжити' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Підтвердження другої медсестри/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Виконати' }));
+    expect(onProceed).toHaveBeenCalledTimes(1);
   });
 });

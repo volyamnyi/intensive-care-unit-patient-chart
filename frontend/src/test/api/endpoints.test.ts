@@ -322,6 +322,22 @@ describe('prescriptionApi', () => {
     expect(mockClient.get).toHaveBeenCalledWith('/prescriptions/medicine-catalog', { params: { keyword: 'Penicillin' }, signal: undefined });
   });
 
+  it('passes medicineCategoryId through from the MIS catalog (#467)', async () => {
+    mockClient.get.mockResolvedValue({
+      data: [{ id: 1, name: 'Morphine', categoryRef: null, ptgCode: null, isHighRisk: false, medicineCategoryId: 7 }],
+    });
+    const res = await prescriptionApi.getMedicineCatalog('Morphine');
+    expect(res.data[0].medicineCategoryId).toBe(7);
+  });
+
+  it('passes medicineCategoryId through for prescription items (#467)', async () => {
+    mockClient.get.mockResolvedValue({
+      data: [{ id: 'item-1', listId: 'list-1', medicineName: 'Morphine', medicineCategoryId: 5 }],
+    });
+    const res = await prescriptionApi.getItems('list-1');
+    expect(res.data[0].medicineCategoryId).toBe(5);
+  });
+
   it('getPdfInfo calls /prescriptions/:id/pdf/info', () => {
     prescriptionApi.getPdfInfo('list-1');
     expect(mockClient.get).toHaveBeenCalledWith('/prescriptions/list-1/pdf/info');

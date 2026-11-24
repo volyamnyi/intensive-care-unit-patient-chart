@@ -18,6 +18,7 @@ function renderPanel(props: Partial<React.ComponentProps<typeof PrescriptionExec
         dayParts={props.dayParts ?? mockParts}
         onExecute={props.onExecute ?? vi.fn()}
         executing={props.executing}
+        requiresSecondNurseForPart={props.requiresSecondNurseForPart}
       />
     </ThemeModeProvider>
   );
@@ -138,5 +139,53 @@ describe('PrescriptionExecutionPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('Помилка 2FA')).toBeInTheDocument();
     });
+  });
+});
+
+/**
+ * #467: the panel may skip the second-nurse dialog for a medicine category
+ * that does not need it (only category 7 / unknown need a witness nurse).
+ */
+describe('PrescriptionExecutionPanel — second-nurse gating (#467)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('executes directly without the 2FA dialog when the predicate says so', async () => {
+    const onExecute = vi.fn().mockResolvedValue(undefined);
+    renderPanel({ onExecute, requiresSecondNurseForPart: () => false });
+
+    const inputs = screen.getAllByPlaceholderText('Фактична доза');
+    await userEvent.type(inputs[0], '5mg');
+    await userEvent.click(screen.getAllByText('Виконати')[0]);
+
+    await waitFor(() => {
+      expect(onExecute).toHaveBeenCalledWith('dp1', '5mg', '', '');
+    });
+    expect(screen.queryByText('2-факторна авторизація')).not.toBeInTheDocument();
+  });
+
+  it('asks for the second nurse when the predicate says so', async () => {
+    const onExecute = vi.fn().mockResolvedValue(undefined);
+    renderPanel({ onExecute, requiresSecondNurseForPart: () => true });
+
+    const inputs = screen.getAllByPlaceholderText('Фактична доза');
+    await userEvent.type(inputs[0], '5mg');
+    await userEvent.click(screen.getAllByText('Виконати')[0]);
+
+    expect(await screen.findByText('2-факторна авторизація')).toBeInTheDocument();
+    expect(onExecute).not.toHaveBeenCalled();
+  });
+
+  it('shows a failed direct execution outside the 2FA dialog', async () => {
+    const onExecute = vi.fn().mockRejectedValue({ response: { data: { message: 'Дозу вже виконано' } } });
+    renderPanel({ onExecute, requiresSecondNurseForPart: () => false });
+
+    const inputs = screen.getAllByPlaceholderText('Фактична доза');
+    await userEvent.type(inputs[0], '5mg');
+    await userEvent.click(screen.getAllByText('Виконати')[0]);
+
+    expect(await screen.findByText('Дозу вже виконано')).toBeInTheDocument();
+    expect(screen.queryByText('2-факторна авторизація')).not.toBeInTheDocument();
   });
 });

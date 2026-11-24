@@ -25,6 +25,12 @@ export interface PrescriptionItem {
   regime: string;
   /** ATC code captured from the MIS catalog at add-time; null for legacy rows. */
   medicineAtcCode: string | null;
+  /**
+   * MIS medicine category captured at add-time (#467). The second-nurse
+   * confirmation is required only for category 7; null = unknown, which fails
+   * closed (still requires 2P). The server is the authority.
+   */
+  medicineCategoryId?: number | null;
   status: PrescriptionItemStatus;
   sortOrder: number;
   dayParts?: PrescriptionDayPart[];
@@ -64,8 +70,13 @@ export interface PrescriptionDayPart {
 
 export interface PrescriptionExecutionCreateRequest {
   actualDose: string;
-  secondPersonLogin: string;
-  secondPersonPassword: string;
+  /**
+   * Optional witness-nurse credentials (#467): the server requires them only
+   * for MIS medicine category 7 (and for an unknown category - fail closed).
+   * For every other category they must be omitted.
+   */
+  secondPersonLogin?: string;
+  secondPersonPassword?: string;
   /** Optional actual administration time, ISO local "yyyy-MM-dd'T'HH:mm[:ss]" (#443). */
   administeredAt?: string;
   /** Optional actual dispensing time, same format (#443). */
@@ -92,6 +103,8 @@ export interface MedicineCatalogItem {
   categoryRef: number | null;
   ptgCode: string | null;
   isHighRisk: boolean | null;
+  /** From MIS `medicineCategoryID` (#467): drives the 2P UX mirror. */
+  medicineCategoryId?: number | null;
   /** From MIS `itemKindAtc`: the ATC code, used for the interaction warnings (#304). */
   itemKindAtc?: string | null;
   /** From MIS `itemKindIsDisabled`: the item exists in the MIS catalog but is

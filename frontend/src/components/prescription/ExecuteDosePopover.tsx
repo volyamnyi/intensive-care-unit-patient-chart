@@ -37,13 +37,20 @@ export interface ExecuteDosePopoverProps {
   execMaxDate?: string;
   executing: boolean;
   show2fa: boolean;
+  /**
+   * UX mirror of the server rule (#467): false = a single nurse executes the
+   * dose, so the popover skips the second-person step. Defaults to true
+   * (fail closed) for callers that cannot know the medicine category.
+   */
+  requiresSecondNurse?: boolean;
   secondPersonLogin: string;
   onSecondPersonLoginChange: (login: string) => void;
   secondPersonPassword: string;
   onSecondPersonPasswordChange: (password: string) => void;
   secondPersonError: string;
   onCloseExecute: () => void;
-  onProceedTo2fa: () => void;
+  /** Proceeds: opens the 2FA step when required, otherwise commits directly. */
+  onProceed: () => void;
   onCommitExecute: () => void;
   onShow2faChange: (open: boolean) => void;
 }
@@ -54,11 +61,11 @@ export default function ExecuteDosePopover({
   execDispensedEnabled, onExecDispensedEnabledChange,
   execDispensedAt, onExecDispensedAtChange,
   execTimeError, onExecTimeNow, execMinDate, execMaxDate,
-  executing, show2fa,
+  executing, show2fa, requiresSecondNurse = true,
   secondPersonLogin, onSecondPersonLoginChange,
   secondPersonPassword, onSecondPersonPasswordChange,
   secondPersonError,
-  onCloseExecute, onProceedTo2fa, onCommitExecute, onShow2faChange,
+  onCloseExecute, onProceed, onCommitExecute, onShow2faChange,
 }: ExecuteDosePopoverProps) {
   return (
     <>
@@ -122,11 +129,24 @@ export default function ExecuteDosePopover({
                   )}
                 </div>
 
+                {/* A direct single-nurse execution has no 2FA dialog, so its
+                    failure has to surface here (2FA errors show in the dialog). */}
+                {secondPersonError && (
+                  <p className="text-xs text-destructive" role="alert">{secondPersonError}</p>
+                )}
+                {!requiresSecondNurse && (
+                  <p className="text-[10px] text-muted-foreground">
+                    Підтвердження другої медсестри для цього препарату не потрібне.
+                  </p>
+                )}
+
                 <div className="flex justify-end gap-1">
                   <Button size="sm" variant="outline" onClick={onCloseExecute}>Скасувати</Button>
                   <Button size="sm" variant="default"
-                    disabled={!execDose.trim() || Boolean(execTimeError)}
-                    onClick={onProceedTo2fa}>Продовжити</Button>
+                    disabled={executing || !execDose.trim() || Boolean(execTimeError)}
+                    onClick={onProceed}>
+                    {requiresSecondNurse ? 'Продовжити' : 'Виконати'}
+                  </Button>
                 </div>
               </PopoverContent>
             </PopoverPositioner>
