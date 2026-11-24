@@ -872,7 +872,7 @@ frontend/
 tests/
   playwright.config.ts ← Playwright config with 10 projects
   package.json         ← Test dependencies
-  specs/               ← 100 spec files
+  specs/               ← 105 spec files
   pages/               ← Page Object Model (6 files)
   fixtures/            ← Test fixtures
 docs/
