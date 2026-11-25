@@ -33,6 +33,10 @@ test.beforeAll(async ({ request }) => {
 });
 
 test.describe('Prosthetics setup — step 1 lists the MIS patient registry', () => {
+  // The live MIS roster is larger and slower than the stub roster; the row
+  // count plus per-name checks must not race a 30-second default timeout.
+  test.setTimeout(120_000);
+
   test('select-patient table matches GET /patients (no candidates gate)', async ({ page }) => {
     // Asserted against the shared beforeAll snapshot — no new MIS call;
     // the page performs its own registry fetch.
@@ -41,27 +45,39 @@ test.describe('Prosthetics setup — step 1 lists the MIS patient registry', () 
 
     // One table row per registry patient — the candidates worklist
     // (local-orders + 120/121-docs gate) must not starve step 1.
-    await expect(page.locator('table tbody tr')).toHaveCount(patients.length, { timeout: 15000 });
-    for (const p of patients) {
-      await expect(page.getByText(p.pib, { exact: true })).toBeVisible();
-    }
+    const rows = page.locator('table tbody tr');
+    await expect(rows).toHaveCount(patients.length, { timeout: 30000 });
+
+    // Compare the rendered ПІБ set once: the live roster runs to thousands of
+    // patients, so per-name locator round-trips would make the check O(n²).
+    const rendered = new Set((await page.locator('table tbody tr td:first-child')
+      .allInnerTexts()).map((text) => text.trim()));
+    const missing = patients.filter((p) => !rendered.has(p.pib.trim()));
+    expect(missing).toHaveLength(0);
   });
 
-  test('search narrows the registry via the debounced query', async ({ page }) => {
+  test('search narrows the registry via the debounced query', async ({ page, request }) => {
     // Search target comes from the shared beforeAll snapshot — no new MIS
-    // call; the page performs its own registry fetch.
-    const target = patients[0].pib;
-    const needle = target.trim().slice(0, Math.min(6, target.trim().length));
+    // call for the expectations; the page performs its own filtered fetch.
+    const target = patients[0].pib.trim();
+    const needle = target.slice(0, Math.min(6, target.length));
     expect(needle.length).toBeGreaterThanOrEqual(2);
+
+    const filteredRes = await request.get(
+      `${PROSTH}/patients?query=${encodeURIComponent(needle)}`, { headers });
+    expect(filteredRes.ok()).toBeTruthy();
+    const expected = ((await filteredRes.json()) as RegistryPatient[]).length;
+    expect(expected).toBeGreaterThanOrEqual(1);
 
     await page.goto('/prosthetics/new/select-patient');
     await expect(page.getByRole('heading', { name: /Вибір пацієнта/ })).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('table tbody tr')).toHaveCount(patients.length, { timeout: 15000 });
+    const rows = page.locator('table tbody tr');
+    await expect(rows).toHaveCount(patients.length, { timeout: 30000 });
 
     await page.getByPlaceholder(/пошук пацієнта/i).fill(needle);
-    await expect(page.getByText(target, { exact: true })).toBeVisible({ timeout: 10000 });
-    const shown = await page.locator('table tbody tr').count();
-    expect(shown).toBeGreaterThanOrEqual(1);
-    expect(shown).toBeLessThanOrEqual(patients.length);
+    // The query is debounced: the filtered table must match the API answer
+    // for the same needle instead of racing the previous result set.
+    await expect(rows).toHaveCount(expected, { timeout: 30000 });
+    await expect(page.getByRole('cell').filter({ hasText: target }).first()).toBeVisible();
   });
 });
