@@ -24,15 +24,23 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Prosthetics candidacy use-case (Phase 6, #259): which patients under
- * treatment the prosthetist may start a process for.
+ * Prosthetics candidacy use-case (Phase 6, #259): which patients the
+ * prosthetist may start a process for.
  * <p>
  * Rule: {@code departmentId ∈ {19,27,37} AND EXISTS document.templateId ∈ {120,121}}.
  * The service composes the Phase 3 base source
- * ({@code getPatientsUnderTreatment}) with the Phase 4 document source
+ * ({@code getAllPatients}) with the Phase 4 document source
  * ({@code getPatientDocuments}) and the local order registry, and returns
  * ready-to-render candidates — orchestration lives here, never in the
  * controller or the frontend.
+ * <p>
+ * <b>Status independence (#472):</b> the base source is the full MIS roster,
+ * not the treatment-only one. Prostheses are routinely manufactured after the
+ * patient was discharged, transferred or closed, so the candidates list must
+ * not silently drop those stay statuses; eligibility is decided by department
+ * and document template alone. ICU views keep their treatment-only filter —
+ * the restriction lives in {@code MisService.getPatientsUnderTreatment()} and
+ * is untouched.
  * <p>
  * <b>Assumptions (epic blockers still open):</b> department IDs 19/27/37
  * (blocker (b)), template IDs 120/121 (blocker (c)) and the documents-cache
@@ -122,7 +130,7 @@ public class ProstheticsEligibilityService {
     public List<ProstheticsCandidateResponse> getCandidates(String query) {
         evictExpiredDocuments();
         String needle = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
-        return misService.getPatientsUnderTreatment().parallelStream()
+        return misService.getAllPatients().parallelStream()
                 .filter(p -> p.getId() != null && p.getDepartmentId() != null
                         && ELIGIBLE_DEPARTMENT_IDS.contains(p.getDepartmentId()))
                 .map(this::assess)

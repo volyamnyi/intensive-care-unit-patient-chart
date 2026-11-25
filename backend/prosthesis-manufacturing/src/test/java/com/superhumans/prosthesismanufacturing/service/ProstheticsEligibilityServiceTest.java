@@ -33,8 +33,9 @@ import static org.mockito.Mockito.when;
 /**
  * Eligibility matrix for Phase 6 (#259): department ∈ {19,27,37} AND document
  * template ∈ {120,121}, silent exclusion, fail-open documents degradation and
- * the TTL documents cache. Department/template IDs are plan assumptions
- * (blockers (b)/(c)) — only the mapping changes on confirmation.
+ * the TTL documents cache. The base roster is the full MIS patient list, so
+ * every stay status is eligible (#472). Department/template IDs are plan
+ * assumptions (blockers (b)/(c)) — only the mapping changes on confirmation.
  */
 @ExtendWith(MockitoExtension.class)
 class ProstheticsEligibilityServiceTest {
@@ -81,7 +82,7 @@ class ProstheticsEligibilityServiceTest {
     }
 
     private void eligibleSetup(long misId, long departmentId, List<DocumentMisDTO> docs) {
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(misId, departmentId)));
         when(orderService.list(String.valueOf(misId), null)).thenReturn(List.of(order("PR-1")));
         when(misService.getPatientDocuments(misId)).thenReturn(docs);
@@ -117,7 +118,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void dept27_and_37_withMatchingTemplate_returnCandidates() {
-        when(misService.getPatientsUnderTreatment()).thenReturn(
+        when(misService.getAllPatients()).thenReturn(
                 List.of(misPatient(900001L, 27L), misPatient(900002L, 37L)));
         when(orderService.list(eq("900001"), isNull())).thenReturn(List.of(order("PR-1")));
         when(orderService.list(eq("900002"), isNull())).thenReturn(List.of(order("PR-2")));
@@ -135,7 +136,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void otherDepartment_excludedSilentlyWithoutDocumentFetch() {
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(900001L, 2L)));
 
         assertThat(service.getCandidates()).isEmpty();
@@ -146,7 +147,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void nullDepartment_excludedSilentlyWithoutDocumentFetch() {
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(900001L, null)));
 
         assertThat(service.getCandidates()).isEmpty();
@@ -156,7 +157,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void otherTemplate_excludedSilently() {
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(900001L, 19L)));
         when(orderService.list("900001", null)).thenReturn(List.of(order("PR-1")));
         when(misService.getPatientDocuments(900001L))
@@ -167,7 +168,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void noLocalOrders_excludedSilentlyWithoutDocumentFetch() {
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(900001L, 19L)));
         when(orderService.list("900001", null)).thenReturn(List.of());
 
@@ -178,7 +179,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void documentsError_marksUnknownAndKeepsPatient() {
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(900001L, 19L)));
         when(orderService.list("900001", null)).thenReturn(List.of(order("PR-1")));
         when(misService.getPatientDocuments(900001L)).thenThrow(new RuntimeException("MIS down"));
@@ -225,7 +226,7 @@ class ProstheticsEligibilityServiceTest {
         ProstheticsEligibilityService ticking =
                 new ProstheticsEligibilityService(misService, orderService,
                         patientService, patientRepository, clock);
-        when(misService.getPatientsUnderTreatment())
+        when(misService.getAllPatients())
                 .thenReturn(List.of(misPatient(900001L, 19L)),
                         List.of(misPatient(900001L, 19L)),
                         List.of(misPatient(900001L, 19L)), List.of());
@@ -250,7 +251,7 @@ class ProstheticsEligibilityServiceTest {
 
     @Test
     void query_filtersCandidatesByNameOrMisId() {
-        when(misService.getPatientsUnderTreatment()).thenReturn(
+        when(misService.getAllPatients()).thenReturn(
                 List.of(misPatient(900001L, 19L), misPatient(900002L, 19L)));
         when(orderService.list(eq("900001"), isNull())).thenReturn(List.of(order("PR-1")));
         when(orderService.list(eq("900002"), isNull())).thenReturn(List.of(order("PR-2")));
@@ -270,8 +271,36 @@ class ProstheticsEligibilityServiceTest {
     }
 
     @Test
+    void getCandidates_coversEveryMisStayStatus() {
+        List<String> statuses = java.util.Arrays.asList(
+                "MOV", "PRG", "AWY", "CLS", "CMP", "CNC", "DED",
+                "PLN", "REJ", "REP", "RES", "RET", "UNKNOWN", null);
+        List<PatientDTO> roster = new java.util.ArrayList<>();
+        for (int i = 0; i < statuses.size(); i++) {
+            long id = 900100L + i;
+            roster.add(PatientDTO.builder()
+                    .id(id)
+                    .fullName("Пацієнт " + id)
+                    .patientStatus(statuses.get(i))
+                    .departmentId(19L)
+                    .build());
+            when(orderService.list(String.valueOf(id), null)).thenReturn(List.of(order("PR-" + id)));
+            when(misService.getPatientDocuments(id)).thenReturn(List.of(misDocument(120L, "u" + id)));
+            when(patientRepository.findById(String.valueOf(id))).thenReturn(Optional.empty());
+        }
+        when(misService.getAllPatients()).thenReturn(roster);
+
+        List<ProstheticsCandidateResponse> result = service.getCandidates();
+
+        assertThat(result).extracting(c -> c.getPatient().getId())
+                .containsExactlyElementsOf(roster.stream()
+                        .map(p -> String.valueOf(p.getId()))
+                        .toList());
+    }
+
+    @Test
     void emptyBaseList_returnsEmptyWithoutFurtherCalls() {
-        when(misService.getPatientsUnderTreatment()).thenReturn(List.of());
+        when(misService.getAllPatients()).thenReturn(List.of());
 
         assertThat(service.getCandidates()).isEmpty();
 

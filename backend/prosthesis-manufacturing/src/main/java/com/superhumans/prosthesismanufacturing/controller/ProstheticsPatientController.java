@@ -38,9 +38,11 @@ public class ProstheticsPatientController {
     DomainAuditEmitter auditEmitter;
 
     /**
-     * Prosthetics worklist candidates (Phase 6, #259): patients under
-     * treatment in departments 19/27/37 holding a 120/121 MIS document,
-     * with local orders attached. Consumed by the frontend in Phase 9.
+     * Prosthetics worklist candidates (Phase 6, #259): patients in
+     * departments 19/27/37 holding a 120/121 MIS document, with local orders
+     * attached — in every MIS stay status (#472), because a prosthesis is
+     * routinely manufactured after discharge. Consumed by the frontend in
+     * Phase 9.
      */
     @GetMapping("/candidates")
     @PreAuthorize("@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')")
