@@ -41,13 +41,32 @@ public class ProstheticsPatientService {
     ProstheticsPatientRepository patientRepository;
     ProstheticsPatientMapper patientMapper;
 
+    /**
+     * Status-independent patient search (#471).
+     * <p>
+     * Lists every patient MIS reports, regardless of the MIS stay status. A
+     * prosthesis is routinely manufactured after the patient was discharged,
+     * transferred or closed, so the treatment-only roster used by the ICU
+     * views must never hide those patients here. The status filter stays in
+     * {@link MisService#getPatientsUnderTreatment()} and its ICU consumers;
+     * this module deliberately reads {@link MisService#getAllPatients()} and
+     * filters by the free-text query only.
+     * <p>
+     * Query matching mirrors the MIS roster filter removed from this path:
+     * blank matches everything, otherwise contains-ignore-case over the
+     * patient id, ПІБ and phone. MIS failures still degrade to the local
+     * registry, and an empty match set keeps the pre-existing local fallback.
+     *
+     * @param query optional free-text filter (ПІБ / patient id / phone)
+     * @return patients merged with the local prosthesis-specific fields
+     */
     // readOnly: pure read, no audit emit (#391).
     public List<ProstheticsPatientResponse> search(String query) {
         List<PatientDTO> misPatients;
         try {
-            misPatients = misService.searchPatients(query);
+            misPatients = filterPatients(misService.getAllPatients(), query);
         } catch (Exception e) {
-            log.warn("MIS patient search failed, falling back to local registry: {}", e.getMessage());
+            log.warn("MIS patient roster failed, falling back to local registry: {}", e.getMessage());
             misPatients = List.of();
         }
         if (misPatients.isEmpty()) {
@@ -163,6 +182,28 @@ public class ProstheticsPatientService {
             return Optional.empty();
         }
         return patientRepository.findById(String.valueOf(misId));
+    }
+
+    /**
+     * Free-text filter over the full MIS roster (#471). Same rule the shared
+     * MIS layer applies to its treatment-only roster, so search results stay
+     * stable for the user: blank query matches everything, otherwise
+     * contains-ignore-case over patient id, ПІБ and phone.
+     */
+    private static List<PatientDTO> filterPatients(List<PatientDTO> patients, String query) {
+        if (query == null || query.isBlank()) {
+            return patients;
+        }
+        String lower = query.toLowerCase(java.util.Locale.ROOT);
+        return patients.stream()
+                .filter(p -> (p.getId() != null && String.valueOf(p.getId()).contains(lower))
+                        || containsIgnoreCase(p.getFullName(), lower)
+                        || containsIgnoreCase(p.getPhone(), lower))
+                .toList();
+    }
+
+    private static boolean containsIgnoreCase(String value, String lowerQuery) {
+        return value != null && value.toLowerCase(java.util.Locale.ROOT).contains(lowerQuery);
     }
 
     private List<ProstheticsPatientResponse> localSearchFallback(String query) {

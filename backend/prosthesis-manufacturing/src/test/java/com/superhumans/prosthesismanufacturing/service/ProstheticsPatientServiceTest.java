@@ -82,7 +82,7 @@ class ProstheticsPatientServiceTest {
 
     @Test
     void search_usesMisDemographicsAndLocalClinicalFields() {
-        when(misService.searchPatients("Сніжко")).thenReturn(List.of(misPatient("MAL")));
+        when(misService.getAllPatients()).thenReturn(List.of(misPatient("MAL")));
         when(patientRepository.findById("900001")).thenReturn(Optional.of(localClinicalRecord()));
 
         List<ProstheticsPatientResponse> result = service.search("Сніжко");
@@ -108,18 +108,61 @@ class ProstheticsPatientServiceTest {
 
     @Test
     void search_mapsFemSexCodeToZhinocha() {
-        when(misService.searchPatients("Гаврилюк")).thenReturn(List.of(misPatient("FEM")));
+        when(misService.getAllPatients()).thenReturn(List.of(misPatient("FEM")));
         when(patientRepository.findById("900001")).thenReturn(Optional.empty());
 
-        List<ProstheticsPatientResponse> result = service.search("Гаврилюк");
+        List<ProstheticsPatientResponse> result = service.search("Сніжко");
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getGender()).isEqualTo("Жіноча");
     }
 
     @Test
+    void search_includesPatientsInAnyMisStatus() {
+        List<String> statuses = java.util.Arrays.asList(
+                "MOV", "CMP", "CNC", "REJ", "CLS", "DED", // NON_TREATMENT_STATUSES
+                "PRG", "PLN", "RES", "RET", "REP", "AWY", "UNKNOWN", null);
+        List<PatientDTO> roster = new java.util.ArrayList<>();
+        for (int i = 0; i < statuses.size(); i++) {
+            roster.add(PatientDTO.builder()
+                    .id(910000L + i)
+                    .fullName("Пацієнт " + i)
+                    .patientStatus(statuses.get(i))
+                    .build());
+        }
+        when(misService.getAllPatients()).thenReturn(roster);
+
+        List<ProstheticsPatientResponse> result = service.search(null);
+
+        assertThat(result).hasSize(statuses.size());
+        assertThat(result).extracting(ProstheticsPatientResponse::getId)
+                .containsExactlyElementsOf(roster.stream()
+                        .map(p -> String.valueOf(p.getId()))
+                        .toList());
+    }
+
+    @Test
+    void search_filtersMisRosterByNameIdAndPhone() {
+        PatientDTO snizhko = misPatient("MAL");
+        PatientDTO havryliuk = PatientDTO.builder()
+                .id(900002L)
+                .fullName("Гаврилюк Олена Миколаївна")
+                .phone("380671112233")
+                .build();
+        when(misService.getAllPatients()).thenReturn(List.of(snizhko, havryliuk));
+
+        assertThat(service.search("сніжко")).extracting(ProstheticsPatientResponse::getPib)
+                .containsExactly("Сніжко Іван Петрович");
+        assertThat(service.search("900002")).extracting(ProstheticsPatientResponse::getPib)
+                .containsExactly("Гаврилюк Олена Миколаївна");
+        assertThat(service.search("671112233")).extracting(ProstheticsPatientResponse::getPib)
+                .containsExactly("Гаврилюк Олена Миколаївна");
+        assertThat(service.search(null)).hasSize(2);
+    }
+
+    @Test
     void search_fallsBackToLocalRegistryOnMisFailure() {
-        when(misService.searchPatients("Сніжко")).thenThrow(new RuntimeException("MIS timeout"));
+        when(misService.getAllPatients()).thenThrow(new RuntimeException("MIS timeout"));
         ProstheticsPatient local = localClinicalRecord();
         when(patientRepository.findByPibContainingIgnoreCase("Сніжко")).thenReturn(List.of(local));
         ProstheticsPatientResponse localResponse = ProstheticsPatientResponse.builder()

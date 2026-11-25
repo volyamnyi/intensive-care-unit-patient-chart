@@ -66,7 +66,7 @@ public class ProstheticsPatientController {
 
     @GetMapping
     @PreAuthorize("@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')")
-    @Operation(summary = "Search patients by name")
+    @Operation(summary = "Search patients by name among all MIS stay statuses")
     @org.springframework.transaction.annotation.Transactional
     public List<ProstheticsPatientResponse> search(
             @RequestParam(required = false) String query) {
