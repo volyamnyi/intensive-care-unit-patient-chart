@@ -416,6 +416,52 @@
         "weight": 71,
         "note": "Стаб-документ 121 для сід-пацієнта 900002 (префіл бланку TP-LL-02)"
       }
+    ],
+    "10605": [
+      {
+        "documentId": 6201,
+        "documentName": "Замовлення на протез верхньої кінцівки",
+        "documentCreationDate": "2026-09-01T10:00:00",
+        "documentUserLogin": "stub-doctor",
+        "documentTemplateId": 120,
+        "documentTemplateName": "Замовлення на протез верхньої кінцівки",
+        "documentKindCode": "ORDER",
+        "documentKindName": "Замовлення",
+        "documentApproveStatusCode": "APPROVED",
+        "documentApproveStatusName": "Погоджено",
+        "documentExternalId": "STUB-6201",
+        "documentUrl": "{STUB_BASE}/doc/6201",
+        "patientId": 10605,
+        "orderDate": "2026-09-01T10:00:00",
+        "orderNumber": "З-2026-0103",
+        "patientFullName": "Завершена Ніна Статусна",
+        "patientAddress": "м. Стендове, вул. Статусів, 5, кв. 5",
+        "productCode": "06 18 09.В-ТР.-32-069.03-04910-02-155",
+        "productName": "Протез передпліччя",
+        "note": "Стаб-документ 120 для CMP-пацієнта 10605 (піну на статус-незалежність)"
+      },
+      {
+        "documentId": 6202,
+        "documentName": "Замовлення на протез нижньої кінцівки",
+        "documentCreationDate": "2026-09-02T10:30:00",
+        "documentUserLogin": "stub-doctor",
+        "documentTemplateId": 121,
+        "documentTemplateName": "Замовлення на протез нижньої кінцівки",
+        "documentKindCode": "ORDER",
+        "documentKindName": "Замовлення",
+        "documentApproveStatusCode": "APPROVED",
+        "documentApproveStatusName": "Погоджено",
+        "documentExternalId": "STUB-6202",
+        "documentUrl": "{STUB_BASE}/doc/6202",
+        "patientId": 10605,
+        "orderDate": "2026-09-02T10:30:00",
+        "orderNumber": "З-2026-0104",
+        "patientFullName": "Завершена Ніна Статусна",
+        "patientAddress": "м. Стендове, вул. Статусів, 5, кв. 5",
+        "productCode": "06 24 09.Н-ТР.-32-069.03-04910-02-156",
+        "productName": "Протез гомілки",
+        "note": "Стаб-документ 121 для CMP-пацієнта 10605 (піну на статус-незалежність)"
+      }
     ]
   },
   "medicines": [

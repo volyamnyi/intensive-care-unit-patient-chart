@@ -166,6 +166,25 @@ class MisStubContractTest {
         assertThat(docs.get(0).getOrderNumber()).isNotBlank();
     }
 
+    /**
+     * RCA-gap closure: the MIS stub previously had no {@code documentsByPatientId}
+     * entry for the CMP patient 10605, so a CMP-focused check could not prove the
+     * app serves documents for CMP patients. Stub now serves 120 + 121 for 10605
+     * and this test pins the contract. The status is not used by the lookup chain
+     * (RCA variant C — status-independence).
+     */
+    @Test
+    void documents_return120And121ForCmpPatient10605() {
+        List<DocumentMisDTO> docs = service.getPatientDocuments(10605L);
+
+        assertThat(docs).hasSize(2);
+        assertThat(docs.stream().map(DocumentMisDTO::getDocumentTemplateId))
+                .containsExactlyInAnyOrder(120L, 121L);
+        assertThat(docs).allSatisfy(
+                doc -> assertThat(doc.getDocumentUrl()).contains("{STUB_BASE}/doc/"));
+        assertThat(docs).allSatisfy(doc -> assertThat(doc.getPatientId()).isEqualTo(10605L));
+    }
+
     @Test
     void documents_returnEmptyForPatientsWithoutDocuments() {
         assertThat(service.getPatientDocuments(10101L)).isEmpty();

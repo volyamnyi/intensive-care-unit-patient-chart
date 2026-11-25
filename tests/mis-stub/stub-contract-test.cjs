@@ -206,6 +206,30 @@ describe('mis-stub document procedure', () => {
     assert.ok(docs[0].orderNumber);
   });
 
+  it('returns 120/121 documents for CMP patient 10605 (status independence)', async () => {
+    const upper = await runProcedure('spiDocumentUpperProsthesCheck', [
+      { name: 'PatientID', value: '10605' },
+      ...loginParams,
+    ]);
+    const upperDocs = (await upper.json()).spiDocumentUpperProsthesCheck;
+    assert.deepEqual(upperDocs.map((d) => d.documentTemplateId), [120]);
+    for (const d of upperDocs) {
+      assert.ok(String(d.documentUrl).startsWith(`${base}/doc/`), 'URL points at this stub');
+      assert.equal(d.patientId, 10605);
+    }
+
+    const lower = await runProcedure('spiDocumentLowerProsthesCheck', [
+      { name: 'PatientID', value: '10605' },
+      ...loginParams,
+    ]);
+    const lowerDocs = (await lower.json()).spiDocumentLowerProsthesCheck;
+    assert.deepEqual(lowerDocs.map((d) => d.documentTemplateId), [121]);
+    for (const d of lowerDocs) {
+      assert.ok(String(d.documentUrl).startsWith(`${base}/doc/`), 'URL points at this stub');
+      assert.equal(d.patientId, 10605);
+    }
+  });
+
   it('returns an empty array for patients without documents', async () => {
     const res = await runProcedure('spiDocumentUpperProsthesCheck', [
       { name: 'PatientID', value: '10101' },
