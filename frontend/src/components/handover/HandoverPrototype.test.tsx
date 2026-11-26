@@ -55,4 +55,25 @@ describe('handover review prototype', () => {
     expect(screen.getByRole('region', { name: 'Архів демонстраційних редакцій' })).toHaveTextContent('Тестовий пацієнт Б');
     expect(screen.getByText('Редакція 1: Передача не завершена (демо)')).toBeInTheDocument();
   });
+
+  it('does not lose card edits after a simulated loading error', () => {
+    render(<HandoverPrototype />);
+    fireEvent.click(screen.getByRole('button', { name: 'Тестовий пацієнт А' }));
+    fireEvent.change(screen.getByLabelText('Поточний стан'), { target: { value: 'Мій локальний текст' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Повернутися до списку' }));
+    fireEvent.change(screen.getByLabelText('Стан завантаження (симуляція)'), { target: { value: 'error' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Локальний текст не втрачено');
+    fireEvent.click(screen.getByRole('button', { name: 'Повторити (демо)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Тестовий пацієнт А' }));
+    expect(screen.getByLabelText('Поточний стан')).toHaveValue('Мій локальний текст');
+  });
+
+  it('shows the deliberate empty handover instead of confusing it with an empty filter', () => {
+    render(<HandoverPrototype scenario="empty" />);
+    expect(screen.getByRole('region', { name: 'Порожня передача' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Суттєвих питань немає (демо)'));
+    expect(screen.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeEnabled();
+    expect(screen.getByText('Переглянуто 0 із 0 карток')).toBeInTheDocument();
+  });
 });

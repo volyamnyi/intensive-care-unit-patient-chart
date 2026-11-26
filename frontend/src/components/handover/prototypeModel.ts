@@ -15,6 +15,13 @@ export const prototypeFields = [
   { key: 'monitoring', label: 'Що контролювати' },
   { key: 'next', label: 'Наступна дія' },
   { key: 'escalation', label: 'Кого інформувати' },
+  { key: 'attention', label: 'Особлива увага' },
+  { key: 'unscheduled', label: 'Позапланові призначення' },
+  { key: 'consultations', label: 'Консультації та обстеження' },
+  { key: 'procedures', label: 'Процедури та перев’язки' },
+  { key: 'evacuation', label: 'Евакуації' },
+  { key: 'reconstruction', label: 'Реконструктивні втручання та спільний огляд' },
+  { key: 'tasks', label: 'Невиконані завдання' },
 ] as const;
 export type PrototypeField = typeof prototypeFields[number]['key'];
 export type PrototypeCard = Record<PrototypeField, string>;
@@ -23,6 +30,16 @@ export interface PrototypeSnapshot {
   cards: Record<string, PrototypeCard>;
   sourceUnavailable: boolean;
   fallbackReason: string;
+  includedPatientIds: string[];
+  noIssues: boolean;
+}
+
+export interface PrototypeAmendment {
+  id: number;
+  originalRevision: number;
+  reason: string;
+  content: string;
+  status: 'DRAFT' | 'SUBMITTED' | 'ACKNOWLEDGED';
 }
 
 export interface PrototypeState {
@@ -40,6 +57,10 @@ export interface PrototypeState {
   sourceUnavailable: boolean;
   fallbackReason: string;
   pendingChanges: boolean;
+  includedPatientIds: string[];
+  noIssues: boolean;
+  amendments: PrototypeAmendment[];
+  conflict: { patientId: string; serverValue: string } | null;
 }
 
 export const prototypePatients = [
@@ -59,9 +80,27 @@ export const initialPrototypeState: PrototypeState = {
     monitoring: 'Не застосовується у синтетичному прикладі.',
     next: 'Обговорити демонстраційне завдання під час рев’ю.',
     escalation: 'Не застосовується у синтетичному прикладі.',
+    attention: 'Не застосовується у синтетичному прикладі.',
+    unscheduled: 'Позапланових призначень не було (демо).',
+    consultations: 'Немає нових результатів чи консультацій (демо).',
+    procedures: 'Додаткових процедур не було (демо).',
+    evacuation: 'Евакуацій не заплановано (демо).',
+    reconstruction: 'Не застосовується у синтетичному прикладі.',
+    tasks: `${patient.id}-TASK-1: уточнити відповідального під час рев’ю; статус — Заплановано (демо).`,
   }])),
   snapshots: [], sourceUnavailable: false, fallbackReason: '', pendingChanges: false,
+  includedPatientIds: prototypePatients.map(patient => patient.id),
+  noIssues: false, amendments: [], conflict: null,
 };
+
+export function createPrototypeState(scenario: 'patients' | 'empty'): PrototypeState {
+  const state = structuredClone(initialPrototypeState);
+  return scenario === 'empty' ? { ...state, includedPatientIds: [] } : state;
+}
+
+export function includedPrototypePatients(state: Pick<PrototypeState, 'includedPatientIds'>) {
+  return prototypePatients.filter(patient => state.includedPatientIds.includes(patient.id));
+}
 
 export type PrototypeAction =
   | { type: 'ready' | 'submit' | 'accept' | 'noShow'; role: PrototypeRole }
@@ -71,15 +110,24 @@ export type PrototypeAction =
   | { type: 'edit'; role: PrototypeRole; patientId: string; field: PrototypeField; value: string }
   | { type: 'fallback'; role: PrototypeRole; reason: string }
   | { type: 'sourceUnavailable'; unavailable: boolean }
-  | { type: 'materialChange' };
+  | { type: 'materialChange' }
+  | { type: 'noIssues'; role: PrototypeRole; checked: boolean }
+  | { type: 'conflict'; role: PrototypeRole; patientId: string }
+  | { type: 'resolveConflict'; role: PrototypeRole; choice: 'local' | 'server' }
+  | { type: 'amendmentCreate'; role: PrototypeRole; reason: string; content: string }
+  | { type: 'amendmentSubmit' | 'amendmentAcknowledge'; role: PrototypeRole; id: number };
 
 export function readinessProblems(state: PrototypeState): string[] {
-  const problems = prototypePatients.flatMap(patient => prototypeFields
+  const problems = includedPrototypePatients(state).flatMap(patient => prototypeFields
     .filter(field => !state.cards[patient.id][field.key].trim())
     .map(field => `${patient.name}: ${field.label}`));
   if (state.sourceUnavailable && !state.fallbackReason.trim()) {
     problems.push('Потрібен ручний резерв із причиною недоступності джерела (демо).');
   }
+  if (state.includedPatientIds.length === 0 && !state.noIssues) {
+    problems.push('Явно підтвердьте, що суттєвих питань немає.');
+  }
+  if (state.conflict) problems.push('Розв’яжіть конфлікт редакцій без втрати локального тексту.');
   return problems;
 }
 
@@ -87,7 +135,7 @@ export function acceptanceBlocker(state: PrototypeState): string | null {
   if (state.status !== 'AWAITING_ACCEPTANCE') return 'Передача ще не очікує прийняття.';
   if (state.noShow) return 'Потрібне призначення приймача після неприбуття.';
   if (state.pendingChanges) return 'З’явилися нові дані. Потрібна нова редакція та повторна здача.';
-  if (prototypePatients.some(patient => !state.reviewed.includes(patient.id))) {
+  if (includedPrototypePatients(state).some(patient => !state.reviewed.includes(patient.id))) {
     return 'Перегляньте всі картки, включно з прихованими фільтром.';
   }
   if (!state.checklist) return 'Підтвердьте контрольний перелік завершення.';
@@ -95,6 +143,23 @@ export function acceptanceBlocker(state: PrototypeState): string | null {
 }
 
 export function prototypeReducer(state: PrototypeState, action: PrototypeAction): PrototypeState {
+  // Separate amendment lifecycle never reopens or rewrites the primary revision.
+  if (action.type === 'amendmentCreate') {
+    return state.status === 'COMPLETED' && action.role === 'outgoing'
+      && action.reason.trim() && action.content.trim()
+      ? { ...state, amendments: [...state.amendments, {
+        id: state.amendments.length + 1, originalRevision: state.revision,
+        reason: action.reason.trim(), content: action.content.trim(), status: 'DRAFT',
+      }] } : state;
+  }
+  if (action.type === 'amendmentSubmit' || action.type === 'amendmentAcknowledge') {
+    const submit = action.type === 'amendmentSubmit';
+    const amendment = state.amendments.find(item => item.id === action.id);
+    if (state.status !== 'COMPLETED' || action.role !== (submit ? 'outgoing' : 'incoming')
+      || amendment?.status !== (submit ? 'DRAFT' : 'SUBMITTED')) return state;
+    return { ...state, amendments: state.amendments.map(item => item.id === action.id
+      ? { ...item, status: submit ? 'SUBMITTED' : 'ACKNOWLEDGED' } : item) };
+  }
   if (state.status === 'COMPLETED') return state;
   switch (action.type) {
     case 'ready':
@@ -109,11 +174,12 @@ export function prototypeReducer(state: PrototypeState, action: PrototypeAction)
             revision: state.revision,
             cards: structuredClone(state.cards),
             sourceUnavailable: state.sourceUnavailable, fallbackReason: state.fallbackReason,
+            includedPatientIds: [...state.includedPatientIds], noIssues: state.noIssues,
           }],
           history: [...state.history, `Демонстраційна здача редакції ${state.revision}`] } : state;
     case 'review':
       return action.role === 'incoming' && state.status === 'AWAITING_ACCEPTANCE'
-        && !state.noShow && prototypePatients.some(patient => patient.id === action.patientId)
+        && !state.noShow && state.includedPatientIds.includes(action.patientId)
         && !state.reviewed.includes(action.patientId)
         ? { ...state, reviewed: [...state.reviewed, action.patientId] } : state;
     case 'checklist':
@@ -141,7 +207,7 @@ export function prototypeReducer(state: PrototypeState, action: PrototypeAction)
           history: [...state.history, `Демонстраційне перепризначення: ${action.reason.trim()}`] } : state;
     case 'edit':
       return action.role === 'outgoing' && ['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)
-        && prototypePatients.some(patient => patient.id === action.patientId)
+        && state.includedPatientIds.includes(action.patientId) && !state.conflict
         ? { ...state, status: state.status === 'READY_TO_SUBMIT' ? 'DRAFT' : state.status,
           cards: { ...state.cards, [action.patientId]: {
             ...state.cards[action.patientId], [action.field]: action.value,
@@ -158,5 +224,23 @@ export function prototypeReducer(state: PrototypeState, action: PrototypeAction)
       return state.status === 'AWAITING_ACCEPTANCE'
         ? { ...state, pendingChanges: true,
           history: [...state.history, 'Симуляція істотної події: потрібне опрацювання в новій редакції'] } : state;
+    case 'noIssues':
+      return action.role === 'outgoing' && state.includedPatientIds.length === 0
+        && ['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)
+        ? { ...state, noIssues: action.checked,
+          status: state.status === 'READY_TO_SUBMIT' ? 'DRAFT' : state.status } : state;
+    case 'conflict':
+      return action.role === 'outgoing' && ['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)
+        && state.includedPatientIds.includes(action.patientId) && !state.conflict
+        ? { ...state, status: 'DRAFT', conflict: {
+          patientId: action.patientId, serverValue: 'Синтетична редакція іншого користувача (демо конфлікту).',
+        } } : state;
+    case 'resolveConflict':
+      if (action.role !== 'outgoing' || !state.conflict) return state;
+      return { ...state, conflict: null, cards: action.choice === 'server'
+        ? { ...state.cards, [state.conflict.patientId]: {
+          ...state.cards[state.conflict.patientId], state: state.conflict.serverValue,
+        } } : state.cards,
+      history: [...state.history, `Демо конфлікту: явно обрано ${action.choice === 'local' ? 'локальний' : 'серверний'} текст`] };
   }
 }

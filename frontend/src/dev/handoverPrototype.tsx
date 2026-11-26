@@ -3,7 +3,7 @@ import '../index.css';
 
 // Separate dev-only HTML entry; not a route in the authenticated application.
 if (import.meta.env.DEV) {
-  const { HandoverPrototype } = await import('../components/handover/HandoverPrototype');
+  const { HandoverReviewHarness } = await import('../components/handover/HandoverReviewHarness');
   const root = document.getElementById('root');
-  if (root) createRoot(root).render(<HandoverPrototype />);
+  if (root) createRoot(root).render(<HandoverReviewHarness />);
 }

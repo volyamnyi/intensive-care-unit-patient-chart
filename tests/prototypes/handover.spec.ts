@@ -81,3 +81,62 @@ test('field completeness and source fallback block readiness without inventing z
   await expect(page.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
+
+test('conflict comparison keeps local text until the explicit choice and errors preserve edits', async ({ page }) => {
+  await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
+  await page.getByLabel('Поточний стан', { exact: true }).fill('Локальний синтетичний текст');
+  await page.getByRole('button', { name: 'Симулювати конфлікт редакцій' }).click();
+  const comparison = page.getByRole('region', { name: 'Порівняння редакцій (демо)' });
+  await expect(comparison).toContainText('Локальний синтетичний текст');
+  await expect(page.getByLabel('Поточний стан', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Залишити мій текст (демо)' }).click();
+  await expect(page.getByLabel('Поточний стан', { exact: true })).toHaveValue('Локальний синтетичний текст');
+  await page.getByRole('button', { name: 'Повернутися до списку' }).click();
+  await page.getByLabel('Стан завантаження (симуляція)').selectOption('error');
+  await expect(page.getByRole('alert')).toContainText('Локальний текст не втрачено');
+  await page.getByRole('button', { name: 'Повторити (демо)' }).click();
+  await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
+  await expect(page.getByLabel('Поточний стан', { exact: true })).toHaveValue('Локальний синтетичний текст');
+});
+
+test('empty handover still needs both confirmations and amendments do not reopen it', async ({ page }) => {
+  await page.getByLabel('Демонстраційний сценарій (зміна скидає сеанс)').selectOption('empty');
+  await expect(page.getByRole('region', { name: 'Порожня передача' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeDisabled();
+  await page.getByLabel('Суттєвих питань немає (демо)').check();
+  await page.getByRole('button', { name: 'Перевірити готовність (демо)' }).click();
+  await page.getByRole('button', { name: 'Підтвердити: зміну здав (демо)' }).click();
+  await page.getByLabel('Демонстраційна роль').selectOption('incoming');
+  await expect(page.getByText('Переглянуто 0 із 0 карток')).toBeVisible();
+  await page.getByLabel('Ризики, питання й наступні завдання обговорено (демо)').check();
+  await page.getByRole('button', { name: 'Підтвердити: зміну прийняв (демо)' }).click();
+  await expect(page.getByText('Демо: прийнято редакцію 1')).toBeVisible();
+  await page.getByLabel('Демонстраційна роль').selectOption('outgoing');
+  await page.getByLabel('Причина доповнення (демо)').fill('Уточнення для UX-рев’ю');
+  await page.getByLabel('Уточнення (демо)', { exact: true }).fill('Окремий синтетичний текст');
+  await page.getByRole('button', { name: 'Створити доповнення (демо)' }).click();
+  await page.getByRole('button', { name: 'Подати доповнення 1 (демо)' }).click();
+  await expect(page.getByText('Статус: Очікує ознайомлення/підтвердження')).toBeVisible();
+  await page.getByLabel('Демонстраційна роль').selectOption('incoming');
+  await page.getByRole('button', { name: 'Підтвердити доповнення 1 (демо)' }).click();
+  await expect(page.getByText('Статус: Підтверджено (демо)')).toBeVisible();
+  await expect(page.getByText('Демо: прийнято редакцію 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Архів передач' }).click();
+  await page.getByText('Редакція 1: Завершена (демо)').click();
+  await expect(page.getByText('Суттєвих питань немає (демо, явно зазначено).')).toBeVisible();
+  await expect(page.getByText('Окремий синтетичний текст')).toBeVisible();
+});
+
+test('report preview contains the entire frozen revision without confirming an unfinished handover', async ({ page }) => {
+  await page.getByRole('button', { name: 'Перевірити готовність (демо)' }).click();
+  await page.getByRole('button', { name: 'Підтвердити: зміну здав (демо)' }).click();
+  await page.getByLabel('Причина включення').selectOption('risk');
+  await page.getByRole('button', { name: 'Попередній перегляд звіту (демо)' }).click();
+  const report = page.getByRole('dialog', { name: 'Звіт за зміну — демонстрація макета' });
+  await expect(report.getByRole('heading', { name: 'Тестовий пацієнт А' })).toBeVisible();
+  await expect(report.getByRole('heading', { name: 'Тестовий пацієнт Б' })).toBeVisible();
+  await expect(report.getByText('Передача не завершена (демо)', { exact: true })).toBeVisible();
+  await expect(report.getByText('Зміну прийняв: Очікує прийняття.', { exact: true })).toBeVisible();
+  await report.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByText('Статус: AWAITING_ACCEPTANCE. Редакція: 1.', { exact: true })).toBeVisible();
+});

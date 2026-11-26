@@ -2,8 +2,11 @@ import { useReducer, useRef, useState } from 'react';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PrototypeContext } from './PrototypeContext';
+import { PrototypeCardEditor } from './PrototypeCardEditor';
+import { PrototypeAmendments } from './PrototypeAmendments';
+import { PrototypeReportPreview } from './PrototypeReportPreview';
 import {
-  acceptanceBlocker, initialPrototypeState, prototypePatients, prototypeReducer,
+  acceptanceBlocker, createPrototypeState, includedPrototypePatients, prototypePatients, prototypeReducer,
   prototypeFields, readinessProblems, type PrototypeRole,
 } from './prototypeModel';
 
@@ -11,8 +14,8 @@ import {
  * Isolated review prototype (#478), intentionally not mounted in App/router.
  * Role switching simulates viewpoints, not separate authenticated sessions.
  */
-export function HandoverPrototype() {
-  const [state, dispatch] = useReducer(prototypeReducer, initialPrototypeState);
+export function HandoverPrototype({ scenario = 'patients' }: { scenario?: 'patients' | 'empty' }) {
+  const [state, dispatch] = useReducer(prototypeReducer, scenario, createPrototypeState);
   const [role, setRole] = useState<PrototypeRole>('outgoing');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -20,10 +23,12 @@ export function HandoverPrototype() {
   const [reason, setReason] = useState('');
   const [reviewFilter, setReviewFilter] = useState('all');
   const [view, setView] = useState<'current' | 'archive'>('current');
+  const [loadState, setLoadState] = useState<'ready' | 'loading' | 'error'>('ready');
   const cardTrigger = useRef<HTMLButtonElement | null>(null);
   const blocker = acceptanceBlocker(state);
   const problems = readinessProblems(state);
-  const patients = prototypePatients.filter(patient =>
+  const included = includedPrototypePatients(state);
+  const patients = included.filter(patient =>
     (filter === 'all' || patient.group === filter)
     && (reviewFilter === 'all' || state.reviewed.includes(patient.id) === (reviewFilter === 'reviewed'))
     && patient.name.toLocaleLowerCase('uk').includes(query.toLocaleLowerCase('uk')));
@@ -36,6 +41,18 @@ export function HandoverPrototype() {
         Розклад, відділення та повноваження потребують погодження.
         Перемикач ролей не є автентифікацією.
       </p>
+      <label className="block">Стан завантаження (симуляція)
+        <select className="m-2 rounded border p-2" value={loadState}
+          onChange={event => setLoadState(event.target.value as typeof loadState)}>
+          <option value="ready">Готово</option><option value="loading">Завантаження</option>
+          <option value="error">Помилка</option>
+        </select>
+      </label>
+      {loadState === 'loading' ? <p role="status">Завантаження передачі (демо)…</p>
+        : loadState === 'error' ? <div role="alert">
+          <p>Не вдалося завантажити передачу (симуляція). Локальний текст не втрачено.</p>
+          <Button onClick={() => setLoadState('ready')}>Повторити (демо)</Button>
+        </div> : <>
       <div className="flex flex-wrap gap-2" aria-label="Режим перегляду">
         <Button variant={view === 'current' ? 'default' : 'outline'} onClick={() => setView('current')}>
           Поточна передача
@@ -45,6 +62,7 @@ export function HandoverPrototype() {
         </Button>
       </div>
       <PrototypeContext unavailable={state.sourceUnavailable} />
+      <PrototypeReportPreview state={state} />
       {view === 'archive' ? (
         <section aria-label="Архів демонстраційних редакцій" className="space-y-3">
           <h2>Архів демонстраційних редакцій</h2>
@@ -56,7 +74,8 @@ export function HandoverPrototype() {
                 ? 'Завершена (демо)' : 'Передача не завершена (демо)'}</summary>
               <p>Джерело: {snapshot.sourceUnavailable ? 'Недоступне; ручний резерв (демо)' : 'Синтетичні дані'}</p>
               {snapshot.fallbackReason && <p>Причина резерву: {snapshot.fallbackReason}</p>}
-              {prototypePatients.map(patient => (
+              {snapshot.noIssues && <p>Суттєвих питань немає (демо, явно зазначено).</p>}
+              {includedPrototypePatients(snapshot).map(patient => (
                 <div key={patient.id}><h3>{patient.name}</h3><dl>
                   {prototypeFields.map(field => (
                     <div key={field.key}><dt>{field.label}</dt><dd>{snapshot.cards[patient.id][field.key]}</dd></div>
@@ -65,6 +84,7 @@ export function HandoverPrototype() {
               ))}
             </details>
           ))}
+          <PrototypeAmendments state={state} role={role} dispatch={dispatch} readOnly />
         </section>
       ) : <>
       <label className="block">
@@ -116,7 +136,7 @@ export function HandoverPrototype() {
         <section className="rounded border p-3" aria-label="Зміну прийняв">
           <h2>Зміну прийняв</h2>
           <p>Приймач: {state.recipient === 'primary' ? 'Основний (демо)' : 'Тимчасовий (демо)'}</p>
-          <p>Переглянуто {state.reviewed.length} із {prototypePatients.length} карток</p>
+          <p>Переглянуто {state.reviewed.length} із {included.length} карток</p>
           <div id="handover-demo-blocker">{state.acceptedRevision !== null
             ? <p>Демо: прийнято редакцію {state.acceptedRevision}</p>
             : <p>{blocker ?? 'Демонстраційне прийняття доступне.'}</p>}</div>
@@ -134,6 +154,18 @@ export function HandoverPrototype() {
           )}
         </section>
       </div>
+      {included.length === 0 && (
+        <section aria-label="Порожня передача" className="rounded border p-3">
+          <p>У демонстраційному сценарії немає включених пацієнтів. Перевірте всі питання передачі, не лише ППР.</p>
+          <label className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" checked={state.noIssues}
+              disabled={role !== 'outgoing' || !['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)}
+              onChange={event => dispatch({ type: 'noIssues', role, checked: event.target.checked })} />
+            Суттєвих питань немає (демо)
+          </label>
+          <p>Порожній список не скасовує двох персональних підтверджень.</p>
+        </section>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <label>Пошук <input className="rounded border p-2" value={query}
           onChange={event => setQuery(event.target.value)} /></label>
@@ -159,25 +191,14 @@ export function HandoverPrototype() {
           </li>
         ))}
       </ul>
-      {patients.length === 0 && <p>Немає карток за цим пошуком. Склад передачі не змінився.</p>}
+      {patients.length === 0 && included.length > 0
+        && <p>Немає карток за цим пошуком. Склад передачі не змінився.</p>}
       <Dialog open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
         {selected && <DialogContent mobileFullscreen finalFocus={cardTrigger}
           className="max-h-[90dvh] overflow-auto sm:max-w-xl md:max-w-2xl">
           <DialogTitle>{prototypePatients.find(patient => patient.id === selected)?.name}</DialogTitle>
           <DialogDescription>Синтетична картка. Відкриття не означає перегляду; це не медичні рекомендації.</DialogDescription>
-          <div className="space-y-3">
-            {prototypeFields.map(field => (
-              <div key={field.key}>
-                <label className="block" htmlFor={`handover-demo-${field.key}`}>{field.label}</label>
-                <textarea id={`handover-demo-${field.key}`}
-                  className="block min-h-16 w-full rounded border p-2" value={state.cards[selected][field.key]}
-                  disabled={role !== 'outgoing' || !['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)}
-                  onChange={event => dispatch({
-                    type: 'edit', role, patientId: selected, field: field.key, value: event.target.value,
-                  })} />
-              </div>
-            ))}
-          </div>
+          <PrototypeCardEditor state={state} role={role} patientId={selected} dispatch={dispatch} />
           <p>Демонстраційне завдання залишається відкритим після прийняття.</p>
           {role === 'incoming' && (
             <Button disabled={state.status !== 'AWAITING_ACCEPTANCE' || state.noShow
@@ -213,6 +234,8 @@ export function HandoverPrototype() {
       <details><summary>Демонстраційна історія (не аудит)</summary>
         <ul>{state.history.map((entry, index) => <li key={`${index}-${entry}`}>{entry}</li>)}</ul>
       </details>
+      {state.status === 'COMPLETED' && <PrototypeAmendments state={state} role={role} dispatch={dispatch} />}
+      </>}
       </>}
     </section>
   );
