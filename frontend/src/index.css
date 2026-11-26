@@ -73,6 +73,11 @@
   --chart-3: #FF5252;
   --chart-4: #FFC107;
   --chart-5: #FF8C66;
+
+  /* #475: whole-row blinking tint for the MIS blood-component package.
+     Translucent, clinically visible, never replaces cell status fills. */
+  --prescription-blood-component-blink: rgb(255 82 82 / 0.22);
+  --prescription-blood-component-static: rgb(255 82 82 / 0.14);
 }
 
 .dark {
@@ -97,6 +102,10 @@
   --color-mint-foreground: #020617;
   --color-success-foreground: #1F1F1F;
   --color-warning-foreground: #1F1F1F;
+
+  /* #475: dark-theme values for the blood-component row tint */
+  --prescription-blood-component-blink: rgb(255 107 107 / 0.28);
+  --prescription-blood-component-static: rgb(255 107 107 / 0.18);
 }
 
 .dark {
@@ -216,6 +225,63 @@
   [data-interaction-severity] {
     outline: 2px solid Mark;
     outline-offset: -2px;
+  }
+}
+
+/* #475: whole-row blinking background for medicine package
+   «Компоненти та препарати крові» (`medicinePackageName`, #474; exact match).
+   <tr> background is painted UNDER opaque per-cell fills (inline
+   backgroundColor + bg-* + bg-card/bg-muted) and cells are
+   position:relative/sticky, so a naive `tr` animation would be invisible.
+   A translucent, separate per-cell `::before` layer above the cell fill but
+   below the content blinks instead. CSS-only; `pointer-events: none`; no
+   layout shift; no `transform`; no `!important` on `background-color`
+   (status fills, border/outline, NAME_ACCENT, data-active-pair,
+   data-interaction-*, forced-colors, z-order and the z-30 edit form stay
+   intact). Scoped to `.prescription-row--blood-component`; only this row
+   animates; stable `key` means no re-mount and no restart on re-render. */
+@keyframes prescriptionRowBlink {
+  0%, 49% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+
+/* `@layer base` so Tailwind utilities (`.sticky`, `.absolute`, `.z-30`,
+   `.z-10`, `.bg-*`, ...) always win; we only *fill in* `position` when the
+   cell has none and lift content above the overlay when it has no z-index. */
+@layer base {
+  .prescription-row--blood-component td {
+    position: relative;
+    isolation: isolate;
+  }
+
+  /* keep cell content above the translucent overlay without clobbering
+     existing z-index (`.z-30` edit form, `.z-10` sticky, ... in `@layer utilities`
+     win; `.absolute` form keeps `position`). `position: relative` + `z-index`
+     creates a stacking context only where none exists. */
+  .prescription-row--blood-component td > * {
+    position: relative;
+    z-index: 2;
+  }
+}
+
+.prescription-row--blood-component td::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1; /* above cell background ... */
+  pointer-events: none; /* ... below interactive content */
+  background-color: var(--prescription-blood-component-blink);
+  opacity: 0;
+  animation: prescriptionRowBlink 1s steps(1, end) infinite;
+}
+
+/* slow (1 Hz, 50% duty, ≤3 flashes/sec), translucent — readability first */
+
+@media (prefers-reduced-motion: reduce) {
+  .prescription-row--blood-component td::before {
+    animation: none;
+    opacity: 1;
+    background-color: var(--prescription-blood-component-static);
   }
 }
 

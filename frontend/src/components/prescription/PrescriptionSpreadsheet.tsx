@@ -8,6 +8,8 @@ import type { GridItem } from './PrescriptionGrid';
 import { gridDateMeta, shouldMarkAddedCell } from './prescriptionDateMeta';
 import { INTERACTION_SEVERITY, SEVERITY_LABELS, SEVERITY_ORDER } from './interactionSeverity';
 import { formatActualTime } from '@/lib/actualTime';
+import { cn } from '@/lib/utils';
+import { BLOOD_COMPONENT_ROW_CLASS, isBloodComponentMedicine } from '@/lib/bloodComponents';
 
 /** Warned-cell border color per severity (#351); status fills still win, only chrome is tinted. */
 const WARN_BORDER: Record<string, string> = { critical: '#DC2626', high: '#EA580C', medium: '#D97706' };
@@ -566,8 +568,17 @@ export default function PrescriptionSpreadsheet({
                 const itemSev = warnedItemSeverity.get(item.id);
                 const sevDef = itemSev ? INTERACTION_SEVERITY[itemSev as keyof typeof INTERACTION_SEVERITY] : undefined;
                 const ItemIcon = sevDef?.icon;
+                // #475: whole-row blinking background when the MIS package is exactly
+                // «Компоненти та препарати крові». Purely derived from current
+                // `medicinePackageName`; no state, no JS animation, no re-mount,
+                // no per-cell change; stable key keeps CSS animation untouched.
+                const bloodComponent = isBloodComponentMedicine(item);
                 return (
-                <tr key={item.id}>
+                <tr
+                  key={item.id}
+                  data-blood-component={bloodComponent ? 'true' : undefined}
+                  className={cn(bloodComponent && BLOOD_COMPONENT_ROW_CLASS)}
+                >
                   <td
                     data-item-id={item.id}
                     className={`sticky left-0 bg-card z-10 p-1 min-w-[180px] lg:min-w-[220px] border border-border shadow-[2px_0_4px_rgba(0,0,0,0.05)]${itemSev ? ` ${NAME_ACCENT[itemSev] ?? ''}` : ''}`}
