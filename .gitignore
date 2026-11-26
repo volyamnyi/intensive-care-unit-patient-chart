@@ -44,6 +44,8 @@ pixel-perfect-studio-main/
 *.png
 # Виняток: ілюстрації ЗІЗ для візарда «Виробництво протезів» мають жити в git (#293)
 !frontend/public/ppe/*.png
+# Original clinical handover memo; copied byte-for-byte, no patient data (#478).
+!frontend/public/handover/algorithm.png
 # Виняток: Playwright screenshot baselines сповіщення про взаємодії (#352) —
 # без цього toHaveScreenshot падає «snapshot doesn't exist» на кожному прогоні.
 # Трекаються лише linux-бейзлайни (CI); win32-актуали лишаються локальними.
