@@ -20,6 +20,13 @@ public class PrescriptionItemResponse {
      * the server stays the authority.
      */
     Long medicineCategoryId;
+    /**
+     * MIS medicine package captured at add time ({@code medicinePackageName}).
+     * Null = package unknown -> the row does not blink (not fail-closed). The
+     * client only mirrors the package check for the UI; the server stays the
+     * authority for what was captured.
+     */
+    String medicinePackageName;
     String medicineMethod;
     String regime;
     String status;

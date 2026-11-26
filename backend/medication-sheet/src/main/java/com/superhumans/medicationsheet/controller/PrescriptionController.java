@@ -172,13 +172,15 @@ public class PrescriptionController {
     public PrescriptionItemResponse addItem(
             @PathVariable UUID listId,
             @Valid @RequestBody PrescriptionItemAddRequest req) {
-        // The medicine category comes from MIS only (#467) - never from the
-        // client. It is resolved BEFORE the write transaction opens, because a
-        // MIS round trip must not run inside it (#383).
-        Long medicineCategoryId = medicineCategoryResolver.resolveCategoryId(req.getMedicineName());
+        // The medicine category and package come from MIS only (#467, #474) -
+        // never from the client. They are resolved with ONE catalog call BEFORE
+        // the write transaction opens, because a MIS round trip must not run
+        // inside it (#383).
+        MedicineCategoryResolver.ResolvedMedicine resolved =
+                medicineCategoryResolver.resolveMedicine(req.getMedicineName());
         return prescriptionItemMapper.toResponse(itemService.addItem(
                 listId, req.getMedicineName(), req.getMedicineAtcCode(), req.getMedicineMethod(), req.getRegime(),
-                medicineCategoryId));
+                resolved.medicineCategoryId(), resolved.medicinePackageName()));
     }
 
     @PreAuthorize("@permissionService.has('PRESCRIPTION_CREATE')")

@@ -38,6 +38,17 @@ public class PrescriptionItem extends BaseEntity {
     @Column(name = "medicine_category_id")
     Long medicineCategoryId;
 
+    /**
+     * MIS medicine package name ({@code medicinePackageName} from
+     * {@code spiMedicineItemKindDetails}) captured from the live MIS catalog
+     * when the item is created. The whole row blinks only for blood components
+     * ("Компоненти та препарати крові"). {@code null} means "package unknown" -
+     * legacy rows and names MIS does not know - and the row does not blink; the
+     * rule is NOT fail-closed (only the second-nurse rule is).
+     */
+    @Column(name = "medicine_package_name", length = 255)
+    String medicinePackageName;
+
     @Column(name = "medicine_method", length = 255)
     String medicineMethod;
 

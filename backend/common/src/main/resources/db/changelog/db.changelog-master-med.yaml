@@ -35,3 +35,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: med/031-prescription-medicine-category-id.sql
+  - include:
+      relativeToChangelogFile: true
+      file: med/032-prescription-medicine-package-name.sql

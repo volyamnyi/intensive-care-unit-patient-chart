@@ -12,14 +12,19 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * #467: the MIS medicine category is the ONLY criterion of the second-nurse
- * confirmation, and it is read from MIS - never from the client.
+ * #467/#474: the MIS medicine category and package are the ONLY source of the
+ * second-nurse rule and the blood-component row highlight, and they are read
+ * from MIS - never from the client.
  */
 @ExtendWith(MockitoExtension.class)
 class MedicineCategoryResolverTest {
+
+    private static final String BLOOD_COMPONENTS = "Компоненти та препарати крові";
 
     @Mock
     private MisService misService;
@@ -32,10 +37,15 @@ class MedicineCategoryResolverTest {
     }
 
     private static MedicineMisDTO catalogItem(long id, String name, Long categoryId) {
+        return catalogItem(id, name, categoryId, null);
+    }
+
+    private static MedicineMisDTO catalogItem(long id, String name, Long categoryId, String packageName) {
         return MedicineMisDTO.builder()
                 .id(id)
                 .name(name)
                 .medicineCategoryId(categoryId)
+                .medicinePackageName(packageName)
                 .build();
     }
 
@@ -113,5 +123,82 @@ class MedicineCategoryResolverTest {
     void resolveCategoryId_returnsNull_forABlankName() {
         assertThat(resolver.resolveCategoryId(" ")).isNull();
         assertThat(resolver.resolveCategoryId(null)).isNull();
+    }
+
+    // ---------------------------- #474 package ----------------------------
+
+    @Test
+    void resolveMedicine_readsTheCategoryAndPackageWithOneCatalogCall() {
+        when(misService.searchMedicineCatalog("Еритроцитарна маса"))
+                .thenReturn(List.of(catalogItem(1L, "Еритроцитарна маса", 7L, BLOOD_COMPONENTS)));
+
+        MedicineCategoryResolver.ResolvedMedicine resolved = resolver.resolveMedicine("Еритроцитарна маса");
+
+        assertThat(resolved.medicineCategoryId()).isEqualTo(7L);
+        assertThat(resolved.medicinePackageName()).isEqualTo(BLOOD_COMPONENTS);
+        verify(misService, times(1)).searchMedicineCatalog("Еритроцитарна маса");
+    }
+
+    @Test
+    void resolveMedicine_preservesTheExactPackageValue() {
+        // Only the medicine name used for matching is trimmed/case-folded; the
+        // stored package keeps the exact MIS string.
+        String exact = " " + BLOOD_COMPONENTS + " ";
+        when(misService.searchMedicineCatalog("  erythrocyte mass "))
+                .thenReturn(List.of(catalogItem(1L, "Erythrocyte mass", 7L, exact)));
+
+        assertThat(resolver.resolveMedicine("  erythrocyte mass ").medicinePackageName()).isEqualTo(exact);
+    }
+
+    @Test
+    void resolveMedicine_returnsNullPackage_whenTheMatchedEntryHasNoPackage() {
+        when(misService.searchMedicineCatalog("Aspirin"))
+                .thenReturn(List.of(catalogItem(1L, "Aspirin", 3L, null)));
+
+        MedicineCategoryResolver.ResolvedMedicine resolved = resolver.resolveMedicine("Aspirin");
+
+        assertThat(resolved.medicineCategoryId()).isEqualTo(3L);
+        assertThat(resolved.medicinePackageName()).isNull();
+    }
+
+    @Test
+    void resolveMedicine_returnsNullPackage_whenThePackageIsBlank() {
+        when(misService.searchMedicineCatalog("Aspirin"))
+                .thenReturn(List.of(catalogItem(1L, "Aspirin", 3L, "   ")));
+
+        assertThat(resolver.resolveMedicine("Aspirin").medicinePackageName()).isNull();
+    }
+
+    @Test
+    void resolveMedicine_returnsNullPackage_whenThePackageIsAmbiguous() {
+        // The category still resolves; only the conflicting package stays unknown.
+        when(misService.searchMedicineCatalog("Amoxicillin"))
+                .thenReturn(List.of(
+                        catalogItem(1L, "Amoxicillin", 7L, BLOOD_COMPONENTS),
+                        catalogItem(2L, "Amoxicillin", 7L, "Інша упаковка")));
+
+        MedicineCategoryResolver.ResolvedMedicine resolved = resolver.resolveMedicine("Amoxicillin");
+
+        assertThat(resolved.medicineCategoryId()).isEqualTo(7L);
+        assertThat(resolved.medicinePackageName()).isNull();
+    }
+
+    @Test
+    void resolveMedicine_returnsNullValues_whenMisIsUnavailable() {
+        when(misService.searchMedicineCatalog("Amoxicillin"))
+                .thenThrow(new MisApiException("MIS API call failed: spiMedicineItemKindDetails"));
+
+        MedicineCategoryResolver.ResolvedMedicine resolved = resolver.resolveMedicine("Amoxicillin");
+
+        assertThat(resolved.medicineCategoryId()).isNull();
+        assertThat(resolved.medicinePackageName()).isNull();
+    }
+
+    @Test
+    void resolveMedicine_returnsUnknown_forABlankName() {
+        assertThat(resolver.resolveMedicine(" ").medicineCategoryId()).isNull();
+        assertThat(resolver.resolveMedicine(" ").medicinePackageName()).isNull();
+        assertThat(resolver.resolveMedicine(null).medicineCategoryId()).isNull();
+        assertThat(resolver.resolveMedicine(null).medicinePackageName()).isNull();
     }
 }

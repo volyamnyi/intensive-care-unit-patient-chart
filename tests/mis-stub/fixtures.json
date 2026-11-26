@@ -538,6 +538,19 @@
       "itemKindManufacturer": "Стаб-Фарма",
       "itemKindIsDisabled": false,
       "itemKindATC": "M01AB05"
+    },
+    {
+      "itemKindID": 108,
+      "itemKindName": "Еритроцитарна маса",
+      "medicineCategoryRef": 3,
+      "medicineCategoryID": 5,
+      "medicinePackageID": 9,
+      "medicinePackageName": "Компоненти та препарати крові",
+      "itemKindCode": "ERY-MASS",
+      "itemKindUnit": "доз.",
+      "itemKindManufacturer": "Стаб-Банк крові",
+      "itemKindIsDisabled": false,
+      "itemKindATC": "B05AX01"
     }
   ]
 }

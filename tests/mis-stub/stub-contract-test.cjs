@@ -172,6 +172,25 @@ describe('mis-stub medicine procedure', () => {
     assert.ok(paracetamol);
     assert.equal(paracetamol.medicineCategoryID, undefined);
   });
+
+  // #474: the MIS package name drives the blood-component row highlight. The
+  // stub exposes exactly one such medicine and keeps the value EXACT - the
+  // server snapshots it verbatim on the prescription item.
+  it('exposes exactly one blood-component package medicine with the exact name', async () => {
+    const res = await runProcedure('spiMedicineItemKindDetails', loginParams);
+    assert.equal(res.status, 200);
+    const catalog = (await res.json()).medicineItemKindDetails;
+
+    const bloodComponents = catalog.filter(
+      (m) => m.medicinePackageName === 'Компоненти та препарати крові',
+    );
+    assert.equal(bloodComponents.length, 1, 'exactly one blood-component medicine');
+    assert.equal(bloodComponents[0].itemKindName, 'Еритроцитарна маса');
+    assert.equal(bloodComponents[0].medicinePackageID, 9);
+
+    const withoutPackage = catalog.filter((m) => m.medicinePackageName === undefined);
+    assert.ok(withoutPackage.length > 0, 'other medicines keep the package unknown');
+  });
 });
 
 describe('mis-stub document procedure', () => {

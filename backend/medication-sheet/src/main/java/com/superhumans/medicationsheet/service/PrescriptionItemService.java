@@ -63,6 +63,24 @@ public class PrescriptionItemService {
     @Transactional
     public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
             Long medicineCategoryId) {
+        return addItem(listId, medicineName, atcCode, method, regime, medicineCategoryId, null);
+    }
+
+    /**
+     * Creates a medicine item with its 21-day grid.
+     *
+     * @param medicineCategoryId the MIS medicine category resolved from the
+     *     live MIS catalog by {@link MedicineCategoryResolver} before the write
+     *     (never taken from the client). {@code null} means "category unknown"
+     *     and keeps the second-nurse confirmation mandatory.
+     * @param medicinePackageName the MIS medicine package resolved from the
+     *     live MIS catalog by {@link MedicineCategoryResolver} before the write
+     *     (never taken from the client). {@code null} means "package unknown"
+     *     and the row does not blink (not fail-closed).
+     */
+    @Transactional
+    public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
+            Long medicineCategoryId, String medicinePackageName) {
         PrescriptionList list = listRepository.findById(listId)
                 .orElseThrow(() -> new NotFoundException("List not found: " + listId));
         requireNotFinished(list);
@@ -75,6 +93,7 @@ public class PrescriptionItemService {
                 .medicineName(medicineName)
                 .medicineAtcCode(normalizeAtc(atcCode))
                 .medicineCategoryId(medicineCategoryId)
+                .medicinePackageName(normalizePackageName(medicinePackageName))
                 .medicineMethod(method)
                 .regime(regime)
                 .status("Active")
@@ -118,8 +137,9 @@ public class PrescriptionItemService {
             }
         }
         partRepository.saveAll(parts);
-        log.info("Prescription item added: id={}, medicine={}, atc={}, category={}, 21 days created",
-                item.getId(), medicineName, item.getMedicineAtcCode(), item.getMedicineCategoryId());
+        log.info("Prescription item added: id={}, medicine={}, atc={}, category={}, package={}, 21 days created",
+                item.getId(), medicineName, item.getMedicineAtcCode(), item.getMedicineCategoryId(),
+                item.getMedicinePackageName());
         final UUID createdItemId = item.getId();
         auditEmitter.emit("medication", () -> AuditEvent.builder()
                 .actor(AuditActorResolver.fromCurrentContext())
@@ -145,6 +165,15 @@ public class PrescriptionItemService {
         }
         String value = atc.trim().toUpperCase();
         return value.isEmpty() ? null : value;
+    }
+
+    /**
+     * Exact MIS package name; a blank value stays null (never a synthetic '').
+     * Unlike the ATC the value is NOT trimmed/case-folded - the row highlight
+     * compares the exact MIS string captured at add time.
+     */
+    static String normalizePackageName(String medicinePackageName) {
+        return medicinePackageName == null || medicinePackageName.isBlank() ? null : medicinePackageName;
     }
 
     /** Hard cap on the day grid — the 21-day design baseline plus expansion headroom. */

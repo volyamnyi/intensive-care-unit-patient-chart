@@ -31,6 +31,12 @@ export interface PrescriptionItem {
    * closed (still requires 2P). The server is the authority.
    */
   medicineCategoryId?: number | null;
+  /**
+   * MIS medicine package captured at add-time (#474). The prescription row
+   * blinks only for blood components ("Компоненти та препарати крові");
+   * null/absent = unknown, the row does not blink. The server is the authority.
+   */
+  medicinePackageName?: string | null;
   status: PrescriptionItemStatus;
   sortOrder: number;
   dayParts?: PrescriptionDayPart[];
@@ -105,6 +111,8 @@ export interface MedicineCatalogItem {
   isHighRisk: boolean | null;
   /** From MIS `medicineCategoryID` (#467): drives the 2P UX mirror. */
   medicineCategoryId?: number | null;
+  /** From MIS `medicinePackageName` (#474): the package shown/used for the row highlight. */
+  medicinePackageName?: string | null;
   /** From MIS `itemKindAtc`: the ATC code, used for the interaction warnings (#304). */
   itemKindAtc?: string | null;
   /** From MIS `itemKindIsDisabled`: the item exists in the MIS catalog but is

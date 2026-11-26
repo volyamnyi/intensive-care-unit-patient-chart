@@ -242,8 +242,9 @@ class PrescriptionControllerTest {
         PrescriptionItem item = PrescriptionItem.builder()
                 .list(testList).medicineName("Paracetamol").status("Active").build();
         item.setId(itemId);
-        when(medicineCategoryResolver.resolveCategoryId("Paracetamol")).thenReturn(3L);
-        when(itemService.addItem(eq(listId), eq("Paracetamol"), isNull(), eq("PO"), eq("BID"), eq(3L)))
+        when(medicineCategoryResolver.resolveMedicine("Paracetamol"))
+                .thenReturn(new MedicineCategoryResolver.ResolvedMedicine(3L, null));
+        when(itemService.addItem(eq(listId), eq("Paracetamol"), isNull(), eq("PO"), eq("BID"), eq(3L), isNull()))
                 .thenReturn(item);
 
         mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
@@ -255,26 +256,34 @@ class PrescriptionControllerTest {
     }
 
     @Test
-    void addItem_resolvesTheCategoryFromMis_andNeverTrustsTheClient() throws Exception {
-        // #467: the category comes from MIS only. The request body carries no
-        // category, and the resolved one is what reaches the write.
+    void addItem_resolvesTheCategoryAndPackageFromMis_andNeverTrustsTheClient() throws Exception {
+        // #467/#474: the category and the package come from MIS only. The
+        // request body carries neither value, and the resolved ones are what
+        // reach the write.
         PrescriptionItem item = PrescriptionItem.builder()
                 .list(testList).medicineName("Amoxicillin").status("Active")
-                .medicineCategoryId(7L).build();
+                .medicineCategoryId(7L)
+                .medicinePackageName("Компоненти та препарати крові").build();
         item.setId(itemId);
-        when(medicineCategoryResolver.resolveCategoryId("Amoxicillin")).thenReturn(7L);
-        when(itemService.addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L)))
+        when(medicineCategoryResolver.resolveMedicine("Amoxicillin"))
+                .thenReturn(new MedicineCategoryResolver.ResolvedMedicine(
+                        7L, "Компоненти та препарати крові"));
+        when(itemService.addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L),
+                eq("Компоненти та препарати крові")))
                 .thenReturn(item);
 
         mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"medicineName\":\"Amoxicillin\",\"medicineCategoryId\":1}")
+                        .content("{\"medicineName\":\"Amoxicillin\",\"medicineCategoryId\":1,"
+                                + "\"medicinePackageName\":\"Spoofed package\"}")
                         .with(TestSecurityHelper.doctor()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.medicineCategoryId").value(7));
+                .andExpect(jsonPath("$.medicineCategoryId").value(7))
+                .andExpect(jsonPath("$.medicinePackageName").value("Компоненти та препарати крові"));
 
-        verify(medicineCategoryResolver).resolveCategoryId("Amoxicillin");
-        verify(itemService).addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L));
+        verify(medicineCategoryResolver).resolveMedicine("Amoxicillin");
+        verify(itemService).addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L),
+                eq("Компоненти та препарати крові"));
     }
 
     @Test

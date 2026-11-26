@@ -13,18 +13,21 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Resolves the MIS medicine category ({@code medicineCategoryID}) of a medicine
- * from the live MIS catalog ({@code spiMedicineItemKindDetails}).
+ * Resolves MIS catalog facts of a medicine ({@code medicineCategoryID} and
+ * {@code medicinePackageName}) from the live MIS catalog
+ * ({@code spiMedicineItemKindDetails}).
  *
- * <p>The category is read from MIS only — the client never supplies it, so the
- * second-nurse rule cannot be spoofed through the API. The medicine name is
- * matched exactly (trimmed, case-insensitive) against the catalog entries; the
- * category is accepted only when every matching entry carries the same one.
+ * <p>Both values are read from MIS only — the client never supplies them, so
+ * neither the second-nurse rule nor the blood-component row highlight can be
+ * spoofed through the API. The medicine name is matched exactly (trimmed,
+ * case-insensitive) against the catalog entries; a value is accepted only when
+ * every matching entry carries the same one.
  *
- * <p>Every unresolved case — MIS unavailable, name unknown to MIS, no category
- * on the matched entry, or an ambiguous name with several categories — returns
- * {@code null} ("category unknown"). The execution rule then fails closed and
- * keeps the second-nurse confirmation mandatory.
+ * <p>Every unresolved case — MIS unavailable, name unknown to MIS, missing
+ * value on the matched entry, or an ambiguous name with several values —
+ * returns {@code null} ("unknown"). The execution rule then fails closed and
+ * keeps the second-nurse confirmation mandatory; the package is NOT
+ * fail-closed — an unknown package simply does not blink.
  *
  * <p>The component is deliberately NOT transactional: the MIS round trip must
  * not run inside the prescription write transaction (#383 — an external call
@@ -38,30 +41,46 @@ public class MedicineCategoryResolver {
     private final MisService misService;
 
     /**
-     * @param medicineName the medicine name as prescribed
-     * @return the MIS category id, or {@code null} when it cannot be resolved
+     * MIS catalog facts of one medicine, resolved with a single MIS round trip.
+     *
+     * @param medicineCategoryId   MIS category id, or {@code null} when unknown
+     * @param medicinePackageName  MIS package name, or {@code null} when unknown
      */
-    public Long resolveCategoryId(String medicineName) {
+    public record ResolvedMedicine(Long medicineCategoryId, String medicinePackageName) {
+
+        /** Nothing could be resolved — both values stay unknown. */
+        public static final ResolvedMedicine UNKNOWN = new ResolvedMedicine(null, null);
+    }
+
+    /**
+     * Resolves the MIS category and package of a medicine with ONE catalog call.
+     *
+     * @param medicineName the medicine name as prescribed
+     * @return the resolved values; never {@code null}, unresolved values are
+     *     {@code null} inside the record
+     */
+    public ResolvedMedicine resolveMedicine(String medicineName) {
         if (medicineName == null || medicineName.isBlank()) {
-            return null;
+            return ResolvedMedicine.UNKNOWN;
         }
         List<MedicineMisDTO> catalog;
         try {
             catalog = misService.searchMedicineCatalog(medicineName);
         } catch (MisApiException | IllegalStateException ex) {
             // MIS is unavailable or not configured - the medicine is still
-            // prescribed, only its category stays unknown (and 2P stays
-            // mandatory).
-            log.warn("MIS medicine catalog unavailable while resolving the category of '{}': {}",
+            // prescribed, only its category and package stay unknown (2P stays
+            // mandatory, the row does not blink).
+            log.warn("MIS medicine catalog unavailable while resolving '{}': {}",
                     medicineName, ex.getMessage());
-            return null;
+            return ResolvedMedicine.UNKNOWN;
         }
         if (catalog == null || catalog.isEmpty()) {
-            log.info("MIS knows no catalog entry named '{}' - medicine category stays unknown", medicineName);
-            return null;
+            log.info("MIS knows no catalog entry named '{}' - category and package stay unknown", medicineName);
+            return ResolvedMedicine.UNKNOWN;
         }
         String wanted = normalizeName(medicineName);
         Set<Long> categories = new LinkedHashSet<>();
+        Set<String> packages = new LinkedHashSet<>();
         for (MedicineMisDTO medicine : catalog) {
             if (!wanted.equals(normalizeName(medicine.getName()))) {
                 continue;
@@ -70,15 +89,36 @@ public class MedicineCategoryResolver {
             if (categoryId != null) {
                 categories.add(categoryId);
             }
+            String packageName = medicine.getMedicinePackageName();
+            if (packageName != null && !packageName.isBlank()) {
+                packages.add(packageName);
+            }
         }
-        if (categories.size() == 1) {
-            return categories.iterator().next();
+        return new ResolvedMedicine(singleValue(categories, "category", medicineName),
+                singleValue(packages, "package", medicineName));
+    }
+
+    /**
+     * @param medicineName the medicine name as prescribed
+     * @return the MIS category id, or {@code null} when it cannot be resolved
+     */
+    public Long resolveCategoryId(String medicineName) {
+        return resolveMedicine(medicineName).medicineCategoryId();
+    }
+
+    /**
+     * Accepts a value only when every matching catalog entry carries the same
+     * one; an ambiguous or empty set stays unknown instead of guessing.
+     */
+    private static <T> T singleValue(Set<T> values, String label, String medicineName) {
+        if (values.size() == 1) {
+            return values.iterator().next();
         }
-        if (categories.isEmpty()) {
-            log.info("MIS category unknown for medicine '{}' - medicine category stays unknown", medicineName);
+        if (values.isEmpty()) {
+            log.info("MIS {} unknown for medicine '{}' - {} stays unknown", label, medicineName, label);
         } else {
-            log.warn("Ambiguous MIS category for medicine '{}' ({} values) - medicine category stays unknown",
-                    medicineName, categories);
+            log.warn("Ambiguous MIS {} for medicine '{}' ({} values) - {} stays unknown",
+                    label, medicineName, values, label);
         }
         return null;
     }

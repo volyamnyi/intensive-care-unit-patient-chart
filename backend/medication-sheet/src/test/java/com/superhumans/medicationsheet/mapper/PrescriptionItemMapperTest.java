@@ -69,6 +69,25 @@ class PrescriptionItemMapperTest {
     }
 
     @Test
+    void toResponse_mapsMedicineCategoryAndPackageFromTheEntity() {
+        // #467/#474: the MIS snapshot fields ride the item wire unchanged.
+        var list = PrescriptionList.builder().patientId(1001L).build();
+        list.setId(UUID.randomUUID());
+
+        var item = PrescriptionItem.builder()
+                .list(list).medicineName("Еритроцитарна маса")
+                .medicineCategoryId(7L)
+                .medicinePackageName("Компоненти та препарати крові")
+                .build();
+        item.setId(UUID.randomUUID());
+
+        PrescriptionItemResponse response = mapper.toResponse(item);
+
+        assertThat(response.getMedicineCategoryId()).isEqualTo(7L);
+        assertThat(response.getMedicinePackageName()).isEqualTo("Компоненти та препарати крові");
+    }
+
+    @Test
     void toResponse_handlesNullDays() {
         var list = PrescriptionList.builder().patientId(1001L).build();
         list.setId(UUID.randomUUID());

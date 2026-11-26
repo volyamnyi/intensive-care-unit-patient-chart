@@ -160,6 +160,49 @@ class PrescriptionItemServiceTest {
     }
 
     @Test
+    void addItem_storesTheMisPackageNameExactly() {
+        // #474: the MIS package is snapshotted at add time, preserving the exact
+        // catalog string (only the name used for matching is trimmed).
+        when(listRepository.findById(listId)).thenReturn(Optional.of(testList));
+        when(itemRepository.findByListIdAndDeletedFalseOrderBySortOrderAscIdAsc(listId)).thenReturn(List.of());
+        when(itemRepository.save(any(PrescriptionItem.class))).thenReturn(testItem);
+        when(dayRepository.saveAll(anyList())).thenAnswer(inv -> {
+            java.util.List<PrescriptionItemDay> days = new java.util.ArrayList<>(inv.getArgument(0));
+            for (PrescriptionItemDay d : days) {
+                d.setId(UUID.randomUUID());
+            }
+            return days;
+        });
+        when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        String packageName = "Компоненти та препарати крові";
+
+        service.addItem(listId, "Еритроцитарна маса", null, "IV", "stat", 7L, packageName);
+
+        verify(itemRepository).save(itemCaptor.capture());
+        assertThat(itemCaptor.getValue().getMedicinePackageName()).isEqualTo(packageName);
+    }
+
+    @Test
+    void addItem_storesNullPackage_whenTheResolvedPackageIsBlank() {
+        when(listRepository.findById(listId)).thenReturn(Optional.of(testList));
+        when(itemRepository.findByListIdAndDeletedFalseOrderBySortOrderAscIdAsc(listId)).thenReturn(List.of());
+        when(itemRepository.save(any(PrescriptionItem.class))).thenReturn(testItem);
+        when(dayRepository.saveAll(anyList())).thenAnswer(inv -> {
+            java.util.List<PrescriptionItemDay> days = new java.util.ArrayList<>(inv.getArgument(0));
+            for (PrescriptionItemDay d : days) {
+                d.setId(UUID.randomUUID());
+            }
+            return days;
+        });
+        when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.addItem(listId, "Aspirin", null, "PO", "BID", 3L, "   ");
+
+        verify(itemRepository).save(itemCaptor.capture());
+        assertThat(itemCaptor.getValue().getMedicinePackageName()).isNull();
+    }
+
+    @Test
     void addItem_setsSortOrderFromExistingCount() {
         PrescriptionItem existing = PrescriptionItem.builder().medicineName("Existing").sortOrder(0).build();
         existing.setId(UUID.randomUUID());

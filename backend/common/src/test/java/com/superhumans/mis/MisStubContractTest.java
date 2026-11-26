@@ -97,7 +97,7 @@ class MisStubContractTest {
     void catalog_parsesAllEntriesWithDisabledFlag() {
         List<MedicineMisDTO> catalog = service.searchMedicineCatalog(null);
 
-        assertThat(catalog).hasSize(7);
+        assertThat(catalog).hasSize(8);
         assertThat(catalog.stream().map(MedicineMisDTO::getName))
                 .contains("Paracetamol 500 mg");
         assertThat(catalog.stream()
@@ -138,9 +138,31 @@ class MisStubContractTest {
     @Test
     void catalog_filtersByKeywordCaseInsensitively() {
         assertThat(service.searchMedicineCatalog("paracetamol")).hasSize(1);
-        assertThat(service.searchMedicineCatalog("  ")).hasSize(7);
+        assertThat(service.searchMedicineCatalog("  ")).hasSize(8);
         assertThat(service.searchMedicineCatalog("aspirin")).hasSize(1);
         assertThat(service.searchMedicineCatalog("амоксиклавін")).hasSize(1);
+    }
+
+    /**
+     * #474: the MIS package name drives the blood-component row highlight. The
+     * stub exposes exactly one such medicine and keeps the value EXACT - the
+     * server snapshots it verbatim on the prescription item.
+     */
+    @Test
+    void catalog_exposesExactlyOneBloodComponentPackage() {
+        List<MedicineMisDTO> catalog = service.searchMedicineCatalog(null);
+
+        assertThat(catalog.stream()
+                        .filter(medicine -> "Компоненти та препарати крові"
+                                .equals(medicine.getMedicinePackageName())))
+                .hasSize(1)
+                .allSatisfy(medicine -> assertThat(medicine.getName()).isEqualTo("Еритроцитарна маса"));
+
+        MedicineMisDTO paracetamol = catalog.stream()
+                .filter(medicine -> "Paracetamol 500 mg".equals(medicine.getName()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(paracetamol.getMedicinePackageName()).isNull();
     }
 
     @Test
