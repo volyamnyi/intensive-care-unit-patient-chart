@@ -1,6 +1,6 @@
 ---
 name: production-deployment
-description: Production deployment and database-migration skill for the ICU Patient Chart project. Use whenever the user mentions deploying or releasing to production (продакшн, деплой, реліз), first deploy, adding or changing a Liquibase changeset or migration (міграція), changing the DB schema of a live system, pg_dump backups or pg_restore (бекап, відновлення), point-in-time recovery, rolling back a failed release, DATABASECHANGELOG checksums or lock, seed data or demo users in prod, or safe SQL (idempotent changesets, CONCURRENTLY indexes, forward-fix vs rollback). Use it even when the user does not say "production" but is touching schema or migrations that will reach a live system. Detail lives in docs/Production-Deployment-Runbook.md.
+description: Production operations, deployment and database-migration skill for the live ICU Patient Chart system at supercare.superhumans.com. Use whenever the user mentions deploying or releasing to production (продакшн, деплой, реліз), rebuilding or restarting the live backend/frontend, adding or changing a Liquibase changeset or migration (міграція), changing the DB schema of a live system, pg_dump backups or pg_restore (бекап, відновлення), point-in-time recovery, rolling back a failed release, DATABASECHANGELOG checksums or lock, seed data or demo users in prod, or safe SQL (idempotent changesets, CONCURRENTLY indexes, forward-fix vs rollback). Use it even when the user does not say "production" but is touching schema or migrations that will reach a live system. Detail lives in docs/Production-Deployment-Runbook.md.
 ---
 
 # Production Deployment Skill
@@ -12,24 +12,39 @@ precedence.
 
 ## Project status (read first)
 
-- **There is no production yet.** The runbook is written for the *first* deploy. Nothing
-  below describes a running system.
-- **No production operations are currently established:** there are no configured backup
-  jobs, WAL archiving, deploy pipeline or staging environment documented. Backups,
-  retention tiers and WAL settings are recommendations to set up and verify. Local
-  development may be running; do not confuse that with production. Never write "daily
-  dumps run at 02:00" or similar present-tense claims.
-- **Intended first-deploy model in the runbook:** bare-metal/VM + systemd + JAR swap
-  (`systemctl stop ictc` / `systemctl start ictc`, `ln -sfn` to a release JAR). Docker
-  Compose is an optional template only (runbook A.2/A.3). Kubernetes is out of scope; do
-  not add K8s content.
+- **Production is live.** The system has been running at `supercare.superhumans.com`
+  since 2026-10-07 and is actively deployed (last verified deploy 2026-11-26 from commit
+  `aabcf58e`). This skill governs that live system, not a hypothetical first deploy.
+- **Live layout (verified on the production host):**
+  - Backend: systemd unit `ictc.service` (`User=ictc`,
+    `EnvironmentFile=/etc/environment-file-ictc`, plain HTTP on `127.0.0.1:8085`,
+    `--server.ssl.enabled=false`), JAR via symlink `/opt/ictc/app.jar` →
+    `/opt/ictc/releases/app-1.0.0-<YYYYMMDD-HHMM>-<sha>.jar`.
+  - Frontend: static build in `/var/www/ictc` (owner `www-data`), served by nginx site
+    `/etc/nginx/sites-enabled/supercare`; nginx terminates TLS (Let's Encrypt) and
+    proxies `/api/` to `127.0.0.1:8085`. `/actuator/*` is not proxied, and the local
+    actuator endpoint is auth-protected (401) — smoke via HTTPS pages/API instead.
+  - Database: local PostgreSQL with the four module DBs (see Non-negotiables).
+  - Backups/releases: pre-deploy `pg_dump -Fc` sets + `DATABASECHANGELOG` snapshots in
+    `/opt/ictc/backups/*-preDeploy-<YYYYMMDD-HHMM>.*` (owner `postgres`); frontend
+    release archives are also kept in `/opt/ictc/releases/`.
+- **Verified operational gaps (do not overstate):** no scheduled backup job, WAL
+  archiving/PITR, pgBackRest stanza, deploy pipeline or staging environment is
+  configured; backups exist only for pre-deploy snapshots; no restore-drill record was
+  found. Backups, retention tiers and WAL settings remain recommendations to set up and
+  verify. Never claim "daily dumps run at 02:00" or similar present-tense claims.
+- **Deployment is manual:** build → pre-deploy dumps → JAR/frontend swap → restart →
+  smoke. The verified routine is in "Before deploying to production" below. Docker
+  Compose remains an optional template only (runbook A.2/A.3); Kubernetes is out of
+  scope.
 - CI (`.github/workflows/playwright.yml`) **does not deploy**. It is test-only.
 
 ## Agent guardrails
 
-- **Draft-only.** Claude has no prod shell, no vault, no prod `psql`. It drafts changesets,
-  commands and checklists; **a human operator runs them.** There is no autonomous prod
-  execution path.
+- **Explicit instruction required.** In this environment the agent does have shell and
+  passwordless sudo on the production host, and may build, deploy and restart the live
+  stack — but only when the user explicitly asks for that operation. Follow the verified
+  routine below; do not deploy or restart speculatively.
 - Before any destructive step (`pg_restore`, `DROP DATABASE`, `DROP`, `DELETE`,
   `TRUNCATE`, lock release), state exactly which data it affects and ask the human to
   confirm. Approver roles are not defined in the project; do not invent them. Ask who
@@ -39,7 +54,11 @@ precedence.
   logs, tests, fixtures, screenshots, Issues or PRs. Patient data and database dumps get
   the same protection: do not expose record contents in agent output or artifacts; use
   counts, status codes or appropriately anonymized evidence where possible.
-- Claude may run `psql`/`mvn` against **local dev/test databases** to verify a changeset.
+- The agent may run read-only production diagnostics (`systemctl status`, `journalctl`,
+  `curl` smoke checks, `ps`) and `pg_dump` for the required pre-deploy backups, and may
+  run `psql`/`mvn` against **local dev/test databases** to verify a changeset. Do not
+  modify production data (clinical records, users, RBAC, `DATABASECHANGELOG`) outside an
+  approved deploy/migration.
 
 ## Non-negotiables
 
@@ -74,8 +93,9 @@ precedence.
 6. **Before ANY deploy:** `pg_dump -Fc` all 4 DBs and snapshot `DATABASECHANGELOG`.
 7. **For an upgrade, rollback may require the previous JAR and a database restore, only
    when forward-fix is not viable** (see "Restore vs forward-fix"). Never
-   `liquibase:rollback` in production. A first deployment has no previous JAR; define and
-   approve its recovery plan before go-live rather than implying a code rollback exists.
+   `liquibase:rollback` in production. Production is live and prior release JARs are kept
+   in `/opt/ictc/releases/`; a code-only rollback via the symlink is allowed only when the
+   old JAR is compatible with the current schema of all four DBs.
 8. Use Conventional Commits if a commit is explicitly requested; SQL files must be UTF-8
    without BOM; module boundaries (ArchUnit, oxlint) apply to code accompanying a migration.
 
@@ -125,7 +145,7 @@ precedence.
      Confirm with the owner whether these are binding or proposed.
 6. **Large-table precautions** (apply to `hourly_records`, `prescription_items`/`day_parts`,
    `audit_logs`, `generated_pdfs`, prosthetics `evidence_files`, or any table whose size is
-   unknown; production sizes are not yet known):
+   unknown; check current production sizes before assuming they are small):
    - `CREATE INDEX CONCURRENTLY` must use a changeset header with
      `runInTransaction:false`. Do not put transaction-dependent statements in that
      changeset. A failed build can leave an `INVALID` index; `CREATE INDEX CONCURRENTLY IF
@@ -144,8 +164,9 @@ precedence.
      changeset) → `SET NOT NULL`.
 7. **Verify locally (no staging exists):** `mvn clean package` (never trust a stale fat
    JAR), `npm run lint`, `npx tsc --noEmit`, run the relevant tests locally, and start the
-   app against a scratch/local DB to see the new changeset `ran successfully`. Once prod
-   data exists, also apply it to a scratch DB restored from the latest dump.
+   app against a scratch/local DB to see the new changeset `ran successfully`. Because
+   production data exists, also apply it to a scratch DB restored from the latest pre-deploy
+   dump before shipping.
 8. Use Conventional Commits if a commit is explicitly requested; do not stage or commit
    without that request. **CI runs only if the user explicitly asks**: do not push just to
    trigger it and do not poll `gh run watch` unprompted (AGENTS.md).
@@ -153,9 +174,9 @@ precedence.
 ## Before deploying to production
 
 - [ ] Local verification above is green; build was `clean package`.
-- [ ] For an upgrade: previous release JAR is on disk (`/opt/ictc/releases/`) and the
-      symlink target is known. For the first deploy: record that no prior JAR exists and
-      confirm the approved initial-release recovery plan with the operator.
+- [ ] For an upgrade (the normal case): previous release JARs are on disk
+      (`/opt/ictc/releases/`); note the current symlink target so a code rollback is
+      possible if the new release applies no schema changes.
 - [ ] App stopped/drained so no writes occur while the four database dumps and changelog
       snapshots are taken. Stop-the-app is the normal path; rolling deploy only for
       backwards-compatible changes. Prefer low-traffic hours; no maintenance window is
@@ -167,14 +188,56 @@ precedence.
 - [ ] `DATABASECHANGELOG` snapshot per DB (`SELECT id, author, filename, dateexecuted ...`)
       saved with the same backup set.
 - [ ] Dumps are encrypted, stored off-host, access-restricted (patient data).
-- [ ] Env checklist: `APP_SEED_DATA_ENABLED=false`, non-dev `APP_JWT_SECRET`, MIS vars set,
-      and no `APP_TEST_USERNAME*`/`APP_TEST_PASSWORD*` test-user seed credentials; verify
-      names/configuration without exposing values to the agent.
+- [ ] Env checklist (names only; never print values from
+      `/etc/environment-file-ictc`): `APP_SEED_DATA_ENABLED=false`, non-dev
+      `APP_JWT_SECRET`, MIS vars set, and no `APP_TEST_USERNAME*`/`APP_TEST_PASSWORD*`
+      test-user seed credentials.
 - [ ] A restore drill on a scratch DB (runbook 3.7) has been done at least once and its
       duration recorded.
 
+### Verified routine (2026-11-26)
+
+Manual deploy of the current `HEAD` (adjust `<TS>` = `YYYYMMDD-HHMM`, `<sha>` =
+`git rev-parse --short HEAD`; run DB steps as `postgres`):
+
+```bash
+# 1. Builds (run before stopping the service)
+(cd backend && mvn clean package -DskipTests)
+(cd frontend && npm run build)
+
+# 2. Freeze writes, then take the pre-deploy backup set
+systemctl stop ictc
+for db in core icu med prosth; do
+  sudo -u postgres pg_dump -Fc --no-owner --no-privileges \
+    -d "my_fullstack_$db" -f "/opt/ictc/backups/my_fullstack_${db}-preDeploy-<TS>.dump"
+  sudo -u postgres psql -d "my_fullstack_$db" -Atc \
+    "SELECT id,author,filename,dateexecuted FROM databasechangelog ORDER BY dateexecuted" \
+    | sudo -u postgres tee "/opt/ictc/backups/databasechangelog-my_fullstack_${db}-preDeploy-<TS>.txt" >/dev/null
+  sudo -u postgres pg_restore --list "/opt/ictc/backups/my_fullstack_${db}-preDeploy-<TS>.dump" >/dev/null
+done
+
+# 3. Install the release (JAR + frontend) and switch the symlink
+sudo install -o ictc -g ictc -m 0644 backend/app/target/app-1.0.0.jar \
+  "/opt/ictc/releases/app-1.0.0-<TS>-<sha>.jar"
+sudo ln -sfn "/opt/ictc/releases/app-1.0.0-<TS>-<sha>.jar" /opt/ictc/app.jar
+sudo tar -C frontend/dist -czf "/opt/ictc/releases/frontend-<TS>-<sha>.tar.gz" .
+sudo chown ictc:ictc "/opt/ictc/releases/frontend-<TS>-<sha>.tar.gz"
+sudo rsync -a --delete --chown=www-data:www-data frontend/dist/ /var/www/ictc/
+
+# 4. Start backend, reload nginx, wait for startup
+sudo systemctl start ictc
+sudo nginx -t && sudo systemctl reload nginx
+sudo journalctl -u ictc --since "-3 min" -o cat | grep -E "Started IcuPatientChartApplication|ERROR|Checksum"
+```
+
+Backend startup normally takes ~15 s. The `rsync --delete` intentionally removes stale
+hashed bundles from the web root.
+
 ## After starting the new JAR
 
+- Confirm the running process uses the new release: `systemctl show -p MainPID --value
+  ictc` and `ps -o args= -p <pid>` show `-jar /opt/ictc/app.jar`, and the symlink resolves
+  to the release JAR you just installed.
 - Log: each new changeset `ran successfully` (or `previously ran`), then
   `Started IcuPatientChartApplication`. Check all four modules.
 - `SELECT id, filename, md5sum, dateexecuted FROM DATABASECHANGELOG ORDER BY dateexecuted DESC LIMIT 10;`
@@ -185,6 +248,10 @@ precedence.
   clinical records as a smoke test. If a write test is required, use only an explicitly
   approved controlled test record and a documented cleanup procedure; never use a real
   patient's chart for synthetic testing.
+- HTTP smoke over HTTPS (`https://supercare.superhumans.com`): `/` → 200, the new
+  `assets/index-*.js` referenced by `index.html` → 200, `/api/users/me` → 401 (expected
+  without a session). The local `/actuator/health` is auth-protected and returns 401 by
+  design — do not treat that as a failure.
 - Have the human operator verify the production user roster against the approved roster.
   Do not assume demo accounts or expose user credentials in the agent session. Confirm no
   test-user seed variables are configured.
@@ -207,12 +274,14 @@ A restore **discards every write after the dump**, which here means clinical dat
   medical system, but that is a recommendation. Ask the owner before recommending a
   restore on timing grounds.
 
-For an upgrade, mechanics follow runbook Appendix E (a human runs them): stop the app; for
+For an upgrade, rollback mechanics follow runbook Appendix E (restores are destructive, so
+require explicit human sign-off and run them only with that approval): stop the app; for
 each DB drop/recreate and `pg_restore --clean --if-exists --no-owner --no-privileges`;
 restore the previous JAR; start; verify. `DATABASECHANGELOG` is inside the dump, so
 restore all four databases from the **same** pre-deploy set. The four restores are not
-atomic. A first deployment has no prior JAR; use only its separately approved initial-
-release recovery plan.
+atomic. Prior release JARs exist under `/opt/ictc/releases/`, so a code-only rollback is
+possible via `ln -sfn`, but only when the previous JAR is compatible with every DB's
+current schema (no forward migrations were applied by the release being rolled back).
 
 **PITR:** the runbook includes WAL-archiving settings (3.2), a pgBackRest template (D.3),
 and an abbreviated time-target restore example (D.3). It does not provide a complete,
@@ -240,9 +309,12 @@ defined yet.
 ## Runbook reference and precedence
 
 Read `docs/Production-Deployment-Runbook.md` for detail, by trigger:
-- First deploy, env template, DB creation, MIS check: Part 1, Appendix A.
-- systemd unit: Appendix B. nginx: Appendix C. Backup job/timer/pgBackRest: Appendix D.
-- Rollback steps: Appendix E. Backup layers, retention, monthly drill: Part 3.
+- Env template, DB creation, MIS check: Part 1, Appendix A. Written as first-deploy
+  guidance; production is already live, so use it as reference when rebuilding a host or
+  changing environment configuration.
+- systemd unit: Appendix B. nginx: Appendix C. Backup job/timer/pgBackRest: Appendix D
+  (not yet installed in production — only manual pre-deploy dumps exist).
+- Rollback steps: Appendix E. Backup layers, retention, monthly drill: Part 3 (proposal).
 
 **Use the stricter safety rule when this skill and the runbook disagree; do not treat this
 skill as overriding higher-level instructions.** Known runbook defects: example
