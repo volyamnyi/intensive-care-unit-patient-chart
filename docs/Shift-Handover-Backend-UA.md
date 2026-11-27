@@ -83,3 +83,100 @@ SQL/транзакції перевірено лише на **H2 PostgreSQL mode
 Чинний локальний PostgreSQL не змінювався. Перед увімкненням — реальна окрема
 scratch PostgreSQL БД та перевірка міграції/повторного запуску/rollback негативних
 сценаріїв. Повні існуючі backend/frontend/E2E suites не запускалися.
+
+## Продовження #479: persistent lifecycle та HTTP
+
+Наведений вище H2-only стан є історичним. Поточне ядро має:
+
+- `handovers`, версії/редакції, окремі confirmations, durable command replay,
+  локальні events та notification queue, таблицю явної department membership.
+  Унікальність `(department_id,incoming_date)` та `(handover_id,revision,side)`.
+- Переходи `DRAFT → READY_TO_SUBMIT → AWAITING_ACCEPTANCE → COMPLETED`;
+  EDIT скидає READY; RETURN/WITHDRAW створюють нову редаговану revision,
+  зберігаючи попередні summary/freeze/confirmations.
+- Кожна команда містить `requestKey` (UUID), `expectedVersion`, `revision`.
+  Replay однакового payload повертає первинний Result, інший payload — 409.
+  Хеш використовує length-prefixed поля, а не неоднозначну конкатенацію.
+- Здача/прийняття, freeze/status/version, mandatory event, notification queue
+  та результат replay комітяться разом. Збій audit або queue відкочує операцію.
+  Статус PENDING не є доказом повідомлення/доставки.
+- Персональні підтвердження перевіряють призначену сторону, роль та membership.
+  Адміністративні SUBMIT/ACCEPT вимагають чинного персонального department grant
+  і причини; одна особа може виконати обидві сторони. Grant рядки блокуються
+  до завершення confirmation tx, серіалізуючи revoke проти підтвердження.
+- Справжні actor/role читаються через `HandoverUserContext` із активної сесії
+  та core UserRepository, не з request body. Створення додатково перевіряє
+  активність/лікарську роль призначених користувачів та явні повноваження
+  `manages_assignments` у відділенні. Роль ADMINISTRATOR сама доступу не дає.
+- PostgreSQL triggers блокують UPDATE/DELETE confirmation/event/replay/authority-audit
+  evidence та зміну frozen revision. Це не захист від привілейованого DB-admin,
+  DDL/TRUNCATE або заміна окремої non-owner DB-ролі/backup policy.
+
+### Реалізовані HTTP-маршрути (лише при `app.handover.enabled=true`)
+
+| Метод | Маршрут | Поточна функція |
+|---|---|---|
+| POST | `/api/handovers` | Створення чернетки й явного outgoing/incoming assignment уповноваженим користувачем |
+| GET | `/api/handovers/{id}` | Поточна редакція у дозволеному department scope |
+| GET | `/api/handovers/{id}/revisions/{revision}` | Історичний summary/freeze та confirmations з явними actor/role/admin/reason |
+| PATCH | `/api/handovers/{id}/draft` | Ручний summary і явна noIssues-декларація |
+| POST | `/api/handovers/{id}/ready` | Повнота + обов'язковий source guard |
+| POST | `/api/handovers/{id}/submit` | Здача редакції; звичайна або адміністративна |
+| POST | `/api/handovers/{id}/accept` | Checklist, source/review guard та звичайне/адміністративне прийняття |
+| POST | `/api/handovers/{id}/return` | Повернення incoming з причиною в нову revision |
+| POST | `/api/handovers/{id}/withdraw` | Відкликання outgoing з причиною в нову revision |
+
+Поточна mutation-форма: `requestKey`, `expectedVersion`, `revision`, `summary`
+(обов'язковий для EDIT), `noIssues`, `checklist`, `administrative`, `reason`.
+Булеві поля передавати явно. Поле `action` у внутрішньому Command не є джерелом
+дії: controller задає дію виключно з HTTP-маршруту. Автор/час підтвердження
+не передаються клієнтом. Revision наразі адресовано парою handover UUID + номер.
+Створення ще не має durable request-key replay (повторна department/date → 409).
+
+### Обов'язкові обмеження поточного зрізу
+
+**Це ще не готова реалізація #479 і не дозвіл пілотного запуску.**
+Немає source adapter #480: default `HandoverSourceGuard` завжди відповідає
+503 `HANDOVER_SOURCES_UNAVAILABLE` для READY/SUBMIT/ACCEPT, включно з
+адміністративним сценарієм. Ніякого success fallback/обходу клінічної перевірки.
+У тестах успішний adapter засвідчує лише порожній синтетичний випадок.
+
+Картки/required inclusion, їхні snapshots/reviews, live tasks, reconciliation
+watermarks та freshness ще не реалізовані. Наразі не підтримуються змістовні
+пацієнтські передачі; `noIssues` не доводить їх відсутності без source guard.
+Не додавати production adapter, який просто повертає success.
+
+Також попереду: membership/grant management API та bootstrap без SQL-grants,
+історія delegation/recipient assignment/no-show, amendments, denied-action audit,
+canonical central relay, notification delivery, поточна передача/список/пагінація,
+`allowedActions/blockingReasons/reviewProgress/dataFreshness`, PDF і робочий UI.
+Таблиця membership наразі не містить клінічних users/mapping і не засівається.
+Не вмикати функцію для реальних даних через ці часткові API.
+
+### Докази
+
+- **25/25 handover tests**, зокрема 4 HTTP/security тести з реальною Spring
+  method-security/filter chain та mocked service/core repository.
+- **10/10 ArchUnit**: handover включений у feature allowlist і controller/service
+  правила; repository-доступ винесено з controller до identity read adapter.
+- Окрема локальна PostgreSQL scratch-БД `it_handover_20261127_core0325`:
+  Liquibase 8 changesets + повторне застосування без змін; реальна конкуренція
+  двох ACCEPT → один success, один 409; audit failure → rollback freeze/
+  confirmation/version; command replay; негативні UPDATE/DELETE immutable evidence.
+  БД містить лише синтетичні test records, залишена для повторної перевірки.
+  Чотири чинні application DB та production не змінювалися.
+- H2 тести додатково: queue failure rollback, повернення в нову revision,
+  IDOR/роль/версії/checklist, admin обидві сторони, revoke забороняє нове прийняття.
+- Checkstyle та `jacoco:check@check` успішні.
+- `mvn -pl app -am clean package -DskipTests` — успішно, новий модуль включений у JAR.
+  Повний регрес, live JWT/MIS/LDAP UI/E2E та production deployment не виконувалися.
+
+Повторення opt-in PostgreSQL-тесту (потрібна окрема локальна scratch-БД,
+тестовий профіль використовує лише локальний trust-login, не читає production secrets):
+
+```text
+mvn -pl app -am test -Dtest=ModuleBoundaryTest,DailyShiftTest,AdministrativeConfirmation*Test,Handover*Test -Dsurefire.failIfNoSpecifiedTests=false -Dhandover.postgres.tests=true -Dhandover.postgres.url=jdbc:postgresql://127.0.0.1:5432/it_handover_20261127_core0325
+```
+
+Тест відмовляється працювати з URL не на `127.0.0.1` або без префікса БД
+`it_handover_`. Production env і credentials у цьому тесті не використовуються.

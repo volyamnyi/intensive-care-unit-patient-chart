@@ -1,0 +1,337 @@
+package com.superhumans.shifthandover.service;
+
+import com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy;
+import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Local aggregate transaction boundary; never uses the cross-database chained manager. */
+public final class HandoverService {
+    public record Actor(long id, String role) {}
+    public record Result(UUID id, int version, int revision, String status) {}
+    public record View(Result handover, UUID departmentId, LocalDate incomingDate,
+            long outgoingDoctorId, long incomingDoctorId, String summary, boolean noIssues) {}
+    public record Confirmation(String side, long actorId, String actorRole, long replacedDoctorId,
+            boolean administrative, String reason, Instant confirmedAt) {}
+    public record Revision(int revision, String summary, boolean noIssues, Instant frozenAt,
+            List<Confirmation> confirmations) {}
+    public record Command(UUID requestKey, int expectedVersion, int revision, String action,
+            String summary, boolean noIssues, boolean checklist, boolean administrative, String reason) {}
+
+    private record Row(UUID id, UUID department, LocalDate date, long outgoing, long incoming,
+            int version, int revision, String status) {
+        Result result() {
+            return new Result(id, version, revision, status);
+        }
+    }
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+    private final HandoverSourceGuard sources;
+
+    public HandoverService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock, HandoverSourceGuard sources) {
+        this.jdbc = jdbc;
+        this.tx = tx;
+        this.clock = clock;
+        this.sources = sources;
+    }
+
+    /** Creation is an explicit assignment action, not a client-selected clinical scope. */
+    public Result create(Actor actor, UUID department, LocalDate date, long outgoing, long incoming) {
+        if (department == null || date == null || outgoing <= 0 || incoming <= 0 || outgoing == incoming) {
+            throw failure(400, "VALIDATION_ERROR", "Некоректні параметри зміни.");
+        }
+        return tx.execute(status -> {
+            if (!List.of("ADMINISTRATOR", "HEAD_OF_DEPARTMENT", "DOCTOR").contains(actor.role())
+                    || !member(actor.id(), department, true)) {
+                throw denied();
+            }
+            if (!member(outgoing, department, false) || !member(incoming, department, false)) {
+                throw failure(422, "BUSINESS_RULE", "Лікарі мають бути призначені до відділення.");
+            }
+            // A department/date uniqueness constraint is the concurrent-create backstop.
+            var existing = jdbc.query("SELECT id FROM handovers WHERE department_id = ? AND incoming_date = ?",
+                    (rs, index) -> rs.getObject(1, UUID.class), department, date);
+            if (!existing.isEmpty()) {
+                throw failure(409, "VERSION_CONFLICT", "Передача для цієї зміни вже існує.");
+            }
+            UUID id = UUID.randomUUID();
+            jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, "
+                    + "incoming_doctor_id, revision, status, created_at) VALUES (?, ?, ?, ?, ?, 1, 'DRAFT', ?)",
+                    id, department, date, outgoing, incoming, Timestamp.from(clock.instant()));
+            jdbc.update("INSERT INTO handover_revisions (handover_id, revision) VALUES (?, 1)", id);
+            event(actor, id, 1, "CREATE", null);
+            return new Result(id, 0, 1, "DRAFT");
+        });
+    }
+
+    public View get(Actor actor, UUID id) {
+        return tx.execute(status -> {
+            Row row = row(id, false);
+            access(actor, row);
+            return jdbc.queryForObject("SELECT summary, no_issues FROM handover_revisions "
+                            + "WHERE handover_id = ? AND revision = ?",
+                    (rs, index) -> new View(row.result(), row.department(), row.date(), row.outgoing(),
+                            row.incoming(), rs.getString(1), rs.getBoolean(2)), id, row.revision());
+        });
+    }
+
+    public Result execute(Actor actor, UUID id, Command command) {
+        validate(command);
+        String hash = hash(command);
+        return tx.execute(status -> {
+            Row row = row(id, true);
+            access(actor, row);
+            List<Result> replay = jdbc.query("SELECT payload_hash, result_version, result_revision, result_status "
+                            + "FROM handover_commands WHERE handover_id = ? AND actor_id = ? AND request_key = ?",
+                    (rs, index) -> {
+                        if (!hash.equals(rs.getString(1))) {
+                            throw failure(409, "IDEMPOTENCY_CONFLICT", "Ключ запиту вже використано з іншим вмістом.");
+                        }
+                        return new Result(id, rs.getInt(2), rs.getInt(3), rs.getString(4));
+                    }, id, actor.id(), command.requestKey());
+            if (!replay.isEmpty()) {
+                return replay.getFirst();
+            }
+            if (row.version() != command.expectedVersion() || row.revision() != command.revision()) {
+                throw failure(409, "HANDOVER_REVISION_CHANGED", "Редакція змінилася. Оновіть дані.");
+            }
+            String next = transition(actor, row, command);
+            int revision = row.revision();
+            if (List.of("RETURN", "WITHDRAW").contains(command.action())) {
+                revision++;
+                jdbc.update("INSERT INTO handover_revisions (handover_id, revision, summary, no_issues) "
+                        + "SELECT handover_id, ?, summary, no_issues FROM handover_revisions "
+                        + "WHERE handover_id = ? AND revision = ?", revision, id, row.revision());
+            }
+            int changed = jdbc.update("UPDATE handovers SET status = ?, revision = ?, version = version + 1, accepted_at = ? "
+                            + "WHERE id = ? AND version = ?", next, revision,
+                    "COMPLETED".equals(next) ? Timestamp.from(clock.instant()) : null, id, row.version());
+            if (changed != 1) {
+                throw failure(409, "VERSION_CONFLICT", "Передача змінилася. Оновіть дані.");
+            }
+            event(actor, id, row.revision(), command.action(), command.reason());
+            Result result = new Result(id, row.version() + 1, revision, next);
+            jdbc.update("INSERT INTO handover_commands (handover_id, actor_id, request_key, payload_hash, "
+                            + "result_version, result_revision, result_status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    id, actor.id(), command.requestKey(), hash, result.version(), result.revision(), result.status());
+            return result;
+        });
+    }
+
+    public Revision revision(Actor actor, UUID id, int revision) {
+        return tx.execute(status -> {
+            access(actor, row(id, false));
+            var content = jdbc.query("SELECT summary, no_issues, frozen_at FROM handover_revisions "
+                            + "WHERE handover_id = ? AND revision = ?",
+                    (rs, index) -> new Revision(revision, rs.getString(1), rs.getBoolean(2),
+                            rs.getTimestamp(3) == null ? null : rs.getTimestamp(3).toInstant(), List.of()),
+                    id, revision);
+            if (content.isEmpty()) {
+                throw failure(404, "NOT_FOUND", "Редакцію не знайдено.");
+            }
+            var confirmations = jdbc.query("SELECT side, actor_id, actor_role, replaced_doctor_id, "
+                            + "administrative, reason, confirmed_at FROM handover_confirmations "
+                            + "WHERE handover_id = ? AND revision = ? ORDER BY side",
+                    (rs, index) -> new Confirmation(rs.getString(1), rs.getLong(2), rs.getString(3),
+                            rs.getLong(4), rs.getBoolean(5), rs.getString(6), rs.getTimestamp(7).toInstant()),
+                    id, revision);
+            Revision value = content.getFirst();
+            return new Revision(revision, value.summary(), value.noIssues(), value.frozenAt(), List.copyOf(confirmations));
+        });
+    }
+
+    private String transition(Actor actor, Row row, Command command) {
+        String action = command.action();
+        boolean incoming = List.of("ACCEPT", "RETURN").contains(action);
+        long assigned = incoming ? row.incoming() : row.outgoing();
+        if (command.administrative()) {
+            if (!List.of("SUBMIT", "ACCEPT").contains(action) || !administrative(actor, row, true)) {
+                throw denied();
+            }
+            reason(command.reason());
+        } else if (actor.id() != assigned || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                || !member(actor.id(), row.department(), false)) {
+            throw denied();
+        }
+        switch (action) {
+            case "EDIT":
+                editable(row);
+                jdbc.update("UPDATE handover_revisions SET summary = ?, no_issues = ? "
+                                + "WHERE handover_id = ? AND revision = ? AND frozen_at IS NULL",
+                        command.summary(), command.noIssues(), row.id(), row.revision());
+                return "DRAFT";
+            case "READY":
+                editable(row);
+                completeness(row);
+                sources.verify(row.id(), row.revision(), action, actor.id());
+                return "READY_TO_SUBMIT";
+            case "SUBMIT":
+                state(row, "READY_TO_SUBMIT");
+                completeness(row);
+                sources.verify(row.id(), row.revision(), action, actor.id());
+                jdbc.update("UPDATE handover_revisions SET frozen_at = ? WHERE handover_id = ? AND revision = ?",
+                        Timestamp.from(clock.instant()), row.id(), row.revision());
+                confirm(actor, row, command, assigned, "OUTGOING");
+                return "AWAITING_ACCEPTANCE";
+            case "ACCEPT":
+                state(row, "AWAITING_ACCEPTANCE");
+                if (!command.checklist()) {
+                    throw failure(422, "BUSINESS_RULE", "Підтвердьте контрольний перелік.");
+                }
+                sources.verify(row.id(), row.revision(), action, actor.id());
+                // Required patient-card review verification belongs to the source adapter contract.
+                confirm(actor, row, command, assigned, "INCOMING");
+                return "COMPLETED";
+            case "RETURN":
+            case "WITHDRAW":
+                state(row, "AWAITING_ACCEPTANCE");
+                reason(command.reason());
+                return "RETURNED";
+            default:
+                throw failure(400, "VALIDATION_ERROR", "Невідома дія.");
+        }
+    }
+
+    private boolean administrative(Actor actor, Row row, boolean lock) {
+        if (!List.of("ADMINISTRATOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
+            return false;
+        }
+        if ("HEAD_OF_DEPARTMENT".equals(actor.role()) && !member(actor.id(), row.department(), false)) {
+            return false;
+        }
+        // Shared grant row lock serializes revocation against confirmation until commit.
+        var grants = jdbc.query("SELECT user_id, department_id, valid_from, valid_until, revoked_at "
+                        + "FROM handover_administrative_grants WHERE user_id = ? AND department_id = ?"
+                        + (lock ? " FOR UPDATE" : ""),
+                (rs, index) -> new AdministrativeConfirmationPolicy.Grant(rs.getLong(1),
+                        rs.getObject(2, UUID.class), rs.getTimestamp(3).toInstant(),
+                        rs.getTimestamp(4).toInstant(), rs.getTimestamp(5) != null), actor.id(), row.department());
+        return grants.stream().anyMatch(grant -> AdministrativeConfirmationPolicy.permits(actor.id(),
+                AdministrativeConfirmationPolicy.Role.valueOf(actor.role()), row.department(), row.department(),
+                grant, clock.instant()));
+    }
+
+    private void confirm(Actor actor, Row row, Command command, long assigned, String side) {
+        jdbc.update("INSERT INTO handover_confirmations (id, handover_id, revision, side, actor_id, actor_role, "
+                        + "replaced_doctor_id, administrative, reason, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), row.id(), row.revision(), side, actor.id(), actor.role(), assigned,
+                command.administrative(), command.reason(), Timestamp.from(clock.instant()));
+    }
+
+    private void access(Actor actor, Row row) {
+        if (!(List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                && member(actor.id(), row.department(), false)) && !administrative(actor, row, false)) {
+            throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
+        }
+    }
+
+    private boolean member(long userId, UUID department, boolean manages) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*) > 0 FROM handover_department_members "
+                + "WHERE user_id = ? AND department_id = ? AND active = TRUE"
+                + (manages ? " AND manages_assignments = TRUE" : ""), Boolean.class, userId, department));
+    }
+
+    private Row row(UUID id, boolean lock) {
+        var rows = jdbc.query("SELECT id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
+                        + "version, revision, status FROM handovers WHERE id = ?" + (lock ? " FOR UPDATE" : ""),
+                (rs, index) -> new Row(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                        rs.getDate(3).toLocalDate(), rs.getLong(4), rs.getLong(5), rs.getInt(6),
+                        rs.getInt(7), rs.getString(8)), id);
+        if (rows.isEmpty()) {
+            throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
+        }
+        return rows.getFirst();
+    }
+
+    private void completeness(Row row) {
+        Boolean complete = jdbc.queryForObject("SELECT LENGTH(TRIM(summary)) > 0 AND no_issues = TRUE "
+                + "FROM handover_revisions WHERE handover_id = ? AND revision = ?", Boolean.class, row.id(), row.revision());
+        if (!Boolean.TRUE.equals(complete)) {
+            throw failure(422, "BUSINESS_RULE", "Заповніть підсумок і явне підтвердження відсутності питань.");
+        }
+    }
+
+    private void event(Actor actor, UUID id, int revision, String action, String reason) {
+        UUID eventId = UUID.randomUUID();
+        jdbc.update("INSERT INTO handover_events (id, handover_id, revision, actor_id, actor_role, action, reason, occurred_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", eventId, id, revision, actor.id(), actor.role(),
+                action, reason, Timestamp.from(clock.instant()));
+        jdbc.update("INSERT INTO handover_notifications (event_id) VALUES (?)", eventId);
+    }
+
+    private static void validate(Command command) {
+        if (command == null || command.requestKey() == null || command.expectedVersion() < 0 || command.revision() < 1
+                || command.action() == null
+                || ("EDIT".equals(command.action()) && command.summary() == null)
+                || (command.summary() != null && command.summary().length() > 20000)
+                || (command.reason() != null && command.reason().length() > 500)) {
+            throw failure(400, "VALIDATION_ERROR", "Некоректні параметри запиту.");
+        }
+    }
+
+    private static void reason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw failure(422, "BUSINESS_RULE", "Вкажіть причину.");
+        }
+    }
+
+    private static void editable(Row row) {
+        if (!List.of("DRAFT", "RETURNED", "READY_TO_SUBMIT").contains(row.status())) {
+            throw failure(422, "DOCUMENT_LOCKED", "Редакція незмінна після здачі.");
+        }
+    }
+
+    private static void state(Row row, String required) {
+        if (!required.equals(row.status())) {
+            throw failure(422, "BUSINESS_RULE", "Дія недоступна в поточному стані.");
+        }
+    }
+
+    private static String hash(Command command) {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (DataOutputStream out = new DataOutputStream(bytes)) {
+                out.writeInt(command.expectedVersion());
+                out.writeInt(command.revision());
+                for (String value : new String[] {command.action(), command.summary(), command.reason()}) {
+                    if (value == null) {
+                        out.writeInt(-1);
+                    } else {
+                        byte[] encoded = value.getBytes(StandardCharsets.UTF_8);
+                        out.writeInt(encoded.length);
+                        out.write(encoded);
+                    }
+                }
+                out.writeBoolean(command.noIssues());
+                out.writeBoolean(command.checklist());
+                out.writeBoolean(command.administrative());
+            }
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(bytes.toByteArray()));
+        } catch (NoSuchAlgorithmException | IOException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
+    }
+
+    private static HandoverFailure denied() {
+        return failure(403, "FORBIDDEN", "Немає повноважень на цю дію.");
+    }
+
+    private static HandoverFailure failure(int status, String code, String message) {
+        return new HandoverFailure(status, code, message);
+    }
+}

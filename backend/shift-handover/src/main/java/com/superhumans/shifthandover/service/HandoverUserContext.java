@@ -1,0 +1,36 @@
+package com.superhumans.shifthandover.service;
+
+import com.superhumans.repository.core.UserRepository;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+
+/** Shared-platform identity read adapter; no directory writes or client-selected actors. */
+@Service
+@ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
+public class HandoverUserContext {
+    private final UserRepository users;
+
+    public HandoverUserContext(UserRepository users) {
+        this.users = users;
+    }
+
+    public HandoverService.Actor actor(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new HandoverFailure(401, "UNAUTHORIZED", "Потрібна автентифікація.");
+        }
+        var user = users.findByLogin(authentication.getName())
+                .filter(value -> !Boolean.TRUE.equals(value.getDeleted()))
+                .orElseThrow(() -> new HandoverFailure(401, "UNAUTHORIZED", "Сесія недійсна."));
+        return new HandoverService.Actor(user.getId(), user.getRole().name());
+    }
+
+    public void requireDoctor(long id) {
+        boolean valid = users.findById(id).filter(value -> !Boolean.TRUE.equals(value.getDeleted()))
+                .filter(value -> java.util.Set.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(value.getRole().name()))
+                .isPresent();
+        if (!valid) {
+            throw new HandoverFailure(422, "BUSINESS_RULE", "Призначений лікар недоступний.");
+        }
+    }
+}

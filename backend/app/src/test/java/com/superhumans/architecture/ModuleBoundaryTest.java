@@ -40,6 +40,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 class ModuleBoundaryTest {
 
     private static final String MEDICATION_SHEET = "com.superhumans.medicationsheet..";
+    private static final String SHIFT_HANDOVER = "com.superhumans.shifthandover..";
 
     /**
      * Prosthetics feature packages.
@@ -88,14 +89,16 @@ class ModuleBoundaryTest {
     private static final String[] CONTROLLER_PACKAGES = {
         "com.superhumans.controller..",
         "com.superhumans.medicationsheet.controller..",
-        "com.superhumans.prosthesismanufacturing.controller.."
+        "com.superhumans.prosthesismanufacturing.controller..",
+        "com.superhumans.shifthandover.controller.."
     };
 
     /** Service layer packages (ICU lives in the platform packages by design). */
     private static final String[] SERVICE_PACKAGES = {
         "com.superhumans.service..",
         "com.superhumans.medicationsheet.service..",
-        "com.superhumans.prosthesismanufacturing.service.."
+        "com.superhumans.prosthesismanufacturing.service..",
+        "com.superhumans.shifthandover.service.."
     };
 
     /**
@@ -111,6 +114,12 @@ class ModuleBoundaryTest {
     static final ArchRule medicationSheetDependsOnlyOnPlatformAllowlist = classes()
         .that().resideInAPackage(MEDICATION_SHEET)
         .should().onlyDependOnClassesThat(platformTargets(new String[] {MEDICATION_SHEET}));
+
+    @ArchTest
+    static final ArchRule handoverDependsOnlyOnPlatformAndDatabaseInfrastructure = classes()
+        .that().resideInAPackage(SHIFT_HANDOVER)
+        .should().onlyDependOnClassesThat(platformTargets(new String[] {SHIFT_HANDOVER})
+            .or(resideInAnyPackage("javax.sql..", "com.zaxxer.hikari..", "liquibase..")));
 
     @ArchTest
     static final ArchRule prosthesisDependsOnlyOnPlatformAllowlist = classes()
@@ -210,7 +219,7 @@ class ModuleBoundaryTest {
     }
 
     private static String[] allFeaturePackages() {
-        return combine(MEDICATION_SHEET, PROSTHESIS_PACKAGES);
+        return combine(SHIFT_HANDOVER, combine(MEDICATION_SHEET, PROSTHESIS_PACKAGES));
     }
 
     private static String[] combine(String first, String[] rest) {

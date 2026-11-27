@@ -2,3 +2,9 @@ databaseChangeLog:
   - include:
       file: 001-administrative-grants.sql
       relativeToChangelogFile: true
+  - include:
+      file: 002-handover-core.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 003-immutable-evidence.sql
+      relativeToChangelogFile: true

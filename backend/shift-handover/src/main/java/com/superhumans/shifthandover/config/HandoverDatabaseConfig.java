@@ -3,6 +3,10 @@ package com.superhumans.shifthandover.config;
 import javax.sql.DataSource;
 import java.time.Clock;
 import com.superhumans.shifthandover.service.AdministrativeGrantService;
+import com.superhumans.shifthandover.service.HandoverSourceGuard;
+import com.superhumans.shifthandover.service.HandoverService;
+import com.superhumans.shifthandover.service.HandoverFailure;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -67,5 +71,22 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
         return new AdministrativeGrantService(jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(HandoverSourceGuard.class)
+    public HandoverSourceGuard handoverUnavailableSources() {
+        return (id, revision, operation, actorId) -> {
+            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
+                    "Клінічні джерела передачі ще не підключені. Підтвердження заблоковано.");
+        };
+    }
+
+    @Bean
+    public HandoverService handoverService(
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            HandoverSourceGuard sources) {
+        return new HandoverService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), sources);
     }
 }
