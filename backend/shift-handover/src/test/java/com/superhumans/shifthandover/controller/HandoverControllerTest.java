@@ -19,6 +19,7 @@ import com.superhumans.shifthandover.service.HandoverClinicalService;
 import com.superhumans.shifthandover.service.HandoverAmendmentService;
 import com.superhumans.shifthandover.service.HandoverRecipientService;
 import com.superhumans.shifthandover.service.HandoverQueryService;
+import com.superhumans.shifthandover.service.HandoverReportService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -62,6 +63,10 @@ class HandoverControllerTest {
         @Bean HandoverAmendmentService amendments() { return mock(HandoverAmendmentService.class); }
         @Bean HandoverRecipientService recipients() { return mock(HandoverRecipientService.class); }
         @Bean HandoverQueryService query() { return mock(HandoverQueryService.class); }
+        @Bean HandoverReportService reports() { return mock(HandoverReportService.class); }
+        @Bean HandoverReportController reportController(HandoverReportService reports, UserRepository users) {
+            return new HandoverReportController(reports, new HandoverUserContext(users));
+        }
         @Bean HandoverQueryController queryController(HandoverQueryService query, UserRepository users) {
             return new HandoverQueryController(query, new HandoverUserContext(users));
         }
