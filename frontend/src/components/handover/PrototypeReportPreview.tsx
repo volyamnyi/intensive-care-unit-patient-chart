@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { includedPrototypePatients, prototypeFields, type PrototypeState } from './prototypeModel';
+import { PrototypeClinicalSnapshot } from './PrototypeClinicalSnapshot';
 
 /** Review-only report layout: no PDF export, printing, timestamps or signature claims. */
 export function PrototypeReportPreview({ state }: { state: PrototypeState }) {
@@ -48,6 +49,7 @@ export function PrototypeReportPreview({ state }: { state: PrototypeState }) {
                     </div>
                   ))}
                 </dl>
+                <PrototypeClinicalSnapshot sections={snapshot.clinicalSections[patient.id]} patientId={patient.id} />
               </section>
             ))}
             <section aria-label="Доповнення у макеті звіту">

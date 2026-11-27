@@ -1,3 +1,8 @@
+import {
+  clinicalSectionProblems, createPrototypeSections, prototypeClinicalSections,
+  type PrototypeSectionId, type PrototypeSections,
+} from './prototypeClinicalSections';
+
 /**
  * Synthetic UX model only (#478). No persistence, API, authorization or clinical rules.
  * Never use this reducer as the server's confirmation/assignment implementation.
@@ -15,13 +20,6 @@ export const prototypeFields = [
   { key: 'monitoring', label: 'Що контролювати' },
   { key: 'next', label: 'Наступна дія' },
   { key: 'escalation', label: 'Кого інформувати' },
-  { key: 'attention', label: 'Особлива увага' },
-  { key: 'unscheduled', label: 'Позапланові призначення' },
-  { key: 'consultations', label: 'Консультації та обстеження' },
-  { key: 'procedures', label: 'Процедури та перев’язки' },
-  { key: 'evacuation', label: 'Евакуації' },
-  { key: 'reconstruction', label: 'Реконструктивні втручання та спільний огляд' },
-  { key: 'tasks', label: 'Невиконані завдання' },
 ] as const;
 export type PrototypeField = typeof prototypeFields[number]['key'];
 export type PrototypeCard = Record<PrototypeField, string>;
@@ -32,6 +30,7 @@ export interface PrototypeSnapshot {
   fallbackReason: string;
   includedPatientIds: string[];
   noIssues: boolean;
+  clinicalSections: Record<string, PrototypeSections>;
 }
 
 export interface PrototypeAmendment {
@@ -61,6 +60,7 @@ export interface PrototypeState {
   noIssues: boolean;
   amendments: PrototypeAmendment[];
   conflict: { patientId: string; serverValue: string } | null;
+  clinicalSections: Record<string, PrototypeSections>;
 }
 
 export const prototypePatients = [
@@ -80,17 +80,11 @@ export const initialPrototypeState: PrototypeState = {
     monitoring: 'Не застосовується у синтетичному прикладі.',
     next: 'Обговорити демонстраційне завдання під час рев’ю.',
     escalation: 'Не застосовується у синтетичному прикладі.',
-    attention: 'Не застосовується у синтетичному прикладі.',
-    unscheduled: 'Позапланових призначень не було (демо).',
-    consultations: 'Немає нових результатів чи консультацій (демо).',
-    procedures: 'Додаткових процедур не було (демо).',
-    evacuation: 'Евакуацій не заплановано (демо).',
-    reconstruction: 'Не застосовується у синтетичному прикладі.',
-    tasks: `${patient.id}-TASK-1: уточнити відповідального під час рев’ю; статус — Заплановано (демо).`,
   }])),
   snapshots: [], sourceUnavailable: false, fallbackReason: '', pendingChanges: false,
   includedPatientIds: prototypePatients.map(patient => patient.id),
   noIssues: false, amendments: [], conflict: null,
+  clinicalSections: Object.fromEntries(prototypePatients.map(patient => [patient.id, createPrototypeSections()])),
 };
 
 export function createPrototypeState(scenario: 'patients' | 'empty'): PrototypeState {
@@ -108,6 +102,9 @@ export type PrototypeAction =
   | { type: 'checklist'; role: PrototypeRole; checked: boolean }
   | { type: 'return' | 'assign' | 'withdraw'; role: PrototypeRole; reason: string }
   | { type: 'edit'; role: PrototypeRole; patientId: string; field: PrototypeField; value: string }
+  | { type: 'sectionMode'; role: PrototypeRole; patientId: string; sectionId: PrototypeSectionId; mode: 'included' | 'none' }
+  | { type: 'sectionValue'; role: PrototypeRole; patientId: string; sectionId: PrototypeSectionId; field: string; value: string }
+  | { type: 'sectionAbsenceReason'; role: PrototypeRole; patientId: string; sectionId: PrototypeSectionId; value: string }
   | { type: 'fallback'; role: PrototypeRole; reason: string }
   | { type: 'sourceUnavailable'; unavailable: boolean }
   | { type: 'materialChange' }
@@ -121,6 +118,10 @@ export function readinessProblems(state: PrototypeState): string[] {
   const problems = includedPrototypePatients(state).flatMap(patient => prototypeFields
     .filter(field => !state.cards[patient.id][field.key].trim())
     .map(field => `${patient.name}: ${field.label}`));
+  for (const patient of includedPrototypePatients(state)) {
+    problems.push(...clinicalSectionProblems(state.clinicalSections[patient.id])
+      .map(problem => `${patient.name}: ${problem}`));
+  }
   if (state.sourceUnavailable && !state.fallbackReason.trim()) {
     problems.push('Потрібен ручний резерв із причиною недоступності джерела (демо).');
   }
@@ -173,6 +174,7 @@ export function prototypeReducer(state: PrototypeState, action: PrototypeAction)
           snapshots: [...state.snapshots, {
             revision: state.revision,
             cards: structuredClone(state.cards),
+            clinicalSections: structuredClone(state.clinicalSections),
             sourceUnavailable: state.sourceUnavailable, fallbackReason: state.fallbackReason,
             includedPatientIds: [...state.includedPatientIds], noIssues: state.noIssues,
           }],
@@ -212,6 +214,23 @@ export function prototypeReducer(state: PrototypeState, action: PrototypeAction)
           cards: { ...state.cards, [action.patientId]: {
             ...state.cards[action.patientId], [action.field]: action.value,
           } } } : state;
+    case 'sectionMode':
+    case 'sectionValue':
+    case 'sectionAbsenceReason': {
+      if (action.role !== 'outgoing' || !['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)
+        || !state.includedPatientIds.includes(action.patientId) || state.conflict) return state;
+      const definition = prototypeClinicalSections.find(section => section.id === action.sectionId);
+      if (!definition || (action.type === 'sectionValue'
+        && !definition.fields.some(field => field.key === action.field))) return state;
+      const current = state.clinicalSections[action.patientId][action.sectionId];
+      const section = action.type === 'sectionMode' ? { ...current, mode: action.mode }
+        : action.type === 'sectionAbsenceReason' ? { ...current, absenceReason: action.value }
+        : { ...current, values: { ...current.values, [action.field]: action.value } };
+      return { ...state, status: state.status === 'READY_TO_SUBMIT' ? 'DRAFT' : state.status,
+        clinicalSections: { ...state.clinicalSections, [action.patientId]: {
+          ...state.clinicalSections[action.patientId], [action.sectionId]: section,
+        } } };
+    }
     case 'fallback':
       return action.role === 'outgoing' && ['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)
         ? { ...state, status: state.status === 'READY_TO_SUBMIT' ? 'DRAFT' : state.status,

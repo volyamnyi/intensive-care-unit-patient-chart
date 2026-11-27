@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acceptanceBlocker, createPrototypeState, prototypeFields, prototypeReducer,
+  acceptanceBlocker, createPrototypeState, prototypeReducer,
   readinessProblems, type PrototypeState,
 } from './prototypeModel';
+import { prototypeClinicalSections } from './prototypeClinicalSections';
 
 function completeEmpty(): PrototypeState {
   let state = createPrototypeState('empty');
@@ -31,11 +32,13 @@ describe('extended UX scenarios (not backend behavior)', () => {
     expect(prototypeReducer(state, { type: 'noIssues', role: 'incoming', checked: true })).toBe(state);
   });
 
-  it.each(prototypeFields.slice(8))('validates the explicit value of S2 section $key', field => {
-    const state = prototypeReducer(createPrototypeState('patients'), {
-      type: 'edit', role: 'outgoing', patientId: 'demo-risk', field: field.key, value: ' ',
+  it.each(prototypeClinicalSections)('validates an explicit value for S2 section $id', section => {
+    let state = prototypeReducer(createPrototypeState('patients'), {
+      type: 'sectionMode', role: 'outgoing', patientId: 'demo-risk', sectionId: section.id, mode: 'included',
     });
-    expect(readinessProblems(state)).toContain(`Тестовий пацієнт А: ${field.label}`);
+    state = prototypeReducer(state, { type: 'sectionValue', role: 'outgoing',
+      patientId: 'demo-risk', sectionId: section.id, field: section.fields[0].key, value: ' ' });
+    expect(readinessProblems(state)).toContain(`Тестовий пацієнт А: ${section.title}: ${section.fields[0].label}`);
     expect(prototypeReducer(state, { type: 'ready', role: 'outgoing' })).toBe(state);
   });
 

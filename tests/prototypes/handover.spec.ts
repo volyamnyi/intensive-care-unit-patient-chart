@@ -140,3 +140,57 @@ test('report preview contains the entire frozen revision without confirming an u
   await report.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Статус: AWAITING_ACCEPTANCE. Редакція: 1.', { exact: true })).toBeVisible();
 });
+
+test('reconstructive section requires explicit monitoring and a reason for a missing joint review', async ({ page }) => {
+  await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
+  const card = page.getByRole('dialog', { name: 'Тестовий пацієнт А' });
+  await card.locator('summary').filter({ hasText: /^Реконструктивні втручання та спільний огляд$/ }).click();
+  const section = card.getByRole('group', { name: 'Реконструктивні втручання та спільний огляд', exact: true });
+  await section.getByLabel('Застосовність: Реконструктивні втручання та спільний огляд', { exact: true }).selectOption('included');
+  // Frequency is intentionally blank: the PNG must not auto-prescribe a regimen.
+  await expect(section.getByLabel('Фактичне призначення / частота контролю', { exact: true })).toHaveValue('');
+  for (const label of [
+    'Опис, локалізація й межі клаптя', 'Час операції / невідомо',
+    'Версія чинного локального протоколу', 'Методика та ознаки моніторингу',
+    'Останній результат моніторингу й час', 'Зміни реконструктивного стану за зміну',
+    'Фактичне призначення / частота контролю', 'Обґрунтоване відхилення від протоколу / немає',
+    'Джерело / посилання або ручне походження',
+  ]) await section.getByLabel(label, { exact: true }).fill(`Синтетичне значення для UX: ${label}`);
+  await section.getByLabel('Спільний огляд', { exact: true }).selectOption('not_done');
+  await expect(section.getByLabel('Фактичні дата й час спільного огляду', { exact: true })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Повернутися до списку' }).click();
+  await expect(page.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeDisabled();
+  await expect(page.getByText(
+    'Тестовий пацієнт А: Реконструктивні втручання та спільний огляд: Причина відсутності спільного огляду',
+    { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
+  await card.locator('summary').filter({ hasText: /^Реконструктивні втручання та спільний огляд$/ }).click();
+  await section.getByLabel('Причина відсутності спільного огляду', { exact: true }).fill('Демо: питання залишається невирішеним.');
+  await card.getByRole('button', { name: 'Повернутися до списку' }).click();
+  await expect(page.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeEnabled();
+});
+
+test('task and patient history tabs preserve the submitted structured snapshot after return', async ({ page }) => {
+  await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
+  const card = page.getByRole('dialog', { name: 'Тестовий пацієнт А' });
+  await card.getByRole('tab', { name: 'Невиконані завдання', exact: true }).click();
+  await card.locator('summary').filter({ hasText: /^Невиконані завдання$/ }).click();
+  const task = card.getByRole('group', { name: 'Невиконані завдання', exact: true });
+  await task.getByLabel('Дія завдання', { exact: true }).fill('Первинний синтетичний текст завдання');
+  await card.getByRole('button', { name: 'Повернутися до списку' }).click();
+  await page.getByRole('button', { name: 'Перевірити готовність (демо)' }).click();
+  await page.getByRole('button', { name: 'Підтвердити: зміну здав (демо)' }).click();
+  await page.getByLabel('Демонстраційна роль').selectOption('incoming');
+  await page.getByLabel('Причина повернення / перепризначення (демо)').fill('Демо: уточнити наступну дію');
+  await page.getByRole('button', { name: 'Повернути на доопрацювання (демо)' }).click();
+  await page.getByLabel('Демонстраційна роль').selectOption('outgoing');
+  await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
+  await card.getByRole('tab', { name: 'Невиконані завдання', exact: true }).click();
+  await card.locator('summary').filter({ hasText: /^Невиконані завдання$/ }).click();
+  await task.getByLabel('Дія завдання', { exact: true }).fill('Уточнення для другої редакції');
+  await card.getByRole('tab', { name: 'Історія передач', exact: true }).click();
+  await card.locator('summary').filter({ hasText: /^Історична редакція 1$/ }).click();
+  await expect(card.getByText('Первинний синтетичний текст завдання', { exact: true })).toBeVisible();
+  await expect(card.getByText('taskId: demo-risk-TASK-1 (демо)', { exact: true })).toBeVisible();
+  await expect(card.getByText('Уточнення для другої редакції', { exact: true })).toHaveCount(0);
+});

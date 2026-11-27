@@ -5,6 +5,7 @@ import { PrototypeContext } from './PrototypeContext';
 import { PrototypeCardEditor } from './PrototypeCardEditor';
 import { PrototypeAmendments } from './PrototypeAmendments';
 import { PrototypeReportPreview } from './PrototypeReportPreview';
+import { PrototypeClinicalSnapshot } from './PrototypeClinicalSnapshot';
 import {
   acceptanceBlocker, createPrototypeState, includedPrototypePatients, prototypePatients, prototypeReducer,
   prototypeFields, readinessProblems, type PrototypeRole,
@@ -80,7 +81,9 @@ export function HandoverPrototype({ scenario = 'patients' }: { scenario?: 'patie
                   {prototypeFields.map(field => (
                     <div key={field.key}><dt>{field.label}</dt><dd>{snapshot.cards[patient.id][field.key]}</dd></div>
                   ))}
-                </dl></div>
+                </dl>
+                  <PrototypeClinicalSnapshot sections={snapshot.clinicalSections[patient.id]} patientId={patient.id} />
+                </div>
               ))}
             </details>
           ))}
