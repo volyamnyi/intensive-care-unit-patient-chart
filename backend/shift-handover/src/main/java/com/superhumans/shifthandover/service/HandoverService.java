@@ -204,6 +204,11 @@ public final class HandoverService {
                         + "(SELECT source_attestation_id FROM handovers WHERE id = ?) "
                         + "WHERE handover_id = ? AND revision = ?", Timestamp.from(clock.instant()),
                         row.id(), row.id(), row.revision());
+                jdbc.update("INSERT INTO handover_task_snapshots (handover_id, revision, task_id, patient_id, episode_id, "
+                                + "source, action, due_at, due_condition, responsible, status, reason, task_version, snapshot_json) "
+                                + "SELECT handover_id, ?, task_id, patient_id, episode_id, source, action, due_at, due_condition, "
+                                + "responsible, status, reason, version, action FROM handover_tasks WHERE handover_id = ?",
+                        row.revision(), row.id());
                 confirm(actor, row, command, assigned, "OUTGOING");
                 return "AWAITING_ACCEPTANCE";
             case "ACCEPT":
@@ -327,10 +332,11 @@ public final class HandoverService {
         }
     }
 
-    static void editable(Row row) {
+    static boolean editable(Row row) {
         if (!List.of("DRAFT", "RETURNED", "READY_TO_SUBMIT").contains(row.status())) {
             throw failure(422, "DOCUMENT_LOCKED", "Редакція незмінна після здачі.");
         }
+        return true;
     }
 
     void touchContent(UUID id) {
