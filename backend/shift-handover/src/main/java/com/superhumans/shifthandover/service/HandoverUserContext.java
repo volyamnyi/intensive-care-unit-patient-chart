@@ -33,4 +33,19 @@ public class HandoverUserContext {
             throw new HandoverFailure(422, "BUSINESS_RULE", "Призначений лікар недоступний.");
         }
     }
+
+    public String requireUserRole(long id, java.util.Set<String> allowedRoles) {
+        return users.findById(id).filter(value -> !Boolean.TRUE.equals(value.getDeleted()))
+                .map(value -> value.getRole().name()).filter(allowedRoles::contains)
+                .orElseThrow(() -> new HandoverFailure(422, "BUSINESS_RULE",
+                        "Користувач недоступний або його роль не відповідає повноваженню."));
+    }
+
+    public HandoverService.Actor administrator(Authentication authentication) {
+        var actor = actor(authentication);
+        if (!"ADMINISTRATOR".equals(actor.role())) {
+            throw new HandoverFailure(403, "FORBIDDEN", "Поточна роль користувача не є адміністратором.");
+        }
+        return actor;
+    }
 }

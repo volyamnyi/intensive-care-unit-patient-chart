@@ -5,6 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -38,9 +42,17 @@ class HandoverPostgresTest {
         TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         HandoverService service = new HandoverService(jdbc, tx, Clock.systemUTC(), (id, revision, operation, actorId) -> {});
         UUID department = UUID.randomUUID();
-        jdbc.update("INSERT INTO handover_department_members "
-                + "(department_id, user_id, manages_assignments) VALUES (?, 1, TRUE), (?, 2, FALSE)",
-                department, department);
+        HandoverUserContext users = mock(HandoverUserContext.class);
+        when(users.requireUserRole(anyLong(), anySet())).thenAnswer(call -> (long) call.getArgument(0) == 10L
+                ? "ADMINISTRATOR" : "DOCTOR");
+        Clock clock = Clock.systemUTC();
+        var legacyGrants = new AdministrativeGrantService(jdbc, tx, clock);
+        var authority = new HandoverAuthorityService(jdbc, tx, clock, users, legacyGrants);
+        var admin = new HandoverService.Actor(10, "ADMINISTRATOR");
+        authority.changeMember(admin, department, 1,
+                new HandoverAuthorityService.MemberChange(UUID.randomUUID(), -1, true, true, "Synthetic assigner"));
+        authority.changeMember(admin, department, 2,
+                new HandoverAuthorityService.MemberChange(UUID.randomUUID(), -1, true, false, "Synthetic incoming"));
         var outgoing = new HandoverService.Actor(1, "DOCTOR");
         var incoming = new HandoverService.Actor(2, "DOCTOR");
         var current = service.create(outgoing, department, LocalDate.of(2026, 11, 27), 1, 2);
@@ -82,12 +94,49 @@ class HandoverPostgresTest {
         assertEquals("COMPLETED", service.get(incoming, submitted.id()).handover().status());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?",
                 Integer.class, submitted.id()));
-        assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        assertEquals(11, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "UPDATE handover_confirmations SET actor_id = 999 WHERE handover_id = ?", submitted.id()));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "DELETE FROM handover_events WHERE handover_id = ?", submitted.id()));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "UPDATE handover_revisions SET summary = 'rewrite' WHERE handover_id = ?", submitted.id()));
+
+        var grantRequest = new HandoverAuthorityService.GrantCreate(UUID.randomUUID(), 10, department,
+                clock.instant(), clock.instant().plusSeconds(3600), "Concurrent synthetic grant");
+        CountDownLatch grantStart = new CountDownLatch(1);
+        Callable<HandoverAuthorityService.Result> grant = () -> {
+            grantStart.await();
+            return authority.createGrant(admin, grantRequest);
+        };
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(grant);
+            var second = executor.submit(grant);
+            grantStart.countDown();
+            var result = first.get();
+            assertEquals(result, second.get());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_administrative_grants "
+                    + "WHERE user_id = 10 AND department_id = ?", Integer.class, department));
+            authority.revokeGrant(admin, result.id(),
+                    new HandoverAuthorityService.Revoke(UUID.randomUUID(), 0, "Revoke test grant"));
+        }
+
+        var deactivate = new HandoverAuthorityService.MemberChange(UUID.randomUUID(), 0, false, false, "Deactivate incoming");
+        CountDownLatch memberStart = new CountDownLatch(1);
+        Callable<HandoverAuthorityService.Result> changeMember = () -> {
+            memberStart.await();
+            return authority.changeMember(admin, department, 2, deactivate);
+        };
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = executor.submit(changeMember);
+            var second = executor.submit(changeMember);
+            memberStart.countDown();
+            assertEquals(first.get(), second.get());
+        }
+        assertFalse(authority.membership(admin, department, 2).active());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_membership_audit "
+                + "WHERE department_id = ? AND user_id = 2", Integer.class, department));
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
+                "DELETE FROM handover_membership_audit WHERE department_id = ?", department));
     }
 }

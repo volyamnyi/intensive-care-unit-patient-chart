@@ -240,9 +240,10 @@ public final class HandoverService {
     }
 
     private boolean member(long userId, UUID department, boolean manages) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*) > 0 FROM handover_department_members "
+        return !jdbc.query("SELECT user_id FROM handover_department_members "
                 + "WHERE user_id = ? AND department_id = ? AND active = TRUE"
-                + (manages ? " AND manages_assignments = TRUE" : ""), Boolean.class, userId, department));
+                + (manages ? " AND manages_assignments = TRUE" : "") + " FOR UPDATE",
+                (rs, index) -> rs.getLong(1), userId, department).isEmpty();
     }
 
     private Row row(UUID id, boolean lock) {

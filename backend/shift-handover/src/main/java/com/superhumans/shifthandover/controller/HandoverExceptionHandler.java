@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(-1)
-@RestControllerAdvice(assignableTypes = HandoverController.class)
+@RestControllerAdvice(assignableTypes = {HandoverController.class, HandoverAuthorityController.class})
 public class HandoverExceptionHandler {
     public record Failure(String code, String message, String correlationId) {}
 

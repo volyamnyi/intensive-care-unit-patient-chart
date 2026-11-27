@@ -14,6 +14,7 @@ import com.superhumans.repository.core.UserRepository;
 import com.superhumans.shifthandover.service.HandoverFailure;
 import com.superhumans.shifthandover.service.HandoverService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
+import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +40,7 @@ class HandoverControllerTest {
     private MockMvc mvc;
     private HandoverService service;
     private UserRepository users;
+    private HandoverAuthorityService authority;
     private final UUID id = UUID.randomUUID();
 
     @Configuration
@@ -48,6 +50,10 @@ class HandoverControllerTest {
     static class Config {
         @Bean HandoverService service() { return mock(HandoverService.class); }
         @Bean UserRepository users() { return mock(UserRepository.class); }
+        @Bean HandoverAuthorityService authority() { return mock(HandoverAuthorityService.class); }
+        @Bean HandoverAuthorityController authorityController(HandoverAuthorityService authority, UserRepository users) {
+            return new HandoverAuthorityController(authority, new HandoverUserContext(users));
+        }
         @Bean HandoverController controller(HandoverService service, UserRepository users) {
             return new HandoverController(service, new HandoverUserContext(users));
         }
@@ -69,8 +75,11 @@ class HandoverControllerTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         service = context.getBean(HandoverService.class);
         users = context.getBean(UserRepository.class);
+        authority = context.getBean(HandoverAuthorityService.class);
         when(users.findByLogin("doctor")).thenReturn(Optional.of(User.builder()
                 .id(11L).login("doctor").role(UserRole.DOCTOR).deleted(false).build()));
+        when(users.findByLogin("admin")).thenReturn(Optional.of(User.builder()
+                .id(10L).login("admin").role(UserRole.ADMINISTRATOR).deleted(false).build()));
     }
 
     @AfterEach
@@ -119,5 +128,63 @@ class HandoverControllerTest {
         return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":2,"
                 + "\"revision\":1,\"action\":\"ACCEPT\",\"summary\":\"\","
                 + "\"noIssues\":false,\"administrative\":false,\"checklist\":true}";
+    }
+
+    @Test
+    void onlyAdministratorCanBootstrapMembershipAndActorComesFromSession() throws Exception {
+        String path = "/api/handovers/authority/departments/" + id + "/members/11";
+        String body = "{\"requestKey\":\"" + UUID.randomUUID()
+                + "\",\"expectedVersion\":-1,\"active\":true,\"managesAssignments\":true,\"reason\":\"Explicit authority\"}";
+        for (String role : new String[] {"DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE"}) {
+            mvc.perform(put(path).with(user("doctor").roles(role)).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+        verifyNoInteractions(authority);
+        when(authority.changeMember(any(), eq(id), eq(11L), any()))
+                .thenReturn(new HandoverAuthorityService.Result(id, 0));
+        mvc.perform(put(path).with(user("admin").roles("ADMINISTRATOR"))
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
+        verify(authority).changeMember(eq(new HandoverService.Actor(10, "ADMINISTRATOR")), eq(id), eq(11L), any());
+    }
+
+    @Test
+    void authorityErrorsAreSafeAndVersionConflictIs409() throws Exception {
+        when(authority.revokeGrant(any(), eq(id), any()))
+                .thenThrow(new HandoverFailure(409, "VERSION_CONFLICT", "Повноваження змінилися."));
+        mvc.perform(post("/api/handovers/authority/grants/" + id + "/revoke")
+                .with(user("admin").roles("ADMINISTRATOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":0,\"reason\":\"Revoke\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+    }
+
+    @Test
+    void anonymousCannotReadAuthorityRecords() throws Exception {
+        mvc.perform(get("/api/handovers/authority/grants/" + id)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(authority);
+    }
+
+    @Test
+    void staleAdministratorSessionCannotManageAuthorityAfterRoleChange() throws Exception {
+        when(users.findByLogin("admin")).thenReturn(Optional.of(User.builder()
+                .id(10L).login("admin").role(UserRole.DOCTOR).deleted(false).build()));
+        mvc.perform(get("/api/handovers/authority/grants/" + id)
+                .with(user("admin").roles("ADMINISTRATOR"))).andExpect(status().isForbidden());
+        verifyNoInteractions(authority);
+    }
+
+    @Test
+    void grantCreateParsesExplicitScopeAndIntervalWithoutClientSelectedActor() throws Exception {
+        UUID grantId = UUID.randomUUID();
+        when(authority.createGrant(any(), any())).thenReturn(new HandoverAuthorityService.Result(grantId, 0));
+        mvc.perform(post("/api/handovers/authority/grants")
+                .with(user("admin").roles("ADMINISTRATOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"" + UUID.randomUUID() + "\",\"userId\":2,\"departmentId\":\"" + id
+                        + "\",\"validFrom\":\"2026-11-27T06:00:00Z\",\"validUntil\":\"2026-11-28T06:00:00Z\","
+                        + "\"reason\":\"Explicit personal permission\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(grantId.toString()));
+        verify(authority).createGrant(eq(new HandoverService.Actor(10, "ADMINISTRATOR")),
+                org.mockito.ArgumentMatchers.argThat(value -> value.userId() == 2
+                        && value.departmentId().equals(id) && value.validUntil().isAfter(value.validFrom())));
     }
 }

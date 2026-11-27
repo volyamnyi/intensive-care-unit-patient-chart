@@ -146,8 +146,7 @@ watermarks та freshness ще не реалізовані. Наразі не п
 пацієнтські передачі; `noIssues` не доводить їх відсутності без source guard.
 Не додавати production adapter, який просто повертає success.
 
-Також попереду: membership/grant management API та bootstrap без SQL-grants,
-історія delegation/recipient assignment/no-show, amendments, denied-action audit,
+Також попереду: історія recipient assignment/no-show, amendments, denied-action audit,
 canonical central relay, notification delivery, поточна передача/список/пагінація,
 `allowedActions/blockingReasons/reviewProgress/dataFreshness`, PDF і робочий UI.
 Таблиця membership наразі не містить клінічних users/mapping і не засівається.
@@ -180,3 +179,71 @@ mvn -pl app -am test -Dtest=ModuleBoundaryTest,DailyShiftTest,AdministrativeConf
 
 Тест відмовляється працювати з URL не на `127.0.0.1` або без префікса БД
 `it_handover_`. Production env і credentials у цьому тесті не використовуються.
+
+## Продовження #479: керування повноваженнями через API
+
+`HandoverAuthorityController` / `HandoverAuthorityService` додають bootstrap,
+видачу й відкликання **персональних**, не рольових повноважень. Усі маршрути
+нижче доступні лише ADMINISTRATOR при увімкненому модулі; актуальна роль та
+особа повторно читаються з core через `HandoverUserContext.administrator`.
+HEAD_OF_DEPARTMENT не може сам надавати собі чи іншим ці повноваження.
+
+| Метод | Маршрут від `/api/handovers/authority` | Дія |
+|---|---|---|
+| GET | `/departments/{department}/members/{userId}` | Поточна належність, активність, право призначень та version |
+| PUT | `/departments/{department}/members/{userId}` | Явне створення/зміна/відкликання належності та права призначень |
+| POST | `/grants` | Окремий персональний дозвіл адміністративного підтвердження на відділення й інтервал |
+| GET | `/grants/{id}` | Scope/інтервал/відкликання та version конкретного дозволу |
+| POST | `/grants/{id}/revoke` | Відкликання з expectedVersion і причиною |
+
+Контракти запитів:
+
+- Membership PUT: `requestKey`, `expectedVersion` (**-1** лише для створення,
+  поточна version для зміни), `active`, `managesAssignments`, `reason`.
+  Неактивне повноваження не може мати `managesAssignments=true`.
+  При активації адресат має бути активним DOCTOR/HOD/ADMIN; відкликання
+  вже наявної належності не вимагає, щоб адресат досі мав активну клінічну роль.
+- Grant POST: `requestKey`, `userId`, `departmentId`, `validFrom`, `validUntil`,
+  `reason`. Час — explicit offset/UTC instant, інтервал має бути чинним.
+  Адресат — активний HEAD_OF_DEPARTMENT або ADMINISTRATOR. Для HOD потрібна
+  активна належність саме до цього відділення. Після надання повертається
+  `{id,version:0}`.
+- Revoke POST: `requestKey`, `expectedVersion`, `reason`.
+- Для кожної логічної мутації — новий UUID requestKey; повтор після timeout
+  надсилається з тим самим ключем і payload. Результат replay стабільний,
+  включно з grant, який згодом закінчився/був відкликаний. Інший payload
+  із тим самим ключем → 409 `IDEMPOTENCY_CONFLICT`; stale version → 409.
+- Автор і час аудиту тільки серверні. Нова належність/assignment authority
+  **не створює** confirmation grant. Дозвіл лишається окремою дією з причиною.
+  Інтерфейс адміністратора для цих операцій ще не реалізований.
+
+Changesets **9–11**, новий файл `004-authority-management.sql` (старі міграції
+не редагувалися): membership version, append-only before/after membership audit,
+durable authority command journal, PostgreSQL append-only triggers.
+Mutation + audit + replay result — одна handover JDBC-транзакція, зокрема
+legacy grant/revoke приєднується до неї. Помилка будь-якого обов'язкового
+запису відкочує все. Конкурентні повтори відновлюють результат переможця
+після rollback програвшої транзакції.
+
+Membership-рядки також блокуються при перевірках clinical scope, щоб
+деактивація не пройшла непомітно всередині активної операції підтвердження.
+Це не заміна майбутніх version/freshness/review перевірок джерел.
+
+Поточні докази:
+
+- **37/37 handover tests**, включно з **9 HTTP/security**; **10/10 ArchUnit**.
+- Окрема PostgreSQL scratch-БД: **11 changesets**, повторне застосування;
+  конкурентна видача grant з одним requestKey → один grant і одна відповідь;
+  конкурентна зміна membership з одним requestKey → одна версія/одна подія.
+  Membership bootstrap в PostgreSQL-тесті тепер виконується через service,
+  без прямого SQL створення членства.
+- H2: rollback membership/grant/revoke при audit/journal failure,
+  відмова HOD/DOCTOR/NURSE керувати повноваженнями, недопустимі адресати,
+  head department scope, stale versions та стабільний expired grant replay.
+- Checkstyle / JaCoCo floor та `mvn -pl app -am clean package -DskipTests`
+  успішні. Повний регрес і deployment не виконувалися.
+
+Немає автоматичних memberships/grants у production або seed. Адміністратор
+мусить обрати перевірений department UUID; ці endpoints не підтверджують
+mapping ICU↔MIS/MED. Ручне керування не закриває джерельні й клінічні залишки
+#479/#480; default source guard досі блокує READY/SUBMIT/ACCEPT з 503.
