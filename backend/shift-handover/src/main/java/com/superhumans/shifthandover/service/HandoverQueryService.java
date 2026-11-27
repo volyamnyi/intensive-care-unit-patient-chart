@@ -23,6 +23,9 @@ public final class HandoverQueryService {
     public record CurrentHandover(HandoverService.View handover, String role, Progress progress,
             DailyShift shift, boolean noImplicitCreation) {}
     public record ListPage(List<HandoverService.Result> items, long total, int page, int size) {}
+    public record HistoryEvent(UUID id, UUID handoverId, int revision, long actorId, String actorRole,
+            String action, String reason, Instant occurredAt) {}
+    public record HistoryPage(List<HistoryEvent> items, long total, int page, int size) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
@@ -94,6 +97,22 @@ public final class HandoverQueryService {
             var row = core.row(id, false);
             core.access(actor, row);
             return buildProgress(actor, id);
+        });
+    }
+
+    public HistoryPage history(HandoverService.Actor actor, UUID id, int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) {
+            throw failure(400, "VALIDATION_ERROR", "Некоректні параметри сторінки.");
+        }
+        return tx.execute(status -> {
+            core.access(actor, core.row(id, false));
+            long total = jdbc.queryForObject("SELECT COUNT(*) FROM handover_events WHERE handover_id = ?", Long.class, id);
+            var items = jdbc.query("SELECT id, handover_id, revision, actor_id, actor_role, action, reason, occurred_at "
+                            + "FROM handover_events WHERE handover_id = ? ORDER BY occurred_at, id LIMIT ? OFFSET ?",
+                    (rs, index) -> new HistoryEvent(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                            rs.getInt(3), rs.getLong(4), rs.getString(5), rs.getString(6), rs.getString(7),
+                            rs.getTimestamp(8).toInstant()), id, size, page * size);
+            return new HistoryPage(List.copyOf(items), total, page, size);
         });
     }
 

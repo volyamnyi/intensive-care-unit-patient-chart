@@ -152,6 +152,22 @@ class HandoverQueryServiceTest {
         assertTrue(progress.blockingReasons().stream().anyMatch(value -> value.code().equals("HANDOVER_COMPLETENESS_REQUIRED")));
     }
 
+    @Test
+    void canonicalHistoryIsScopeCheckedPagedAndContainsNoClinicalAttachment() {
+        assertEquals(0, service.history(incoming, handover, 0, 20).total());
+        jdbc.update("INSERT INTO handover_events (id, handover_id, revision, actor_id, actor_role, action, reason, occurred_at) "
+                        + "VALUES (?, ?, 1, 1, 'DOCTOR', 'SUBMIT', 'Synthetic event', ?)",
+                UUID.randomUUID(), handover, Timestamp.from(NOW));
+        var history = service.history(incoming, handover, 0, 20);
+        assertEquals(1, history.total());
+        assertEquals("SUBMIT", history.items().getFirst().action());
+        assertEquals(1, history.items().getFirst().actorId());
+        assertEquals("Synthetic event", history.items().getFirst().reason());
+        assertEquals(NOW, history.items().getFirst().occurredAt());
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> service.history(incoming, handover, 0, 101)).status());
+        assertEquals(404, assertThrows(HandoverFailure.class, () -> service.history(outsider, handover, 0, 20)).status());
+    }
+
     private long count(String table) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
     }

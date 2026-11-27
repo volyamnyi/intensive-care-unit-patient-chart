@@ -42,6 +42,12 @@ public class HandoverQueryController {
         return service.list(users.actor(auth), departmentId, from, to, status, page, size);
     }
 
+    @GetMapping("/{id}/history")
+    public HandoverQueryService.HistoryPage history(Authentication auth, @PathVariable UUID id,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return service.history(users.actor(auth), id, page, size);
+    }
+
     @GetMapping("/{id}/progress")
     public HandoverQueryService.Progress progress(Authentication auth, @PathVariable UUID id) {
         return service.progress(users.actor(auth), id);
