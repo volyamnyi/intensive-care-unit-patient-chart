@@ -18,6 +18,10 @@
     <dependencies>
         <dependency>
             <groupId>com.superhumans</groupId>
+            <artifactId>shift-handover</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.superhumans</groupId>
             <artifactId>common</artifactId>
         </dependency>
         <dependency>

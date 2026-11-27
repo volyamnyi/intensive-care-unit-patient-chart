@@ -23,6 +23,7 @@
         <module>icu-chart</module>
         <module>medication-sheet</module>
         <module>prosthesis-manufacturing</module>
+        <module>shift-handover</module>
         <module>app</module>
     </modules>
 
@@ -38,6 +39,11 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.superhumans</groupId>
+                <artifactId>shift-handover</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>com.superhumans</groupId>
                 <artifactId>common</artifactId>
