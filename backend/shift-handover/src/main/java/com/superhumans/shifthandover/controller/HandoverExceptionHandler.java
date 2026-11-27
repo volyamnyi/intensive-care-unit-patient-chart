@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @Order(-1)
 @RestControllerAdvice(assignableTypes = {HandoverController.class, HandoverAuthorityController.class,
     HandoverClinicalController.class, HandoverAmendmentController.class, HandoverRecipientController.class,
-    HandoverQueryController.class, HandoverReportController.class, HandoverSourceEventController.class, HandoverTaskController.class})
+    HandoverQueryController.class, HandoverReportController.class, HandoverSourceEventController.class, HandoverTaskController.class,
+    HandoverNextShiftController.class})
 public class HandoverExceptionHandler {
     public record Failure(String code, String message, String correlationId) {}
 
