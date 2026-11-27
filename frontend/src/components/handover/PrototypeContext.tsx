@@ -28,13 +28,6 @@ export function PrototypeContext({ unavailable }: { unavailable: boolean }) {
         ))}
       </div>
       <details className="rounded border p-3">
-        <summary>Підсумок наради — демонстрація структури</summary>
-        <p>Загальна кількість пацієнтів / пацієнти в ПІТ: джерела не підключені.</p>
-        <p>Температура / АТ / біль поза межами: правило не налаштоване.</p>
-        <p>Інші ситуації уваги: клінічні дані не завантажуються.</p>
-        <p>Контрольний час та остання успішна синхронізація: невідомі, не підміняються часом браузера.</p>
-      </details>
-      <details className="rounded border p-3">
         <summary>Спеціальні секції S2 — макет складу полів</summary>
         <dl className="space-y-3">
           {sections.map(([title, description]) => (

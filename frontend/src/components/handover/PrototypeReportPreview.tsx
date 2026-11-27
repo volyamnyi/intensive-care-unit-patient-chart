@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PrototypeMeetingSnapshot } from './PrototypeMeeting';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { includedPrototypePatients, prototypeFields, type PrototypeState } from './prototypeModel';
@@ -37,6 +38,7 @@ export function PrototypeReportPreview({ state }: { state: PrototypeState }) {
               Походження змісту: синтетичний UX-приклад.</p>
             {snapshot.fallbackReason && <p>Ручний резерв (демо): {snapshot.fallbackReason}</p>}
             {snapshot.noIssues && <p>Суттєвих питань немає (демо, явно зазначено).</p>}
+            <PrototypeMeetingSnapshot meeting={snapshot.meeting} />
             {includedPrototypePatients(snapshot).map(patient => (
               <section key={patient.id} className="space-y-2 rounded border p-3">
                 <h3>{patient.name}</h3>

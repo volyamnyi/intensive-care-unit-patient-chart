@@ -2,6 +2,7 @@ import { useReducer, useRef, useState } from 'react';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 import { PrototypeContext } from './PrototypeContext';
+import { PrototypeMeeting, PrototypeMeetingSnapshot } from './PrototypeMeeting';
 import { PrototypeCardEditor } from './PrototypeCardEditor';
 import { PrototypeAmendments } from './PrototypeAmendments';
 import { PrototypeReportPreview } from './PrototypeReportPreview';
@@ -63,6 +64,7 @@ export function HandoverPrototype({ scenario = 'patients' }: { scenario?: 'patie
         </Button>
       </div>
       <PrototypeContext unavailable={state.sourceUnavailable} />
+      <PrototypeMeeting state={state} role={role} dispatch={dispatch} />
       <PrototypeReportPreview state={state} />
       {view === 'archive' ? (
         <section aria-label="Архів демонстраційних редакцій" className="space-y-3">
@@ -76,6 +78,7 @@ export function HandoverPrototype({ scenario = 'patients' }: { scenario?: 'patie
               <p>Джерело: {snapshot.sourceUnavailable ? 'Недоступне; ручний резерв (демо)' : 'Синтетичні дані'}</p>
               {snapshot.fallbackReason && <p>Причина резерву: {snapshot.fallbackReason}</p>}
               {snapshot.noIssues && <p>Суттєвих питань немає (демо, явно зазначено).</p>}
+              <PrototypeMeetingSnapshot meeting={snapshot.meeting} />
               {includedPrototypePatients(snapshot).map(patient => (
                 <div key={patient.id}><h3>{patient.name}</h3><dl>
                   {prototypeFields.map(field => (

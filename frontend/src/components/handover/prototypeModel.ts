@@ -23,6 +23,12 @@ export const prototypeFields = [
 ] as const;
 export type PrototypeField = typeof prototypeFields[number]['key'];
 export type PrototypeCard = Record<PrototypeField, string>;
+export interface PrototypeMeeting {
+  summary: string;
+  attention: string;
+  patientId: string;
+  provenance: string;
+}
 export interface PrototypeSnapshot {
   revision: number;
   cards: Record<string, PrototypeCard>;
@@ -31,6 +37,7 @@ export interface PrototypeSnapshot {
   includedPatientIds: string[];
   noIssues: boolean;
   clinicalSections: Record<string, PrototypeSections>;
+  meeting: PrototypeMeeting;
 }
 
 export interface PrototypeAmendment {
@@ -61,6 +68,7 @@ export interface PrototypeState {
   amendments: PrototypeAmendment[];
   conflict: { patientId: string; serverValue: string } | null;
   clinicalSections: Record<string, PrototypeSections>;
+  meeting: PrototypeMeeting;
 }
 
 export const prototypePatients = [
@@ -84,6 +92,9 @@ export const initialPrototypeState: PrototypeState = {
   snapshots: [], sourceUnavailable: false, fallbackReason: '', pendingChanges: false,
   includedPatientIds: prototypePatients.map(patient => patient.id),
   noIssues: false, amendments: [], conflict: null,
+  meeting: { summary: 'Нараду ще не описано (синтетичний приклад).',
+    attention: 'Інших ситуацій не зазначено (демо).', patientId: '',
+    provenance: 'Ручний запис демонстраційного лікаря; не підтверджена особа чи клінічне джерело.' },
   clinicalSections: Object.fromEntries(prototypePatients.map(patient => [patient.id, createPrototypeSections()])),
 };
 
@@ -97,6 +108,7 @@ export function includedPrototypePatients(state: Pick<PrototypeState, 'includedP
 }
 
 export type PrototypeAction =
+  | { type: 'meeting'; role: PrototypeRole; field: keyof PrototypeMeeting; value: string }
   | { type: 'ready' | 'submit' | 'accept' | 'noShow'; role: PrototypeRole }
   | { type: 'review'; role: PrototypeRole; patientId: string }
   | { type: 'checklist'; role: PrototypeRole; checked: boolean }
@@ -129,6 +141,9 @@ export function readinessProblems(state: PrototypeState): string[] {
     problems.push('Явно підтвердьте, що суттєвих питань немає.');
   }
   if (state.conflict) problems.push('Розв’яжіть конфлікт редакцій без втрати локального тексту.');
+  if (!state.meeting.summary.trim() || !state.meeting.attention.trim() || !state.meeting.provenance.trim()) {
+    problems.push('Заповніть підсумок наради, ситуації уваги та ручне походження (демо).');
+  }
   return problems;
 }
 
@@ -144,6 +159,13 @@ export function acceptanceBlocker(state: PrototypeState): string | null {
 }
 
 export function prototypeReducer(state: PrototypeState, action: PrototypeAction): PrototypeState {
+  if (action.type === 'meeting') {
+    if (action.role !== 'outgoing' || !['DRAFT', 'RETURNED', 'READY_TO_SUBMIT'].includes(state.status)
+      || state.conflict || (action.field === 'patientId' && action.value !== ''
+        && !state.includedPatientIds.includes(action.value))) return state;
+    return { ...state, status: state.status === 'READY_TO_SUBMIT' ? 'DRAFT' : state.status,
+      meeting: { ...state.meeting, [action.field]: action.value } };
+  }
   // Separate amendment lifecycle never reopens or rewrites the primary revision.
   if (action.type === 'amendmentCreate') {
     return state.status === 'COMPLETED' && action.role === 'outgoing'
@@ -175,6 +197,7 @@ export function prototypeReducer(state: PrototypeState, action: PrototypeAction)
             revision: state.revision,
             cards: structuredClone(state.cards),
             clinicalSections: structuredClone(state.clinicalSections),
+            meeting: structuredClone(state.meeting),
             sourceUnavailable: state.sourceUnavailable, fallbackReason: state.fallbackReason,
             includedPatientIds: [...state.includedPatientIds], noIssues: state.noIssues,
           }],

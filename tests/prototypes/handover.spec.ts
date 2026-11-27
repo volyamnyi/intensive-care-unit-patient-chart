@@ -170,6 +170,20 @@ test('reconstructive section requires explicit monitoring and a reason for a mis
   await expect(page.getByRole('button', { name: 'Перевірити готовність (демо)' })).toBeEnabled();
 });
 
+test('meeting summary is frozen in the report and never supplies invented statistics', async ({ page }) => {
+  await page.getByText('Підсумок наради — ручний демозапис', { exact: true }).click();
+  await page.getByLabel('Обговорення та домовленості наради', { exact: true }).fill('Синтетичний підсумок для звіту');
+  await page.getByLabel('Ситуація стосується', { exact: true }).selectOption('demo-risk');
+  await expect(page.getByText('Температура / АТ / біль поза межами: правило не налаштоване.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Перевірити готовність (демо)' }).click();
+  await page.getByRole('button', { name: 'Підтвердити: зміну здав (демо)' }).click();
+  await expect(page.getByLabel('Обговорення та домовленості наради', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Попередній перегляд звіту (демо)' }).click();
+  const report = page.getByRole('dialog', { name: 'Звіт за зміну — демонстрація макета' });
+  await expect(report.getByText('Синтетичний підсумок для звіту', { exact: true })).toBeVisible();
+  await expect(report.getByText('Прив’язка: Тестовий пацієнт А', { exact: true })).toBeVisible();
+});
+
 test('task and patient history tabs preserve the submitted structured snapshot after return', async ({ page }) => {
   await page.getByRole('button', { name: 'Тестовий пацієнт А' }).click();
   const card = page.getByRole('dialog', { name: 'Тестовий пацієнт А' });
