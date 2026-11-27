@@ -1,0 +1,4 @@
+databaseChangeLog:
+  - include:
+      file: 001-administrative-grants.sql
+      relativeToChangelogFile: true

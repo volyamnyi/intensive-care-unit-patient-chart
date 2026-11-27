@@ -1,0 +1,71 @@
+package com.superhumans.shifthandover.config;
+
+import javax.sql.DataSource;
+import java.time.Clock;
+import com.superhumans.shifthandover.service.AdministrativeGrantService;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
+import liquibase.integration.spring.SpringLiquibase;
+
+/** Isolated opt-in pool; never participates in the legacy chained manager. */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
+public class HandoverDatabaseConfig {
+    @Bean
+    @ConfigurationProperties("app.handover.datasource")
+    public HikariConfig handoverPoolProperties() {
+        HikariConfig config = new HikariConfig();
+        config.setMaximumPoolSize(2);
+        config.setMinimumIdle(0);
+        config.setConnectionTimeout(5000);
+        config.setPoolName("handover");
+        return config;
+    }
+
+    @Bean(destroyMethod = "close")
+    public HikariDataSource handoverDataSource(
+            @Qualifier("handoverPoolProperties") HikariConfig config) {
+        if (config.getJdbcUrl() == null || !config.getJdbcUrl().startsWith("jdbc:postgresql:")
+                || config.getUsername() == null || config.getUsername().isBlank()
+                || config.getPassword() == null || config.getPassword().isBlank()) {
+            throw new IllegalStateException("Explicit handover PostgreSQL connection settings required");
+        }
+        return new HikariDataSource(config);
+    }
+
+    @Bean
+    public SpringLiquibase handoverLiquibase(
+            @Qualifier("handoverDataSource") DataSource dataSource) {
+        SpringLiquibase liquibase = new SpringLiquibase();
+        liquibase.setDataSource(dataSource);
+        liquibase.setChangeLog("classpath:/db/handover/db.changelog-master.yaml");
+        return liquibase;
+    }
+
+    @Bean
+    public JdbcTransactionManager handoverTransactionManager(
+            @Qualifier("handoverDataSource") DataSource dataSource) {
+        return new JdbcTransactionManager(dataSource);
+    }
+
+    @Bean
+    public JdbcTemplate handoverJdbcTemplate(
+            @Qualifier("handoverDataSource") DataSource dataSource) {
+        return new JdbcTemplate(dataSource);
+    }
+
+    @Bean
+    public AdministrativeGrantService handoverAdministrativeGrantService(
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
+        return new AdministrativeGrantService(jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+}
