@@ -8,6 +8,7 @@ import com.superhumans.shifthandover.service.HandoverService;
 import com.superhumans.shifthandover.service.ManualHandoverSourceGuard;
 import com.superhumans.shifthandover.service.HandoverClinicalService;
 import com.superhumans.shifthandover.service.HandoverAmendmentService;
+import com.superhumans.shifthandover.service.HandoverRecipientService;
 import com.superhumans.handovercontract.HandoverEpisodeReader;
 import org.springframework.beans.factory.ObjectProvider;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
@@ -113,5 +114,12 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverUserContext users) {
         return new HandoverAmendmentService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users);
+    }
+
+    @Bean
+    public HandoverRecipientService handoverRecipientService(HandoverService core,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverUserContext users) {
+        return new HandoverRecipientService(core, jdbc, new TransactionTemplate(manager), users);
     }
 }

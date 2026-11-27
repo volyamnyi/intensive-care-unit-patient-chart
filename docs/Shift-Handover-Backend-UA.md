@@ -3,7 +3,8 @@
 27.11.2026. **Часткова реалізація фаз #479/#480/#482; не production rollout.**
 
 **Актуальний стан:** ручний backend-цикл підтвердження, картки/перегляди,
-персональні повноваження та окремі доповнення вже реалізовані й перевірені.
+персональні повноваження, окремі доповнення, неприбуття та перепризначення
+приймача вже реалізовані й перевірені.
 Нижче збережено хронологію зрізів; їхні ранні обмеження замінені наступними
 розділами. Повна фаза, робочий UI і production rollout ще не завершені.
 
@@ -429,3 +430,91 @@ event IDs. PostgreSQL triggers захищають submitted/acknowledged evidenc
 Немає автоматичного завершення/прихованого підтвердження; PENDING queue — не
 доказ доставки. Formal/КЕП/retention рішення не підміняються цією реалізацією.
 Це частина #479/#482, issues не закриті; full regression/CI/deploy не запускалися.
+
+## #479 HO-10: неприбуття та поточний приймач
+
+`HandoverRecipientService` / `HandoverRecipientController` реалізують SC-07
+для зданої, ще не прийнятої редакції:
+
+- Outgoing DOCTOR/HOD явно фіксує `NO_SHOW` із причиною. Очікуваний лікар
+  береться з актуального server assignment, автор/роль/час — із сесії/серверного
+  годинника. Це повідомлення користувача, не автоматичний висновок за таймером.
+- Поки `noShow=true`, ACCEPT блокується кодом `HANDOVER_RECIPIENT_UNRESOLVED`,
+  включно з адміністративним сценарієм. Сам адміністративний підпис не
+  приховує/не вирішує неприбуття.
+- Лише scoped `managesAssignments` у DOCTOR/HOD/ADMIN може явно призначити
+  іншого чинного DOCTOR/HOD цього відділення із причиною. Роль HOD сама собою
+  недостатня; ADMIN також потребує дозволеного clinical scope для цієї передачі.
+  Не можна призначити outgoing, чинного того самого recipient або чужого лікаря.
+- Здані source/cards/revision/outgoing confirmation не перебудовуються.
+  Original scheduled incoming залишається в `incoming_doctor_id`; окремий
+  `current_incoming_doctor_id` задає актуальну відповідальність. API `incomingDoctorId`
+  тепер показує effective recipient, `originalIncomingDoctorId` — початкового.
+- Кожне перепризначення збільшує `assignmentEpoch`, скидає поточний no-show
+  blocker і створює окремий immutable assignment event. Це вирішення
+  **відповідальності**, не доказ фактичного прибуття чи доставки повідомлення.
+- Новий приймач переглядає ті самі frozen cards і окремо ознайомлюється з
+  ручним джерелом **у новому epoch**. Якщо старого приймача призначено повторно,
+  його попередні reviews/ack не відновлюються автоматично.
+- Старий приймач не може прийняти/повернути або створити review/ack за новою
+  роллю без належних прав; історичні записи не видаляються.
+- Після `COMPLETED` перепризначення primary recipient заборонено. Подальша
+  передача відповідальності за D-13 не вигадується й цим зрізом не реалізована.
+
+### Маршрути від `/api/handovers/{id}`
+
+| Метод | Шлях | Body / результат |
+|---|---|---|
+| POST | `/exceptions` | `{type:"NO_SHOW",mutation,reason}`; інший/відсутній type відхиляється |
+| GET | `/exceptions` | `?page=0&size=20`, size 1–100; immutable no-show history та resolution assignment ID |
+| POST | `/recipient-assignments` | `{mutation,doctorId,reason}`; нова відповідальність до прийняття |
+| GET | `/recipient-assignments` | Bounded history з original/current IDs, epoch, actual actor/reason/time |
+
+`mutation` = `{requestKey,expectedVersion,revision}`. Response мутації —
+актуальний aggregate Result, подробиці й no-show/epoch — у GET handover/history.
+Audit event ID одночасно є ID no-show/assignment evidence; notification queue,
+evidence та replay комітяться атомарно. Повтор не дублює epoch/history.
+Невдалий evidence/audit/queue/journal write відкочує flag/recipient/version.
+Concurrent ACCEPT/reassign серіалізовані на parent row: одна сумісна дія,
+інша — 409. Новий recipient особисто приймає або застосовується вже погоджений
+явний primary administrative exception — без запозичення чужих reviews.
+
+### Expand migration і збереження старого прогресу
+
+`007-recipient-exceptions.sql`, changesets **19–23**: effective recipient,
+epoch/no-show state з CHECK constraints, immutable operational evidence,
+review epoch і нові `handover_recipient_source_acks`.
+
+Старі `handover_source_acknowledgements` **не змінюються й не видаляються**.
+Їхні id/actor/time/source копіюються в epoch 0 нової таблиці окремим backfill
+changeset. Новий код записує/читає recipient-scoped acks; це дозволяє відрізнити
+нове призначення тієї самої людини від старого. Backfill не створює нових
+лікарських підписів і не підміняє попередній час міграційним.
+
+**Сумісність:** після використання recipient reassignment не запускати змішані
+старі/new writers і не відкочувати enabled модуль на старий JAR, який не знає
+effective recipient/epoch. Старий код може інакше визначити приймача.
+Це обмеження майбутнього rollout/rollback; production зараз не змінювався,
+feature flag лишається opt-in.
+
+### Перевірки
+
+- **81/81 handover tests**, включно з **18 HTTP/security**; ICU read adapter
+  **2/2**, ArchUnit **10/10** — разом **93**, без пропусків.
+- H2: no-show blocker/admin no-show guard, scoped assignment/роль/IDOR,
+  незмінні source/cards/outgoing proof, особисті нові reviews/ack,
+  повернення того самого recipient без відновлення старого прогресу,
+  no-show resolution після return/new revision, replay та rollback evidence.
+- Controlled previous-layout upgrade fixture: старий source acknowledgement
+  зберігає ID/time/actor у epoch 0 та після migration дозволяє законне
+  прийняття первинним лікарем — без втрати наявного прогресу.
+- Dedicated PostgreSQL scratch: **23 changesets**, reapply; справжній
+  manual guard, no-show → assign → нові reviews/ack; evidence failure rollback,
+  concurrent ACCEPT/reassign → success + 409; immutable no-show/assignment
+  UPDATE/DELETE; legacy acknowledgement backfill consistency.
+- H2 виконує **18 changesets** (PostgreSQL guards не симулюються).
+  Checkstyle / JaCoCo floor та clean app package успішні.
+
+No-show UI, канали/строки escalation, фактична доставка й D-13 наступна передача
+після temporary accept ще попереду. Лише enqueue не позначається «доставлено».
+Full regression/live UI/E2E/CI/deploy не запускалися; issues лишаються відкритими.

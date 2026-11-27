@@ -106,11 +106,14 @@ public final class HandoverClinicalService {
                     if (source == null) {
                         throw new HandoverFailure(422, "BUSINESS_RULE", "Немає засвідченого ручного резерву.");
                     }
-                    if (jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_acknowledgements "
-                            + "WHERE attestation_id = ? AND actor_id = ?", Integer.class, source, actor.id()) == 0) {
-                        jdbc.update("INSERT INTO handover_source_acknowledgements "
-                                + "(id, handover_id, revision, attestation_id, actor_id, acknowledged_at) VALUES (?, ?, ?, ?, ?, ?)",
-                                UUID.randomUUID(), id, row.revision(), source, actor.id(), Timestamp.from(clock.instant()));
+                    if (jdbc.queryForObject("SELECT COUNT(*) FROM handover_recipient_source_acks "
+                            + "WHERE attestation_id = ? AND actor_id = ? AND assignment_epoch = ?",
+                            Integer.class, source, actor.id(), row.assignmentEpoch()) == 0) {
+                        jdbc.update("INSERT INTO handover_recipient_source_acks "
+                                + "(id, handover_id, revision, attestation_id, actor_id, acknowledged_at, assignment_epoch) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                UUID.randomUUID(), id, row.revision(), source, actor.id(),
+                                Timestamp.from(clock.instant()), row.assignmentEpoch());
                     }
                     return false;
                 });
@@ -126,9 +129,10 @@ public final class HandoverClinicalService {
                             + "WHERE id = ? AND handover_id = ? AND revision = ?", Integer.class, snapshot, id, row.revision()) != 1) {
                         throw new HandoverFailure(404, "NOT_FOUND", "Картку редакції не знайдено.");
                     }
-                    jdbc.update("INSERT INTO handover_patient_reviews (id, snapshot_id, actor_id, reviewed, aggregate_version, recorded_at) "
-                            + "VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(), snapshot, actor.id(), reviewed,
-                            row.version() + 1, Timestamp.from(clock.instant()));
+                    jdbc.update("INSERT INTO handover_patient_reviews "
+                            + "(id, snapshot_id, actor_id, reviewed, aggregate_version, recorded_at, assignment_epoch) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), snapshot, actor.id(), reviewed,
+                            row.version() + 1, Timestamp.from(clock.instant()), row.assignmentEpoch());
                     return false;
                 });
     }
@@ -137,7 +141,9 @@ public final class HandoverClinicalService {
         core.revision(actor, id, revision); // Same department/object authorization as immutable revision reads.
         Map<UUID, Boolean> reviews = jdbc.query("SELECT r.snapshot_id, r.reviewed FROM handover_patient_reviews r "
                         + "JOIN handover_patient_snapshots s ON s.id = r.snapshot_id "
-                        + "WHERE s.handover_id = ? AND s.revision = ? AND r.actor_id = ? ORDER BY r.aggregate_version",
+                        + "JOIN handovers h ON h.id = s.handover_id "
+                        + "WHERE s.handover_id = ? AND s.revision = ? AND r.actor_id = ? "
+                        + "AND (s.revision <> h.revision OR r.assignment_epoch = h.assignment_epoch) ORDER BY r.aggregate_version",
                 rs -> {
                     Map<UUID, Boolean> latest = new java.util.HashMap<>();
                     while (rs.next()) {

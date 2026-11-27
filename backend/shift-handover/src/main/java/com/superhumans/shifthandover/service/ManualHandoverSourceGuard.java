@@ -22,6 +22,7 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
     @Override
     public void verify(UUID id, int revision, String operation, long actorId) {
         UUID attestation = jdbc.queryForObject("SELECT source_attestation_id FROM handovers WHERE id = ?", UUID.class, id);
+        Integer epoch = jdbc.queryForObject("SELECT assignment_epoch FROM handovers WHERE id = ?", Integer.class, id);
         if (attestation == null) {
             throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
                     "Автоматичні джерела недоступні. Потрібен явний ручний резерв із походженням та причиною.");
@@ -55,8 +56,8 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
             }
             if ("ACCEPT".equals(operation)) {
                 var reviews = jdbc.query("SELECT reviewed FROM handover_patient_reviews WHERE snapshot_id = ? "
-                                + "AND actor_id = ? ORDER BY aggregate_version DESC",
-                        (rs, index) -> rs.getBoolean(1), card.get("id"), actorId);
+                                + "AND actor_id = ? AND assignment_epoch = ? ORDER BY aggregate_version DESC",
+                        (rs, index) -> rs.getBoolean(1), card.get("id"), actorId, epoch);
                 if (reviews.isEmpty() || !reviews.getFirst()) {
                     throw new HandoverFailure(422, "HANDOVER_REVIEW_REQUIRED",
                             "Особисто перегляньте всі картки цієї редакції.");
@@ -64,8 +65,9 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
             }
         }
         if ("ACCEPT".equals(operation) && !Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT COUNT(*) > 0 FROM handover_source_acknowledgements WHERE attestation_id = ? AND actor_id = ?",
-                Boolean.class, attestation, actorId))) {
+                "SELECT COUNT(*) > 0 FROM handover_recipient_source_acks "
+                        + "WHERE attestation_id = ? AND actor_id = ? AND assignment_epoch = ?",
+                Boolean.class, attestation, actorId, epoch))) {
             throw new HandoverFailure(422, "HANDOVER_MANUAL_ACK_REQUIRED",
                     "Підтвердьте ознайомлення з походженням і обмеженнями ручного резерву.");
         }

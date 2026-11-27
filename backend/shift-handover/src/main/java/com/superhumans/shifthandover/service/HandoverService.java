@@ -15,6 +15,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.BiConsumer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -23,7 +24,8 @@ public final class HandoverService {
     public record Actor(long id, String role) {}
     public record Result(UUID id, int version, int revision, String status) {}
     public record View(Result handover, UUID departmentId, LocalDate incomingDate,
-            long outgoingDoctorId, long incomingDoctorId, String summary, boolean noIssues) {}
+            long outgoingDoctorId, long incomingDoctorId, String summary, boolean noIssues,
+            long originalIncomingDoctorId, int assignmentEpoch, boolean noShow) {}
     public record Confirmation(String side, long actorId, String actorRole, long replacedDoctorId,
             boolean administrative, String reason, Instant confirmedAt) {}
     public record Revision(int revision, String summary, boolean noIssues, Instant frozenAt,
@@ -32,7 +34,7 @@ public final class HandoverService {
             String summary, boolean noIssues, boolean checklist, boolean administrative, String reason) {}
 
     record Row(UUID id, UUID department, LocalDate date, long outgoing, long incoming,
-            int version, int revision, String status) {
+            int version, int revision, String status, long originalIncoming, int assignmentEpoch, boolean noShow) {
         Result result() {
             return new Result(id, version, revision, status);
         }
@@ -86,7 +88,8 @@ public final class HandoverService {
             return jdbc.queryForObject("SELECT summary, no_issues FROM handover_revisions "
                             + "WHERE handover_id = ? AND revision = ?",
                     (rs, index) -> new View(row.result(), row.department(), row.date(), row.outgoing(),
-                            row.incoming(), rs.getString(1), rs.getBoolean(2)), id, row.revision());
+                            row.incoming(), rs.getString(1), rs.getBoolean(2), row.originalIncoming(),
+                            row.assignmentEpoch(), row.noShow()), id, row.revision());
         });
     }
 
@@ -205,6 +208,10 @@ public final class HandoverService {
                 return "AWAITING_ACCEPTANCE";
             case "ACCEPT":
                 state(row, "AWAITING_ACCEPTANCE");
+                if (row.noShow()) {
+                    throw failure(422, "HANDOVER_RECIPIENT_UNRESOLVED",
+                            "Зафіксовано неприбуття. Уповноважена особа має призначити приймача.");
+                }
                 if (!command.checklist()) {
                     throw failure(422, "BUSINESS_RULE", "Підтвердьте контрольний перелік.");
                 }
@@ -263,11 +270,12 @@ public final class HandoverService {
     }
 
     Row row(UUID id, boolean lock) {
-        var rows = jdbc.query("SELECT id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
-                        + "version, revision, status FROM handovers WHERE id = ?" + (lock ? " FOR UPDATE" : ""),
+        var rows = jdbc.query("SELECT id, department_id, incoming_date, outgoing_doctor_id, "
+                        + "COALESCE(current_incoming_doctor_id, incoming_doctor_id), version, revision, status, "
+                        + "incoming_doctor_id, assignment_epoch, no_show FROM handovers WHERE id = ?" + (lock ? " FOR UPDATE" : ""),
                 (rs, index) -> new Row(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
                         rs.getDate(3).toLocalDate(), rs.getLong(4), rs.getLong(5), rs.getInt(6),
-                        rs.getInt(7), rs.getString(8)), id);
+                        rs.getInt(7), rs.getString(8), rs.getLong(9), rs.getInt(10), rs.getBoolean(11)), id);
         if (rows.isEmpty()) {
             throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
         }
@@ -321,6 +329,11 @@ public final class HandoverService {
 
     Result contentCommand(Actor actor, UUID id, UUID key, int expectedVersion, int revision, String hash,
             String action, String reason, Function<Row, Boolean> mutation) {
+        return contentCommand(actor, id, key, expectedVersion, revision, hash, action, reason, mutation, (row, event) -> {});
+    }
+
+    Result contentCommand(Actor actor, UUID id, UUID key, int expectedVersion, int revision, String hash,
+            String action, String reason, Function<Row, Boolean> mutation, BiConsumer<Row, UUID> evidence) {
         if (key == null || expectedVersion < 0 || revision < 1) {
             throw failure(400, "VALIDATION_ERROR", "Потрібні ключ запиту, версія та редакція.");
         }
@@ -344,7 +357,8 @@ public final class HandoverService {
             boolean reset = mutation.apply(row);
             String next = reset && "READY_TO_SUBMIT".equals(row.status()) ? "DRAFT" : row.status();
             jdbc.update("UPDATE handovers SET version = version + 1, status = ? WHERE id = ?", next, id);
-            event(actor, id, revision, action, reason);
+            UUID event = event(actor, id, revision, action, reason);
+            evidence.accept(row, event);
             Result result = new Result(id, expectedVersion + 1, revision, next);
             jdbc.update("INSERT INTO handover_commands (handover_id, actor_id, request_key, payload_hash, "
                             + "result_version, result_revision, result_status) VALUES (?, ?, ?, ?, ?, ?, ?)",

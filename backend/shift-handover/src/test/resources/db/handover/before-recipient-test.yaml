@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - include:
+      file: db/handover/001-administrative-grants.sql
+  - include:
+      file: db/handover/002-handover-core.sql
+  - include:
+      file: db/handover/003-immutable-evidence.sql
+  - include:
+      file: db/handover/004-authority-management.sql
+  - include:
+      file: db/handover/005-manual-clinical-content.sql
+  - include:
+      file: db/handover/006-amendments.sql

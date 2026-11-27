@@ -17,6 +17,7 @@ import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverClinicalService;
 import com.superhumans.shifthandover.service.HandoverAmendmentService;
+import com.superhumans.shifthandover.service.HandoverRecipientService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +46,7 @@ class HandoverControllerTest {
     private HandoverAuthorityService authority;
     private HandoverClinicalService clinical;
     private HandoverAmendmentService amendments;
+    private HandoverRecipientService recipients;
     private final UUID id = UUID.randomUUID();
 
     @Configuration
@@ -57,6 +59,10 @@ class HandoverControllerTest {
         @Bean HandoverAuthorityService authority() { return mock(HandoverAuthorityService.class); }
         @Bean HandoverClinicalService clinical() { return mock(HandoverClinicalService.class); }
         @Bean HandoverAmendmentService amendments() { return mock(HandoverAmendmentService.class); }
+        @Bean HandoverRecipientService recipients() { return mock(HandoverRecipientService.class); }
+        @Bean HandoverRecipientController recipientController(HandoverRecipientService recipients, UserRepository users) {
+            return new HandoverRecipientController(recipients, new HandoverUserContext(users));
+        }
         @Bean HandoverAmendmentController amendmentController(HandoverAmendmentService amendments, UserRepository users) {
             return new HandoverAmendmentController(amendments, new HandoverUserContext(users));
         }
@@ -90,10 +96,13 @@ class HandoverControllerTest {
         authority = context.getBean(HandoverAuthorityService.class);
         clinical = context.getBean(HandoverClinicalService.class);
         amendments = context.getBean(HandoverAmendmentService.class);
+        recipients = context.getBean(HandoverRecipientService.class);
         when(users.findByLogin("doctor")).thenReturn(Optional.of(User.builder()
                 .id(11L).login("doctor").role(UserRole.DOCTOR).deleted(false).build()));
         when(users.findByLogin("admin")).thenReturn(Optional.of(User.builder()
                 .id(10L).login("admin").role(UserRole.ADMINISTRATOR).deleted(false).build()));
+        when(users.findByLogin("head")).thenReturn(Optional.of(User.builder()
+                .id(12L).login("head").role(UserRole.HEAD_OF_DEPARTMENT).deleted(false).build()));
     }
 
     @AfterEach
@@ -280,5 +289,42 @@ class HandoverControllerTest {
     private String amendmentBody() {
         return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedHandoverVersion\":6,"
                 + "\"originalRevision\":1,\"content\":\"Synthetic amendment\",\"reason\":\"Late data\"}";
+    }
+
+    @Test
+    void noShowUsesExplicitTypeAndActualSessionActor() throws Exception {
+        when(recipients.noShow(any(), eq(id), any())).thenReturn(new HandoverService.Result(id, 8, 1, "AWAITING_ACCEPTANCE"));
+        mvc.perform(post("/api/handovers/" + id + "/exceptions").with(user("doctor").roles("DOCTOR"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"NO_SHOW\",\"mutation\":" + mutationBody()
+                        + ",\"reason\":\"Explicit no-show report\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/handovers/" + id + "/exceptions").with(user("doctor").roles("DOCTOR"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"OTHER\",\"mutation\":" + mutationBody()
+                        + ",\"reason\":\"Not a no-show\"}")).andExpect(status().isBadRequest());
+        verify(recipients).noShow(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id),
+                org.mockito.ArgumentMatchers.argThat(value -> value.type().equals("NO_SHOW")));
+    }
+
+    @Test
+    void reassignmentUsesLiveHeadIdentityAndReturnsAggregateVersion() throws Exception {
+        when(recipients.assign(any(), eq(id), any())).thenReturn(new HandoverService.Result(id, 9, 1, "AWAITING_ACCEPTANCE"));
+        mvc.perform(post("/api/handovers/" + id + "/recipient-assignments")
+                .with(user("head").roles("HEAD_OF_DEPARTMENT")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mutation\":" + mutationBody() + ",\"doctorId\":22,\"reason\":\"Temporary responsibility\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(9));
+        verify(recipients).assign(eq(new HandoverService.Actor(12, "HEAD_OF_DEPARTMENT")), eq(id),
+                org.mockito.ArgumentMatchers.argThat(value -> value.doctorId() == 22));
+    }
+
+    @Test
+    void noShowAndAssignmentRejectNurseAndAnonymousHistoryRead() throws Exception {
+        mvc.perform(post("/api/handovers/" + id + "/exceptions").with(user("nurse").roles("NURSE"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"NO_SHOW\",\"mutation\":" + mutationBody()
+                        + ",\"reason\":\"No-show\"}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/handovers/" + id + "/recipient-assignments").with(user("nurse").roles("NURSE"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"mutation\":" + mutationBody()
+                        + ",\"doctorId\":22,\"reason\":\"Temporary\"}")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/handovers/" + id + "/exceptions")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(recipients);
     }
 }
