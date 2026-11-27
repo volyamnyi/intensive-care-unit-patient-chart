@@ -30,6 +30,7 @@ import WizardScreen from './pages/prosthetics/process/WizardScreen';
 import DoneScreen from './pages/prosthetics/process/DoneScreen';
 import FailedScreen from './pages/prosthetics/process/FailedScreen';
 import { ProstheticsProvider } from './prosthetics/ProstheticsContext';
+import ShiftHandoverPage from './pages/shiftHandover/ShiftHandoverPage';
 
 // Module-navigation permissions from the dynamic RBAC matrix (PermissionCatalog).
 // MODULE_PROSTHETICS_ACCESS / MODULE_ADMIN_ACCESS gate navigation into those
@@ -242,6 +243,12 @@ function AppRoutes() {
           <Route path="done" element={<DoneScreen />} />
           <Route path="failed" element={<FailedScreen />} />
         </Route>
+
+        <Route path="/shift-handover" element={
+          <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR']}>
+            <ShiftHandoverPage />
+          </Guard>
+        } />
 
         <Route path="/admin" element={
           <Guard roles={['ADMINISTRATOR', 'AUDITOR']} permissions={[MODULE_ADMIN]}>

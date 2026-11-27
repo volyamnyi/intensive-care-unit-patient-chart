@@ -28,7 +28,11 @@ export function useNavItems() {
   return useMemo<NavItem[]>(() => {
     const prefix = user?.role === 'NURSE' ? '/icu/nurse' : '/icu/doctor';
     const rxPrefix = user?.role === 'NURSE' ? '/prescriptions/nurse' : '/prescriptions/doctor';
+    const shiftHandoverRoles = ['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR'];
     return [
+      ...(shiftHandoverRoles.includes(user?.role ?? '')
+        ? [{ label: 'Передача зміни', to: '/shift-handover', icon: <FileText className="size-5" /> }]
+        : []),
       ...(hasPermission('MODULE_ICU_ACCESS')
         ? [{ label: 'Карта інтенсивної терапії', to: prefix, icon: <Hospital className="size-5 text-info" /> }]
         : []),
