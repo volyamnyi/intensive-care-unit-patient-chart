@@ -35,7 +35,7 @@ class HandoverSchemaTest {
         migration.afterPropertiesSet();
         migration.afterPropertiesSet();
         JdbcTemplate jdbc = new JdbcTemplate(connection);
-        assertEquals(9, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        assertEquals(12, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
         TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(connection));
         UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.parse("2026-11-27T06:00:00Z"));

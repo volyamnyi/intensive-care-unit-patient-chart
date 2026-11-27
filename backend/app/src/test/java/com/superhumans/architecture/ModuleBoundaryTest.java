@@ -119,7 +119,8 @@ class ModuleBoundaryTest {
     static final ArchRule handoverDependsOnlyOnPlatformAndDatabaseInfrastructure = classes()
         .that().resideInAPackage(SHIFT_HANDOVER)
         .should().onlyDependOnClassesThat(platformTargets(new String[] {SHIFT_HANDOVER})
-            .or(resideInAnyPackage("javax.sql..", "com.zaxxer.hikari..", "liquibase..")));
+            .or(resideInAnyPackage("javax.sql..", "com.zaxxer.hikari..", "liquibase..",
+                "com.superhumans.handovercontract..")));
 
     @ArchTest
     static final ArchRule prosthesisDependsOnlyOnPlatformAllowlist = classes()

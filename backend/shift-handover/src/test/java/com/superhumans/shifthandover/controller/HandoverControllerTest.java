@@ -15,6 +15,7 @@ import com.superhumans.shifthandover.service.HandoverFailure;
 import com.superhumans.shifthandover.service.HandoverService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
+import com.superhumans.shifthandover.service.HandoverClinicalService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -41,6 +42,7 @@ class HandoverControllerTest {
     private HandoverService service;
     private UserRepository users;
     private HandoverAuthorityService authority;
+    private HandoverClinicalService clinical;
     private final UUID id = UUID.randomUUID();
 
     @Configuration
@@ -51,6 +53,10 @@ class HandoverControllerTest {
         @Bean HandoverService service() { return mock(HandoverService.class); }
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean HandoverAuthorityService authority() { return mock(HandoverAuthorityService.class); }
+        @Bean HandoverClinicalService clinical() { return mock(HandoverClinicalService.class); }
+        @Bean HandoverClinicalController clinicalController(HandoverClinicalService clinical, UserRepository users) {
+            return new HandoverClinicalController(clinical, new HandoverUserContext(users));
+        }
         @Bean HandoverAuthorityController authorityController(HandoverAuthorityService authority, UserRepository users) {
             return new HandoverAuthorityController(authority, new HandoverUserContext(users));
         }
@@ -76,6 +82,7 @@ class HandoverControllerTest {
         service = context.getBean(HandoverService.class);
         users = context.getBean(UserRepository.class);
         authority = context.getBean(HandoverAuthorityService.class);
+        clinical = context.getBean(HandoverClinicalService.class);
         when(users.findByLogin("doctor")).thenReturn(Optional.of(User.builder()
                 .id(11L).login("doctor").role(UserRole.DOCTOR).deleted(false).build()));
         when(users.findByLogin("admin")).thenReturn(Optional.of(User.builder()
@@ -186,5 +193,46 @@ class HandoverControllerTest {
         verify(authority).createGrant(eq(new HandoverService.Actor(10, "ADMINISTRATOR")),
                 org.mockito.ArgumentMatchers.argThat(value -> value.userId() == 2
                         && value.departmentId().equals(id) && value.validUntil().isAfter(value.validFrom())));
+    }
+
+    @Test
+    void manualAttestationIsExplicitAndAttributedToSessionDoctor() throws Exception {
+        when(clinical.attest(any(), eq(id), any())).thenReturn(new HandoverService.Result(id, 4, 1, "DRAFT"));
+        mvc.perform(post("/api/handovers/" + id + "/source/manual")
+                .with(user("doctor").roles("DOCTOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mutation\":" + mutationBody() + ",\"reason\":\"Source unavailable\","
+                        + "\"provenance\":\"Manual department review\",\"complete\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+        verify(clinical).attest(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id),
+                org.mockito.ArgumentMatchers.argThat(value -> value.complete()
+                        && value.provenance().equals("Manual department review")));
+    }
+
+    @Test
+    void technicalAdministratorCannotAuthorClinicalManualAttestation() throws Exception {
+        mvc.perform(post("/api/handovers/" + id + "/source/manual")
+                .with(user("admin").roles("ADMINISTRATOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mutation\":" + mutationBody() + ",\"reason\":\"Unavailable\","
+                        + "\"provenance\":\"Manual\",\"complete\":true}")).andExpect(status().isForbidden());
+        verifyNoInteractions(clinical);
+    }
+
+    @Test
+    void reviewUsesActualSessionIdentityAndNeverChangesFromReading() throws Exception {
+        when(clinical.cards(any(), eq(id), eq(1))).thenReturn(java.util.List.of());
+        mvc.perform(get("/api/handovers/" + id + "/revisions/1/patients")
+                .with(user("doctor").roles("DOCTOR"))).andExpect(status().isOk());
+        verify(clinical, never()).review(any(), any(), any(), any(), anyBoolean());
+        UUID card = UUID.randomUUID();
+        when(clinical.review(any(), eq(id), eq(card), any(), eq(true)))
+                .thenReturn(new HandoverService.Result(id, 9, 1, "AWAITING_ACCEPTANCE"));
+        mvc.perform(put("/api/handovers/" + id + "/reviews/" + card)
+                .with(user("doctor").roles("DOCTOR")).contentType(MediaType.APPLICATION_JSON).content(mutationBody()))
+                .andExpect(status().isOk());
+        verify(clinical).review(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id), eq(card), any(), eq(true));
+    }
+
+    private String mutationBody() {
+        return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":3,\"revision\":1}";
     }
 }

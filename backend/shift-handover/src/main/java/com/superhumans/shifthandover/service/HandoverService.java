@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,7 +31,7 @@ public final class HandoverService {
     public record Command(UUID requestKey, int expectedVersion, int revision, String action,
             String summary, boolean noIssues, boolean checklist, boolean administrative, String reason) {}
 
-    private record Row(UUID id, UUID department, LocalDate date, long outgoing, long incoming,
+    record Row(UUID id, UUID department, LocalDate date, long outgoing, long incoming,
             int version, int revision, String status) {
         Result result() {
             return new Result(id, version, revision, status);
@@ -116,6 +117,18 @@ public final class HandoverService {
                 jdbc.update("INSERT INTO handover_revisions (handover_id, revision, summary, no_issues) "
                         + "SELECT handover_id, ?, summary, no_issues FROM handover_revisions "
                         + "WHERE handover_id = ? AND revision = ?", revision, id, row.revision());
+                var cards = jdbc.queryForList("SELECT * FROM handover_patient_snapshots "
+                        + "WHERE handover_id = ? AND revision = ?", id, row.revision());
+                for (var card : cards) {
+                    jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, "
+                            + "patient_id, department_id, hospitalization_id, episode_version, episode_status, ward, bed, "
+                            + "inclusion_reason, content) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            UUID.randomUUID(), id, revision, card.get("episode_id"), card.get("patient_id"),
+                            card.get("department_id"), card.get("hospitalization_id"), card.get("episode_version"),
+                            card.get("episode_status"), card.get("ward"), card.get("bed"),
+                            card.get("inclusion_reason"), card.get("content"));
+                }
+                touchContent(id);
             }
             int changed = jdbc.update("UPDATE handovers SET status = ?, revision = ?, version = version + 1, accepted_at = ? "
                             + "WHERE id = ? AND version = ?", next, revision,
@@ -173,6 +186,7 @@ public final class HandoverService {
                 jdbc.update("UPDATE handover_revisions SET summary = ?, no_issues = ? "
                                 + "WHERE handover_id = ? AND revision = ? AND frozen_at IS NULL",
                         command.summary(), command.noIssues(), row.id(), row.revision());
+                touchContent(row.id());
                 return "DRAFT";
             case "READY":
                 editable(row);
@@ -183,8 +197,10 @@ public final class HandoverService {
                 state(row, "READY_TO_SUBMIT");
                 completeness(row);
                 sources.verify(row.id(), row.revision(), action, actor.id());
-                jdbc.update("UPDATE handover_revisions SET frozen_at = ? WHERE handover_id = ? AND revision = ?",
-                        Timestamp.from(clock.instant()), row.id(), row.revision());
+                jdbc.update("UPDATE handover_revisions SET frozen_at = ?, source_attestation_id = "
+                        + "(SELECT source_attestation_id FROM handovers WHERE id = ?) "
+                        + "WHERE handover_id = ? AND revision = ?", Timestamp.from(clock.instant()),
+                        row.id(), row.id(), row.revision());
                 confirm(actor, row, command, assigned, "OUTGOING");
                 return "AWAITING_ACCEPTANCE";
             case "ACCEPT":
@@ -206,7 +222,7 @@ public final class HandoverService {
         }
     }
 
-    private boolean administrative(Actor actor, Row row, boolean lock) {
+    boolean administrative(Actor actor, Row row, boolean lock) {
         if (!List.of("ADMINISTRATOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
             return false;
         }
@@ -232,21 +248,21 @@ public final class HandoverService {
                 command.administrative(), command.reason(), Timestamp.from(clock.instant()));
     }
 
-    private void access(Actor actor, Row row) {
+    void access(Actor actor, Row row) {
         if (!(List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
                 && member(actor.id(), row.department(), false)) && !administrative(actor, row, false)) {
             throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
         }
     }
 
-    private boolean member(long userId, UUID department, boolean manages) {
+    boolean member(long userId, UUID department, boolean manages) {
         return !jdbc.query("SELECT user_id FROM handover_department_members "
                 + "WHERE user_id = ? AND department_id = ? AND active = TRUE"
                 + (manages ? " AND manages_assignments = TRUE" : "") + " FOR UPDATE",
                 (rs, index) -> rs.getLong(1), userId, department).isEmpty();
     }
 
-    private Row row(UUID id, boolean lock) {
+    Row row(UUID id, boolean lock) {
         var rows = jdbc.query("SELECT id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
                         + "version, revision, status FROM handovers WHERE id = ?" + (lock ? " FOR UPDATE" : ""),
                 (rs, index) -> new Row(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
@@ -259,14 +275,16 @@ public final class HandoverService {
     }
 
     private void completeness(Row row) {
-        Boolean complete = jdbc.queryForObject("SELECT LENGTH(TRIM(summary)) > 0 AND no_issues = TRUE "
+        Boolean complete = jdbc.queryForObject("SELECT LENGTH(TRIM(summary)) > 0 AND (no_issues = TRUE OR EXISTS "
+                + "(SELECT 1 FROM handover_patient_snapshots p WHERE p.handover_id = handover_revisions.handover_id "
+                + "AND p.revision = handover_revisions.revision)) "
                 + "FROM handover_revisions WHERE handover_id = ? AND revision = ?", Boolean.class, row.id(), row.revision());
         if (!Boolean.TRUE.equals(complete)) {
             throw failure(422, "BUSINESS_RULE", "Заповніть підсумок і явне підтвердження відсутності питань.");
         }
     }
 
-    private void event(Actor actor, UUID id, int revision, String action, String reason) {
+    void event(Actor actor, UUID id, int revision, String action, String reason) {
         UUID eventId = UUID.randomUUID();
         jdbc.update("INSERT INTO handover_events (id, handover_id, revision, actor_id, actor_role, action, reason, occurred_at) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", eventId, id, revision, actor.id(), actor.role(),
@@ -290,10 +308,48 @@ public final class HandoverService {
         }
     }
 
-    private static void editable(Row row) {
+    static void editable(Row row) {
         if (!List.of("DRAFT", "RETURNED", "READY_TO_SUBMIT").contains(row.status())) {
             throw failure(422, "DOCUMENT_LOCKED", "Редакція незмінна після здачі.");
         }
+    }
+
+    void touchContent(UUID id) {
+        jdbc.update("UPDATE handovers SET content_version = content_version + 1, source_attestation_id = NULL WHERE id = ?", id);
+    }
+
+    Result contentCommand(Actor actor, UUID id, UUID key, int expectedVersion, int revision, String hash,
+            String action, String reason, Function<Row, Boolean> mutation) {
+        if (key == null || expectedVersion < 0 || revision < 1) {
+            throw failure(400, "VALIDATION_ERROR", "Потрібні ключ запиту, версія та редакція.");
+        }
+        return tx.execute(status -> {
+            Row row = row(id, true);
+            access(actor, row);
+            var previous = jdbc.query("SELECT payload_hash, result_version, result_revision, result_status "
+                            + "FROM handover_commands WHERE handover_id = ? AND actor_id = ? AND request_key = ?",
+                    (rs, index) -> {
+                        if (!hash.equals(rs.getString(1))) {
+                            throw failure(409, "IDEMPOTENCY_CONFLICT", "Ключ запиту вже використано.");
+                        }
+                        return new Result(id, rs.getInt(2), rs.getInt(3), rs.getString(4));
+                    }, id, actor.id(), key);
+            if (!previous.isEmpty()) {
+                return previous.getFirst();
+            }
+            if (row.version() != expectedVersion || row.revision() != revision) {
+                throw failure(409, "HANDOVER_REVISION_CHANGED", "Редакція змінилася. Оновіть дані.");
+            }
+            boolean reset = mutation.apply(row);
+            String next = reset && "READY_TO_SUBMIT".equals(row.status()) ? "DRAFT" : row.status();
+            jdbc.update("UPDATE handovers SET version = version + 1, status = ? WHERE id = ?", next, id);
+            event(actor, id, revision, action, reason);
+            Result result = new Result(id, expectedVersion + 1, revision, next);
+            jdbc.update("INSERT INTO handover_commands (handover_id, actor_id, request_key, payload_hash, "
+                            + "result_version, result_revision, result_status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    id, actor.id(), key, hash, result.version(), revision, next);
+            return result;
+        });
     }
 
     private static void state(Row row, String required) {

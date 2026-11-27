@@ -5,7 +5,10 @@ import java.time.Clock;
 import com.superhumans.shifthandover.service.AdministrativeGrantService;
 import com.superhumans.shifthandover.service.HandoverSourceGuard;
 import com.superhumans.shifthandover.service.HandoverService;
-import com.superhumans.shifthandover.service.HandoverFailure;
+import com.superhumans.shifthandover.service.ManualHandoverSourceGuard;
+import com.superhumans.shifthandover.service.HandoverClinicalService;
+import com.superhumans.handovercontract.HandoverEpisodeReader;
+import org.springframework.beans.factory.ObjectProvider;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -77,11 +80,9 @@ public class HandoverDatabaseConfig {
 
     @Bean
     @ConditionalOnMissingBean(HandoverSourceGuard.class)
-    public HandoverSourceGuard handoverUnavailableSources() {
-        return (id, revision, operation, actorId) -> {
-            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
-                    "Клінічні джерела передачі ще не підключені. Підтвердження заблоковано.");
-        };
+    public ManualHandoverSourceGuard handoverManualSources(
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc, ObjectProvider<HandoverEpisodeReader> readers) {
+        return new ManualHandoverSourceGuard(jdbc, readers::getIfAvailable);
     }
 
     @Bean
@@ -98,5 +99,11 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
             HandoverUserContext users, AdministrativeGrantService grants) {
         return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants);
+    }
+
+    @Bean
+    public HandoverClinicalService handoverClinicalService(HandoverService core,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc, ObjectProvider<HandoverEpisodeReader> readers) {
+        return new HandoverClinicalService(core, jdbc, Clock.systemUTC(), readers::getIfAvailable);
     }
 }

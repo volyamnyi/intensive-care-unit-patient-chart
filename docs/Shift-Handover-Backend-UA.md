@@ -133,10 +133,10 @@ scratch PostgreSQL БД та перевірка міграції/повторн�
 не передаються клієнтом. Revision наразі адресовано парою handover UUID + номер.
 Створення ще не має durable request-key replay (повторна department/date → 409).
 
-### Обов'язкові обмеження поточного зрізу
+### Обмеження попереднього зрізу (до реалізації ручного резерву)
 
 **Це ще не готова реалізація #479 і не дозвіл пілотного запуску.**
-Немає source adapter #480: default `HandoverSourceGuard` завжди відповідає
+На цьому попередньому зрізі не було source adapter #480: default `HandoverSourceGuard` відповідав
 503 `HANDOVER_SOURCES_UNAVAILABLE` для READY/SUBMIT/ACCEPT, включно з
 адміністративним сценарієм. Ніякого success fallback/обходу клінічної перевірки.
 У тестах успішний adapter засвідчує лише порожній синтетичний випадок.
@@ -246,4 +246,108 @@ Membership-рядки також блокуються при перевірка�
 Немає автоматичних memberships/grants у production або seed. Адміністратор
 мусить обрати перевірений department UUID; ці endpoints не підтверджують
 mapping ICU↔MIS/MED. Ручне керування не закриває джерельні й клінічні залишки
-#479/#480; default source guard досі блокує READY/SUBMIT/ACCEPT з 503.
+#479/#480. Наступний розділ описує заміну безумовного 503 явним ручним резервом.
+
+## #479/#480: підтвердження розблоковані через явний ручний резерв
+
+За запитом власника «Розблокуй підтвердження та продовжуй» безумовний unavailable
+guard замінено **`ManualHandoverSourceGuard`**, не no-op adapter. Звичайні й
+адміністративні підтвердження тепер можуть завершити реальну persistent
+транзакцію **після** засвідчення ручного резерву, перевірки локальних епізодів,
+особистих переглядів та окремого ознайомлення з обмеженнями джерела.
+Модуль як і раніше opt-in; це не увімкнення чи deployment на production.
+
+### Джерело ідентичності та вміст
+
+- Новий shared read-only контракт `common/.../handovercontract/HandoverEpisodeReader`;
+  ICU реалізує його через `HandoverEpisodeReadAdapter` та власний EpisodeRepository.
+  Handover не імпортує ICU entities/repositories. Використовується точний UUID
+  department з ICU; MIS/MED Long mapping не вигадується.
+- PUT картки приймає лише `episodeId`, `inclusionReason` та ручний `content`.
+  Patient/hospitalization/department/version/status/ward/bed читаються сервером
+  із епізоду; чужий department → 404. Нова картка не ставить ППР автоматично.
+- `content` — map 15 текстових полів:
+  `state`, `changes`, `results`, `actions`, `unresolved`, `monitoring`, `next`,
+  `escalation`, `attention`, `unscheduled`, `consultations`, `procedures`,
+  `evacuation`, `reconstruction`, `tasks`.
+  До ready потрібні всі непорожні значення або явне «немає/не застосовується».
+  До 2000 символів на поле, до 50000 у serialized content; невідомі поля
+  відхиляються. Це перший ручний серверний формат, не повна typed S2/task модель.
+- Порожня передача потребує explicit `noIssues=true` та непорожнього summary.
+  За наявності карток `noIssues=true` є суперечністю й блокує ready/submit/accept.
+
+### Додані маршрути від `/api/handovers`
+
+| Метод | Маршрут | Контракт |
+|---|---|---|
+| PUT | `/{id}/draft/patients` | `{mutation,episodeId,inclusionReason,content}`; upsert за episode у поточній revision |
+| GET | `/{id}/revisions/{revision}/patients` | Серверні identity snapshots, content та reviewed для поточного користувача |
+| POST | `/{id}/source/manual` | `{mutation,reason,provenance,complete:true}`; засвідчення outgoing-лікарем |
+| GET | `/{id}/revisions/{revision}/source` | Manual mode, автор/час/причина/походження та обмеження |
+| POST | `/{id}/source/acknowledge` | `mutation`; окреме ознайомлення приймача з ручним походженням |
+| PUT | `/{id}/reviews/{snapshot}` | `mutation`; особистий явний review поточної редакції |
+| DELETE | `/{id}/reviews/{snapshot}` | `mutation`; append-only unreview, не видалення історії |
+
+`mutation` = `{requestKey,expectedVersion,revision}`. Для кожної дії потрібна
+актуальна aggregate version. Для review/unreview/acknowledge body є безпосередньо
+об'єктом mutation, для card/attest він вкладений у поле `mutation`.
+Мутації використовують той самий durable replay/audit/queue transaction boundary.
+Відкриття списку чи картки не створює review.
+
+### Порядок роботи
+
+1. Явні membership/assignments та чернетка; outgoing заповнює summary і картки
+   (або явно відсутність суттєвих питань у порожній передачі).
+2. Outgoing особисто засвідчує **повноту ручної перевірки відділення**,
+   причину резерву й походження даних. Technical administrator цього не авторує.
+   Сервер фіксує реальну особу/час, прив'язку до revision/content version.
+3. READY/SUBMIT перевіряють повноту, attestation та спостережені локальні
+   episode versions. Без резерву — 503, неповна картка — 422.
+4. Incoming читає frozen source та картки, окремо підтверджує ознайомлення
+   з ручним джерелом і явно переглядає **кожну** картку цієї revision.
+5. ACCEPT перевіряє власні reviews фактичного accepting actor, source acknowledgement,
+   checklist, версії/права та актуальний локальний episode read.
+   Адміністратор із персональним дозволом не запозичує reviews іншого лікаря.
+6. Будь-який EDIT/card upsert скидає attestation; READY повертається в DRAFT.
+   Відома зміна episode version/identity/status після submit → 409
+   `HANDOVER_SOURCE_CHANGED`, а недоступний reader → 503. Потрібні return/withdraw,
+   refresh карток, нове засвідчення й повторна здача.
+7. Return/withdraw клонують картки з новими snapshot UUID; старі source/card/review
+   evidence зберігаються. Перегляди та acknowledgements не переносяться.
+
+### Чого ручний режим НЕ гарантує
+
+`mode=MANUAL_FALLBACK`, `statisticsStatus=UNAVAILABLE`: дані не маскуються під
+автоматичну статистику, відсутність MIS-подій не підміняється нулем. Засвідчення
+є відповідальністю лікаря, а не технічно доведеною повнотою MIS roster.
+Не реалізовані автоматичні ППР/inclusion events, versioned live tasks, події
+госпіталізації/переведень, клінічні пороги, typed S2 subforms, source watermarks
+або числова freshness policy. Локальний ICU read не забезпечує атомарності
+зі змінами іншої БД після моменту перевірки. Немає автоматичного дозування чи
+зміни первинних призначень. Основний робочий UI ще не інтегрований.
+
+Нова схема: changesets **12–15** (`005-manual-clinical-content.sql`), revision
+scoped FK та PostgreSQL guards для frozen cards, attestations, acknowledgements,
+append-only reviews. Старі застосовані changesets не змінювалися.
+
+### Перевірки
+
+- **51/51 handover tests**, зокрема **12 HTTP/security**; ICU read adapter **2/2**;
+  ArchUnit **10/10** — разом **63**, без пропусків у цільовому прогоні.
+- **Реальний manual guard** у H2 і dedicated PostgreSQL scratch:
+  nonempty clinical handover, explicit source/reviews/acknowledgement → COMPLETED;
+  source version change → 409; return/refresh/new revision → COMPLETED;
+  первинний source та card bed/content залишаються frozen.
+- Manual empty scenario, неповні поля, invalidated attestation, IDOR/чужий episode,
+  unreview blocker, admin both sides із власним review/ack, atomic rollback
+  attestation при audit failure, стабільний replay — пройдені.
+- PostgreSQL **15 changesets** / H2 **12** (PostgreSQL-only guards пропущені
+  лише H2); canonical content encoding/bounds перевірено окремо.
+- Checkstyle common/ICU/handover та handover JaCoCo floor успішні;
+  `mvn -pl app -am clean package -DskipTests` успішно.
+- Episode reader у клінічних transaction тестах — синтетичний double; справжній
+  ICU adapter перевірений unit-тестами. Живі клінічні записи/MIS/LDAP/production
+  не читалися й не змінювалися. Full regression, live UI/E2E та CI не запускалися.
+
+#479/#480 лишаються відкритими: це робочий ручний backend-шлях, а не завершення
+автоматичної клінічної інтеграції чи клінічне/юридичне приймання пілоту.
