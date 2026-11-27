@@ -7,7 +7,9 @@ import static org.mockito.Mockito.*;
 
 import com.superhumans.handovercontract.HandoverEpisodeReader;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -130,6 +132,12 @@ class HandoverRecipientPostgresTest {
             state = core.execute(incoming, state.id(), command(state, "ACCEPT"));
         }
         assertEquals("COMPLETED", core.get(head, state.id()).handover().status());
+        var queries = new HandoverQueryService(core, jdbc, tx, Clock.fixed(Instant.parse("2026-11-27T06:00:00Z"), ZoneOffset.UTC));
+        assertEquals(1, queries.list(head, department, null, null, "COMPLETED", 0, 20).total());
+        assertFalse(queries.progress(head, state.id()).dataFreshness().status().equals("CURRENT"));
+        // A separate incoming date can have a draft even after this instance is completed.
+        var currentDate = queries.current(head, department);
+        assertTrue(currentDate.isPresent());
         var exception = recipients.exceptions(head, state.id(), 0, 20).items().getFirst();
         assertNotNull(exception.resolvedByAssignment());
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(

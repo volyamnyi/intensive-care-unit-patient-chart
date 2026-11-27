@@ -229,6 +229,16 @@ public final class HandoverService {
         }
     }
 
+    void sourcesVerify(UUID id, int revision, String operation, long actorId) {
+        sources.verify(id, revision, operation, actorId);
+    }
+
+    boolean departmentAccess(Actor actor, UUID department) {
+        return (List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role()) && member(actor.id(), department, false))
+                || administrative(actor, new Row(UUID.randomUUID(), department, LocalDate.now(), 0, 0, 0, 0,
+                        "DRAFT", 0, 0, false), false);
+    }
+
     boolean administrative(Actor actor, Row row, boolean lock) {
         if (!List.of("ADMINISTRATOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
             return false;

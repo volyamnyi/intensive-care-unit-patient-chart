@@ -18,6 +18,7 @@ import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverClinicalService;
 import com.superhumans.shifthandover.service.HandoverAmendmentService;
 import com.superhumans.shifthandover.service.HandoverRecipientService;
+import com.superhumans.shifthandover.service.HandoverQueryService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -60,6 +61,10 @@ class HandoverControllerTest {
         @Bean HandoverClinicalService clinical() { return mock(HandoverClinicalService.class); }
         @Bean HandoverAmendmentService amendments() { return mock(HandoverAmendmentService.class); }
         @Bean HandoverRecipientService recipients() { return mock(HandoverRecipientService.class); }
+        @Bean HandoverQueryService query() { return mock(HandoverQueryService.class); }
+        @Bean HandoverQueryController queryController(HandoverQueryService query, UserRepository users) {
+            return new HandoverQueryController(query, new HandoverUserContext(users));
+        }
         @Bean HandoverRecipientController recipientController(HandoverRecipientService recipients, UserRepository users) {
             return new HandoverRecipientController(recipients, new HandoverUserContext(users));
         }
@@ -289,6 +294,17 @@ class HandoverControllerTest {
     private String amendmentBody() {
         return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedHandoverVersion\":6,"
                 + "\"originalRevision\":1,\"content\":\"Synthetic amendment\",\"reason\":\"Late data\"}";
+    }
+
+    @Test
+    void currentAndProgressQueriesRequireClinicalRoleWithoutImplicitCreation() throws Exception {
+        mvc.perform(get("/api/handovers/current").param("departmentId", UUID.randomUUID().toString()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/handovers/current").with(user("nurse").roles("NURSE"))
+                .param("departmentId", UUID.randomUUID().toString())).andExpect(status().isForbidden());
+        mvc.perform(get("/api/handovers/" + id + "/progress").with(user("nurse").roles("NURSE")))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(context.getBean(HandoverQueryService.class));
     }
 
     @Test
