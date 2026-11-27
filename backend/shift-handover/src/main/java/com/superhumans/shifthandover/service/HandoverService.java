@@ -284,12 +284,13 @@ public final class HandoverService {
         }
     }
 
-    void event(Actor actor, UUID id, int revision, String action, String reason) {
+    UUID event(Actor actor, UUID id, int revision, String action, String reason) {
         UUID eventId = UUID.randomUUID();
         jdbc.update("INSERT INTO handover_events (id, handover_id, revision, actor_id, actor_role, action, reason, occurred_at) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", eventId, id, revision, actor.id(), actor.role(),
                 action, reason, Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_notifications (event_id) VALUES (?)", eventId);
+        return eventId;
     }
 
     private static void validate(Command command) {

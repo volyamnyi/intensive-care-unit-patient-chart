@@ -16,6 +16,7 @@ import com.superhumans.shifthandover.service.HandoverService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverClinicalService;
+import com.superhumans.shifthandover.service.HandoverAmendmentService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +44,7 @@ class HandoverControllerTest {
     private UserRepository users;
     private HandoverAuthorityService authority;
     private HandoverClinicalService clinical;
+    private HandoverAmendmentService amendments;
     private final UUID id = UUID.randomUUID();
 
     @Configuration
@@ -54,6 +56,10 @@ class HandoverControllerTest {
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean HandoverAuthorityService authority() { return mock(HandoverAuthorityService.class); }
         @Bean HandoverClinicalService clinical() { return mock(HandoverClinicalService.class); }
+        @Bean HandoverAmendmentService amendments() { return mock(HandoverAmendmentService.class); }
+        @Bean HandoverAmendmentController amendmentController(HandoverAmendmentService amendments, UserRepository users) {
+            return new HandoverAmendmentController(amendments, new HandoverUserContext(users));
+        }
         @Bean HandoverClinicalController clinicalController(HandoverClinicalService clinical, UserRepository users) {
             return new HandoverClinicalController(clinical, new HandoverUserContext(users));
         }
@@ -83,6 +89,7 @@ class HandoverControllerTest {
         users = context.getBean(UserRepository.class);
         authority = context.getBean(HandoverAuthorityService.class);
         clinical = context.getBean(HandoverClinicalService.class);
+        amendments = context.getBean(HandoverAmendmentService.class);
         when(users.findByLogin("doctor")).thenReturn(Optional.of(User.builder()
                 .id(11L).login("doctor").role(UserRole.DOCTOR).deleted(false).build()));
         when(users.findByLogin("admin")).thenReturn(Optional.of(User.builder()
@@ -234,5 +241,44 @@ class HandoverControllerTest {
 
     private String mutationBody() {
         return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":3,\"revision\":1}";
+    }
+
+    @Test
+    void amendmentCreationUsesSessionAuthorAndExplicitOriginalRevision() throws Exception {
+        UUID amendment = UUID.randomUUID();
+        when(amendments.create(any(), eq(id), any())).thenReturn(new HandoverAmendmentService.Result(amendment, 0, "DRAFT"));
+        mvc.perform(post("/api/handovers/" + id + "/amendments").with(user("doctor").roles("DOCTOR"))
+                .contentType(MediaType.APPLICATION_JSON).content(amendmentBody()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(amendment.toString()));
+        verify(amendments).create(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id),
+                org.mockito.ArgumentMatchers.argThat(input -> input.originalRevision() == 1
+                        && input.expectedHandoverVersion() == 6));
+    }
+
+    @Test
+    void amendmentPersonalActionsDoNotInheritPrimaryAdministrativeOverride() throws Exception {
+        mvc.perform(post("/api/handovers/" + id + "/amendments").with(user("nurse").roles("NURSE"))
+                .contentType(MediaType.APPLICATION_JSON).content(amendmentBody())).andExpect(status().isForbidden());
+        mvc.perform(post("/api/handovers/" + id + "/amendments/" + UUID.randomUUID() + "/acknowledge")
+                .with(user("admin").roles("ADMINISTRATOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":1}"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(amendments);
+    }
+
+    @Test
+    void amendmentConflictUsesSafeDomainErrorResponse() throws Exception {
+        UUID amendment = UUID.randomUUID();
+        when(amendments.acknowledge(any(), eq(id), eq(amendment), any()))
+                .thenThrow(new HandoverFailure(409, "VERSION_CONFLICT", "Доповнення змінилося."));
+        mvc.perform(post("/api/handovers/" + id + "/amendments/" + amendment + "/acknowledge")
+                .with(user("doctor").roles("DOCTOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":1}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+    }
+
+    private String amendmentBody() {
+        return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedHandoverVersion\":6,"
+                + "\"originalRevision\":1,\"content\":\"Synthetic amendment\",\"reason\":\"Late data\"}";
     }
 }

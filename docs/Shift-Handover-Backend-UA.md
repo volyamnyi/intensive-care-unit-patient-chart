@@ -1,6 +1,11 @@
 # Передача чергування — початок backend #479
 
-27.11.2026. **Часткова реалізація, не готова функціональність підтвердження.**
+27.11.2026. **Часткова реалізація фаз #479/#480/#482; не production rollout.**
+
+**Актуальний стан:** ручний backend-цикл підтвердження, картки/перегляди,
+персональні повноваження та окремі доповнення вже реалізовані й перевірені.
+Нижче збережено хронологію зрізів; їхні ранні обмеження замінені наступними
+розділами. Повна фаза, робочий UI і production rollout ще не завершені.
 
 ## Реалізовано
 
@@ -351,3 +356,76 @@ append-only reviews. Старі застосовані changesets не змін�
 
 #479/#480 лишаються відкритими: це робочий ручний backend-шлях, а не завершення
 автоматичної клінічної інтеграції чи клінічне/юридичне приймання пілоту.
+
+## #479 HO-05 / основа #482: окремі доповнення завершеної передачі
+
+`HandoverAmendmentService` / `HandoverAmendmentController` реалізують SC-06:
+
+- Автор — призначений outgoing DOCTOR/HOD із чинним scope, фактична особа
+  визначається через сесію. Створення лише для `COMPLETED` та її прийнятої
+  revision; причина обов'язкова (до 500), content непорожній (до 20000).
+- Окремі amendment UUID/version/status: `DRAFT → SUBMITTED → ACKNOWLEDGED`.
+  Автор редагує лише DRAFT. SUBMITTED text/reason/submittedAt незмінні.
+  ACKNOWLEDGED повністю незмінне; DELETE API немає.
+- За замовчуванням відповідальний за ознайомлення — primary incoming doctor.
+  Підтверджує власною дією саме призначений чинний DOCTOR/HOD; самопідтвердження
+  автором і підпис від імені відсутнього не допускаються.
+- Недоступного відповідального можна явно перепризначити до ACKNOWLEDGED:
+  чинний scoped `managesAssignments`, причина, інший активний лікар цього
+  відділення. Зберігається before/after відповідального й фактичний автор зміни.
+  Це **не** зміна primary recipient і **не** підтвердження від його імені.
+- Адміністративний exception для двох primary confirmations не розширюється
+  автоматично на особисте ознайомлення з amendment. Technical ADMIN не авторує
+  клінічне доповнення й не виконує personal acknowledge. Якщо має scope доступу
+  до цієї передачі та окреме assignment authority, може перепризначити лікаря.
+- Primary handover row **не UPDATE-иться**: версія/status/acceptedAt/recipient,
+  frozen revision/source/cards та primary confirmations не змінюються.
+  Нові amendment events/queue додаються окремо.
+- Mutation + mandatory event + queue + protected before/after history + replay
+  result — одна handover transaction. Повтор requestKey/payload повертає старий
+  Result; інший payload → 409. Expected version — CAS та parent-row serialization.
+  Після помилки під час acknowledge не залишається часткового підтвердження.
+
+### Маршрути від `/api/handovers/{id}/amendments`
+
+| Метод | Шлях | Body / результат |
+|---|---|---|
+| POST | порожній | `{requestKey,expectedHandoverVersion,originalRevision,content,reason}` → `{id,version,status}` |
+| GET | порожній | `?page=0&size=20`, size 1–100; стабільне createdAt/id сортування, items/total |
+| GET | `/{amendment}` | Scope-bound деталі, автор/роль/причина/відповідальний/status і серверні timestamps |
+| PATCH | `/{amendment}` | `{requestKey,expectedVersion,content,reason}` — лише чернетка автора |
+| POST | `/{amendment}/submit` | `{requestKey,expectedVersion}` — особиста дія автора |
+| POST | `/{amendment}/acknowledge` | `{requestKey,expectedVersion}` — призначений відповідальний |
+| POST | `/{amendment}/recipient-assignments` | `{requestKey,expectedVersion,responsibleDoctorId,reason}` — scoped assignment authority |
+
+Після створення кожна мутація використовує **версію доповнення**, не primary
+version. Усі IDs перевіряються в парі parent/amendment; чужий scope/ID → 404.
+Створення перевіряє вихідну revision і primary version; draft amendments
+не означають reopening незмінної завершеної передачі.
+
+Нова схема: `006-amendments.sql`, changesets **16–18**. Окремі lifecycle,
+replay та protected before/after history tables; історія пов'язана з mandatory
+event IDs. PostgreSQL triggers захищають submitted/acknowledged evidence
+та історію/replay від UPDATE/DELETE; не є захистом від DB-owner/DDL.
+
+### Перевірки
+
+- **65/65 handover tests**, включно з **15 HTTP/security**;
+  ICU adapter **2/2**, ArchUnit **10/10** — разом **77**, без пропусків.
+- H2: lifecycle, незмінні primary row/revision/acceptedAt, повтори/conflicts,
+  pagination/IDOR/reason, scoped reassignment/actual replacement identity;
+  rollback CREATE при event/queue/history/journal failure; rollback ACK
+  без збереження підпису/споживання requestKey та успішний retry.
+- PostgreSQL: повний amendment lifecycle із real manual primary guard,
+  rewrite submitted content заборонений DB trigger; reassignment → actual new
+  doctor; concurrent ACK → один success / один 409; ACK journal failure
+  відкочує стан до SUBMITTED. Original primary/revision/time не змінені.
+  ACK evidence/history UPDATE/DELETE негативно перевірено.
+- PostgreSQL **18 changesets**, H2 **14**; reapply без змін. Старі застосовані
+  SQL не редагувалися. Checkstyle / handover JaCoCo floor — успішно.
+  `mvn -pl app -am clean package -DskipTests` — успішно.
+
+Основний UI, PDF із обраними доповненнями та доставка повідомлень ще попереду.
+Немає автоматичного завершення/прихованого підтвердження; PENDING queue — не
+доказ доставки. Formal/КЕП/retention рішення не підміняються цією реалізацією.
+Це частина #479/#482, issues не закриті; full regression/CI/deploy не запускалися.
