@@ -11,6 +11,19 @@
 
 Персональні гранти збережені в історії, але більше не блокують дії завідувача чи адміністратора.
 
+## Локальний запуск (не production)
+
+1. Створити окрему БД: `createdb -h 127.0.0.1 -U postgres my_fullstack_handover`.
+2. У run-конфігурації backend задати:
+   - `APP_HANDOVER_ENABLED=true`
+   - `APP_HANDOVER_DATASOURCE_URL=jdbc:postgresql://localhost:5432/my_fullstack_handover`
+   - `APP_HANDOVER_DATASOURCE_USERNAME=postgres`
+   - `APP_HANDOVER_DATASOURCE_PASSWORD=` (порожній для локального trust-auth)
+3. Перезапустити backend — Liquibase створить 45 changesets у цій БД.
+4. Відкрити `http://localhost:5173/shift-handover`.
+
+Без `APP_HANDOVER_ENABLED=true` контролери модуля не реєструються, і сторінка отримає `404` на `/api/handovers/departments`. Якщо БД немає, backend не стартує з увімкненим модулем.
+
 ## Перед початком
 
 - Визначити відповідальних за клінічне приймання, підтримку та рішення про запуск.
