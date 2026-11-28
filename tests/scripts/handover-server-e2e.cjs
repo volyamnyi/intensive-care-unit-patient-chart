@@ -146,7 +146,7 @@ async function main() {
   });
   const id = state.id;
   await ok(nurse.cookie, 'GET', `/handovers/${id}`, undefined, 403);
-  await ok(admin.cookie, 'GET', `/handovers/${id}`, undefined, 404);
+  await ok(admin.cookie, 'GET', `/handovers/${id}`);
   await ok(outsider.cookie, 'GET', `/handovers/${id}`, undefined, 403);
   await ok(hod.cookie, 'GET', `/handovers/${id}`, undefined, 404);
   await ok(null, 'GET', `/handovers/${id}`, undefined, 401);
@@ -163,7 +163,6 @@ async function main() {
     revision: beforeEdits.handover.revision }, episodeId, inclusionReason: 'PPR', content: { state: 'Synthetic' } };
   await ok(incoming.cookie, 'PUT', `/handovers/${id}/draft/patients`, forbiddenEdit, 403);
   await ok(nurse.cookie, 'PUT', `/handovers/${id}/draft/patients`, forbiddenEdit, 403);
-  await ok(admin.cookie, 'PUT', `/handovers/${id}/draft/patients`, forbiddenEdit, 403);
   const unchanged = await ok(outgoing.cookie, 'GET', `/handovers/${id}`);
   assert.equal(unchanged.handover.status, 'DRAFT');
   assert.equal(unchanged.handover.version, beforeEdits.handover.version);
@@ -420,16 +419,17 @@ async function main() {
     provenance: 'Synthetic verified ward journal', reason: 'Synthetic manual count',
   });
   assert.equal(attested.authorId, outgoing.id);
-  await ok(admin.cookie, 'POST', `/handovers/${materialId}/statistics/attestations`, {
+  const adminAttested = await ok(admin.cookie, 'POST', `/handovers/${materialId}/statistics/attestations`, {
     requestKey: randomUUID(), metricCode: 'DISCHARGES', value: 9, asOf: new Date().toISOString(),
-    provenance: 'Synthetic unauthorized', reason: 'Synthetic unauthorized',
-  }, 403);
+    provenance: 'Synthetic administrator provenance', reason: 'Administrator acts without additional authority',
+  });
+  assert.equal(adminAttested.authorId, admin.id);
   const attestedSummary = await ok(outgoing.cookie, 'GET', `/handovers/${materialId}/statistics`);
   const discharge = attestedSummary.metrics.find(metric => metric.code === 'DISCHARGES');
   assert.equal(discharge.status, 'MANUAL_ATTESTED');
-  assert.equal(discharge.value, 2);
-  assert.equal(discharge.authorId, outgoing.id);
-  assert.equal(discharge.provenance, 'Synthetic verified ward journal');
+  assert.equal(discharge.value, 9);
+  assert.equal(discharge.authorId, admin.id);
+  assert.equal(discharge.provenance, 'Synthetic administrator provenance');
   const completedView = await ok(reauthenticated.cookie, 'GET', `/handovers/${emptyId}`);
   let amendment = await ok(outgoing.cookie, 'POST', `/handovers/${emptyId}/amendments`, {
     requestKey: randomUUID(), expectedHandoverVersion: completedView.handover.version,

@@ -134,7 +134,7 @@ class HandoverStatisticsTest {
     }
 
     @Test
-    void manualFallbackKeepsAuthorAndProvenanceAndRejectsNonClinicalWriters() {
+    void manualFallbackKeepsAuthorAndProvenanceAndValidatesWritersAndValues() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         var attestation = new HandoverStatisticsService.Attestation(UUID.randomUUID(), "DISCHARGES", 3,
                 NOW.minusSeconds(3600), "Synthetic ward journal page 2", "Explicit manual count");
@@ -164,11 +164,12 @@ class HandoverStatisticsTest {
                         " ", "Blank provenance"))).status());
         assertEquals(404, assertThrows(HandoverFailure.class,
                 () -> service.attest(new HandoverService.Actor(99, "DOCTOR"), handover, attestation)).status());
-        new AdministrativeGrantService(jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC)).grant(10,
-                com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy.Role.ADMINISTRATOR,
-                10, department, NOW, NOW.plusSeconds(3600), "Synthetic administrative grant");
-        assertEquals(403, assertThrows(HandoverFailure.class, () -> service.attest(
-                new HandoverService.Actor(10, "ADMINISTRATOR"), handover, attestation)).status());
+        var adminAttestation = new HandoverStatisticsService.Attestation(UUID.randomUUID(), "DISCHARGES", 5, NOW,
+                "Synthetic administrator provenance", "Administrator acts without additional authority");
+        var adminView = service.attest(new HandoverService.Actor(10, "ADMINISTRATOR"), handover, adminAttestation);
+        assertEquals(10, adminView.authorId());
+        assertEquals("ADMINISTRATOR", adminView.authorRole());
+        assertEquals(5L, metric(service.summary(actor, handover), "DISCHARGES").value());
     }
 
     private HandoverStatisticsService.Metric metric(HandoverStatisticsService.Summary summary, String code) {

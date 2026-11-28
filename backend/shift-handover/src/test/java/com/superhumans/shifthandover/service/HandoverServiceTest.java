@@ -152,19 +152,13 @@ class HandoverServiceTest {
     }
 
     @Test
-    void explicitAdministratorMayConfirmBothSidesButRoleAloneMayNot() {
+    void administratorConfirmsBothSidesWithoutAdditionalGrantsWhileUnrelatedDoctorCannot() {
         act(outgoing, "EDIT");
         act(outgoing, "READY");
         var admin = new HandoverService.Actor(10, "ADMINISTRATOR");
-        assertFailure(404, () -> service.execute(admin, current.id(), command("SUBMIT", true, true, "Reason")));
-        AdministrativeGrantService grants = new AdministrativeGrantService(jdbc, tx, clock);
-        UUID grant = grants.grant(10, AdministrativeConfirmationPolicy.Role.ADMINISTRATOR,
-                10, department, clock.instant(), clock.instant().plusSeconds(3600), "Approved");
+        assertFailure(404, () -> service.execute(new HandoverService.Actor(99, "DOCTOR"), current.id(),
+                command("SUBMIT", true, false, "")));
         current = service.execute(admin, current.id(), command("SUBMIT", true, true, "Administrative outgoing"));
-        grants.revoke(10, AdministrativeConfirmationPolicy.Role.ADMINISTRATOR, grant, 0, "Revoked");
-        assertFailure(404, () -> service.execute(admin, current.id(), command("ACCEPT", true, true, "Administrative incoming")));
-        grants.grant(10, AdministrativeConfirmationPolicy.Role.ADMINISTRATOR,
-                10, department, clock.instant(), clock.instant().plusSeconds(3600), "Approved again");
         current = service.execute(admin, current.id(), command("ACCEPT", true, true, "Administrative incoming"));
         assertEquals("COMPLETED", current.status());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations "

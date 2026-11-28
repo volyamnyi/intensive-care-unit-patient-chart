@@ -47,7 +47,7 @@ public final class HandoverTaskService {
         return tx.execute(status -> {
             var row = core.row(handoverId, true);
             core.access(actor, row);
-            if (actor.id() != row.outgoing() || !HandoverService.editable(row) || revision != row.revision()) {
+            if (!core.mayActAsOutgoing(actor, row) || !HandoverService.editable(row) || revision != row.revision()) {
                 throw failure(422, "DOCUMENT_LOCKED", "Tasks editable only by outgoing before submit.");
             }
             UUID taskId = input.taskId() == null ? UUID.randomUUID() : input.taskId();
@@ -87,7 +87,7 @@ public final class HandoverTaskService {
             UUID handoverId = jdbc.queryForObject("SELECT handover_id FROM handover_tasks WHERE task_id = ?", UUID.class, taskId);
             var row = core.row(handoverId, true);
             core.access(actor, row);
-            if (actor.id() != row.outgoing() || !HandoverService.editable(row)) {
+            if (!core.mayActAsOutgoing(actor, row) || !HandoverService.editable(row)) {
                 throw failure(422, "DOCUMENT_LOCKED", "Task changes require outgoing before submit.");
             }
             if (input == null || input.expectedVersion() < 0 || !List.of("SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED", "UNKNOWN")

@@ -4,6 +4,7 @@
 --comment Explicit manual statistic fallback with real author and provenance; never presented as an automatic source.
 CREATE TABLE handover_statistic_attestations (
     id UUID PRIMARY KEY,
+    attestation_seq BIGSERIAL,
     handover_id UUID NOT NULL REFERENCES handovers(id),
     department_id UUID NOT NULL,
     metric_code VARCHAR(64) NOT NULL

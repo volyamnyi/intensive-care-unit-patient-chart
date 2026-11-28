@@ -55,8 +55,9 @@ public final class HandoverPprService {
         }
         String hash = hash(episodeId + "|" + input);
         return tx.execute(status -> {
-            if (!List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                    || !core.departmentAccess(actor, episode.departmentId())) {
+            if (!("ADMINISTRATOR".equals(actor.role())
+                    || List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                    && core.departmentAccess(actor, episode.departmentId()))) {
                 throw new HandoverFailure(404, "NOT_FOUND", "Епізод не знайдено у доступному відділенні.");
             }
             var previous = jdbc.query("SELECT * FROM handover_ppr_events WHERE actor_id = ? AND request_key = ?",

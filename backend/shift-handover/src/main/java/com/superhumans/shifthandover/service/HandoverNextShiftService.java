@@ -38,7 +38,11 @@ public final class HandoverNextShiftService {
         return tx.execute(status -> {
             var original = core.row(originalId, true);
             core.access(actor, original);
-            if (!core.member(actor.id(), original.department(), true)) {
+            if (!("ADMINISTRATOR".equals(actor.role())
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role())
+                            && core.member(actor.id(), original.department(), false)
+                    || "DOCTOR".equals(actor.role())
+                            && core.member(actor.id(), original.department(), true))) {
                 throw new HandoverFailure(403, "FORBIDDEN", "Assignment authority required.");
             }
             String hash = hash(input);

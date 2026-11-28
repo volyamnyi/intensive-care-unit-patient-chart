@@ -53,7 +53,7 @@ public final class HandoverAmendmentService {
         return command(actor, parent, input.requestKey(),
                 hash("CREATE", input.expectedHandoverVersion(), input.originalRevision(), input.content(), input.reason()),
                 "AMENDMENT_CREATE", input.reason(), row -> {
-                    author(actor, row.outgoing());
+                    author(actor, row, row.outgoing());
                     if (row.version() != input.expectedHandoverVersion() || row.revision() != input.originalRevision()) {
                         throw conflict();
                     }
@@ -71,7 +71,7 @@ public final class HandoverAmendmentService {
         return command(actor, parent, input.requestKey(), hash("EDIT", id, input.expectedVersion(), input.content(), input.reason()),
                 "AMENDMENT_EDIT", input.reason(), row -> {
                     View amendment = locked(parent, id, input.expectedVersion());
-                    author(actor, amendment.authorId());
+                    author(actor, row, amendment.authorId());
                     state(amendment, "DRAFT");
                     updated(jdbc.update("UPDATE handover_amendments SET content = ?, reason = ?, version = version + 1 "
                             + "WHERE id = ? AND version = ?", input.content(), input.reason().trim(), id, input.expectedVersion()));
@@ -84,7 +84,7 @@ public final class HandoverAmendmentService {
         return command(actor, parent, input.requestKey(), hash("SUBMIT", id, input.expectedVersion()),
                 "AMENDMENT_SUBMIT", null, row -> {
                     View amendment = locked(parent, id, input.expectedVersion());
-                    author(actor, amendment.authorId());
+                    author(actor, row, amendment.authorId());
                     state(amendment, "DRAFT");
                     updated(jdbc.update("UPDATE handover_amendments SET status = 'SUBMITTED', submitted_at = ?, "
                             + "version = version + 1 WHERE id = ? AND version = ?", Timestamp.from(clock.instant()), id, input.expectedVersion()));
@@ -97,9 +97,12 @@ public final class HandoverAmendmentService {
                 "AMENDMENT_ACKNOWLEDGE", null, row -> {
                     View amendment = locked(parent, id, input.expectedVersion());
                     state(amendment, "SUBMITTED");
-                    if (actor.id() != amendment.responsibleDoctorId() || actor.id() == amendment.authorId()
-                            || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                            || !core.member(actor.id(), row.department(), false)) {
+                    if (!("ADMINISTRATOR".equals(actor.role())
+                            || "HEAD_OF_DEPARTMENT".equals(actor.role()) && actor.id() != amendment.authorId()
+                                    && core.member(actor.id(), row.department(), false)
+                            || "DOCTOR".equals(actor.role()) && actor.id() == amendment.responsibleDoctorId()
+                                    && actor.id() != amendment.authorId()
+                                    && core.member(actor.id(), row.department(), false))) {
                         throw failure(403, "FORBIDDEN", "Доповнення підтверджує призначений відповідальний лікар.");
                     }
                     updated(jdbc.update("UPDATE handover_amendments SET status = 'ACKNOWLEDGED', acknowledged_by = ?, "
@@ -113,8 +116,11 @@ public final class HandoverAmendmentService {
         reason(input.reason());
         return command(actor, parent, input.requestKey(), hash("ASSIGN", id, input.expectedVersion(),
                 input.responsibleDoctorId(), input.reason()), "AMENDMENT_ASSIGN", input.reason(), row -> {
-                    if (!List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "ADMINISTRATOR").contains(actor.role())
-                            || !core.member(actor.id(), row.department(), true)) {
+                    if (!("ADMINISTRATOR".equals(actor.role())
+                            || "HEAD_OF_DEPARTMENT".equals(actor.role())
+                                    && core.member(actor.id(), row.department(), false)
+                            || "DOCTOR".equals(actor.role())
+                                    && core.member(actor.id(), row.department(), true))) {
                         throw failure(403, "FORBIDDEN", "Немає повноважень призначати відповідального.");
                     }
                     View amendment = locked(parent, id, input.expectedVersion());
@@ -224,10 +230,17 @@ public final class HandoverAmendmentService {
                 value.responsibleDoctorId(), value.responsibleDoctorId(), null, null);
     }
 
-    private static void author(HandoverService.Actor actor, long authorId) {
-        if (actor.id() != authorId || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
-            throw failure(403, "FORBIDDEN", "Доповнення створює та подає призначений лікар-автор.");
+    private void author(HandoverService.Actor actor, HandoverService.Row row, long authorId) {
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return;
         }
+        if ("HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), row.department(), false)) {
+            return;
+        }
+        if (actor.id() == authorId && "DOCTOR".equals(actor.role())) {
+            return;
+        }
+        throw failure(403, "FORBIDDEN", "Доповнення створює та подає призначений лікар-автор.");
     }
 
     private static void state(View value, String required) {

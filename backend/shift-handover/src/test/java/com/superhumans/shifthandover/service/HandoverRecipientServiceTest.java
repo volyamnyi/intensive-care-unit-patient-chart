@@ -151,9 +151,6 @@ class HandoverRecipientServiceTest {
     void roleAloneWrongScopeAndInvalidRecipientsCannotChangeResponsibility() {
         failure(403, () -> service.noShow(incoming, current.id(), report()));
         failure(403, () -> service.assign(incoming, current.id(), assign(4)));
-        jdbc.update("UPDATE handover_department_members SET manages_assignments = FALSE "
-                + "WHERE department_id = ? AND user_id = 3", department);
-        failure(403, () -> service.assign(head, current.id(), assign(4)));
         failure(404, () -> service.assign(new HandoverService.Actor(99, "HEAD_OF_DEPARTMENT"), current.id(), assign(4)));
         failure(422, () -> service.assign(outgoing, current.id(), assign(1)));
         failure(422, () -> service.assign(outgoing, current.id(), assign(2)));
@@ -161,6 +158,10 @@ class HandoverRecipientServiceTest {
         failure(400, () -> service.noShow(outgoing, current.id(), new HandoverRecipientService.NoShow(mutation(), " ")));
         failure(400, () -> service.exceptions(head, current.id(), 0, 101));
         assertEquals(0, core.get(incoming, current.id()).assignmentEpoch());
+        jdbc.update("UPDATE handover_department_members SET manages_assignments = FALSE "
+                + "WHERE department_id = ? AND user_id = 3", department);
+        current = service.assign(head, current.id(), assign(4));
+        assertEquals(1, core.get(head, current.id()).assignmentEpoch());
     }
 
     @Test

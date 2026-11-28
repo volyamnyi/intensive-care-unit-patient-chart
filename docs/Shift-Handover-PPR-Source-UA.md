@@ -6,7 +6,7 @@
 - Встановлення дозволене для `ACTIVE` епізоду, доступного у явно вказаному відділенні.
 - Модуль читає identity/version епізоду через `HandoverEpisodeReader`; ICU/MIS/LDAP не змінюються.
 - `PUT /api/handovers/ppr/{episodeId}`: `departmentId`, `requestKey`, `expectedSourceVersion`, `active`, `reason`.
-- Лише DOCTOR/HEAD_OF_DEPARTMENT із доступом до відділення можуть змінювати ознаку.
+- Лише DOCTOR/HEAD_OF_DEPARTMENT із доступом до відділення, а також ADMINISTRATOR без додаткових повноважень можуть змінювати ознаку.
 - `GET /api/handovers/ppr/{episodeId}/history?departmentId=…`: scoped append-only історія.
 - Немає історії → `UNKNOWN`, не `false`. Явне зняття має власного автора, причину, час і версію.
 - Повтор exact actor/request/content повертає первинну подію; інший payload або застаріла версія відхиляються.

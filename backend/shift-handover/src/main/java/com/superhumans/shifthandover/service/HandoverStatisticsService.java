@@ -83,8 +83,9 @@ public final class HandoverStatisticsService {
         return tx.execute(status -> {
             var row = core.row(handoverId, true);
             core.access(actor, row);
-            if (!Set.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                    || !core.member(actor.id(), row.department(), false)) {
+            if (!("ADMINISTRATOR".equals(actor.role())
+                    || Set.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                    && core.member(actor.id(), row.department(), false))) {
                 throw new HandoverFailure(403, "FORBIDDEN",
                         "Ручне значення статистики фіксує лікар цього відділення, не технічний адміністратор.");
             }
@@ -116,7 +117,7 @@ public final class HandoverStatisticsService {
 
     private Metric attestedOrUnavailable(UUID handoverId, String code, String label, String unit, String missingNote) {
         var rows = jdbc.query("SELECT metric_value, attested_for, provenance, author_id FROM handover_statistic_attestations "
-                        + "WHERE handover_id = ? AND metric_code = ? ORDER BY recorded_at DESC, id DESC LIMIT 1",
+                        + "WHERE handover_id = ? AND metric_code = ? ORDER BY recorded_at DESC, attestation_seq DESC LIMIT 1",
                 (rs, index) -> new Object[] {rs.getLong(1), rs.getTimestamp(2).toInstant(),
                         rs.getString(3), rs.getLong(4)}, handoverId, code);
         if (rows.isEmpty()) {

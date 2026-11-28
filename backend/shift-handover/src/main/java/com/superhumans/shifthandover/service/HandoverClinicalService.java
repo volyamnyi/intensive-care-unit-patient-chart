@@ -189,8 +189,7 @@ public final class HandoverClinicalService {
     }
 
     private void outgoing(HandoverService.Actor actor, HandoverService.Row row) {
-        if (actor.id() != row.outgoing() || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                || !core.member(actor.id(), row.department(), false)) {
+        if (!core.mayActAsOutgoing(actor, row)) {
             throw new HandoverFailure(403, "FORBIDDEN", "Зміст засвідчує призначений лікар, який здає зміну.");
         }
     }
@@ -199,8 +198,7 @@ public final class HandoverClinicalService {
         if (!"AWAITING_ACCEPTANCE".equals(row.status())) {
             throw new HandoverFailure(422, "BUSINESS_RULE", "Редакція ще не очікує прийняття.");
         }
-        if (!(actor.id() == row.incoming() && List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                && core.member(actor.id(), row.department(), false)) && !core.administrative(actor, row, true)) {
+        if (!core.mayActAsIncoming(actor, row)) {
             throw new HandoverFailure(403, "FORBIDDEN", "Немає повноважень приймача.");
         }
     }

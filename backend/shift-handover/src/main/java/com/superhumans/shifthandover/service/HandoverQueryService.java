@@ -133,7 +133,10 @@ public final class HandoverQueryService {
             if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
                 throw notFound();
             }
-            return new Capabilities(departmentId, core.member(actor.id(), departmentId, true),
+            return new Capabilities(departmentId,
+                    "ADMINISTRATOR".equals(actor.role())
+                            || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), departmentId, false)
+                            || "DOCTOR".equals(actor.role()) && core.member(actor.id(), departmentId, true),
                     List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role()));
         });
     }
@@ -210,15 +213,13 @@ public final class HandoverQueryService {
                 currentAttestation, actor.id(), row.assignmentEpoch()));
         var progress = new ReviewProgress(totalCards, reviewedCards, totalCards - reviewedCards, sourceAck);
 
-        boolean outgoing = actor.id() == row.outgoing();
-        boolean incoming = actor.id() == row.incoming();
-        boolean clinical = List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                && core.member(actor.id(), row.department(), false);
-        boolean assignmentAdmin = core.member(actor.id(), row.department(), true)
-                && List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "ADMINISTRATOR").contains(actor.role());
+        boolean outgoing = core.mayActAsOutgoing(actor, row);
+        boolean incoming = core.mayActAsIncoming(actor, row);
+        boolean assignmentAdmin = "ADMINISTRATOR".equals(actor.role())
+                || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), row.department(), false)
+                || "DOCTOR".equals(actor.role()) && core.member(actor.id(), row.department(), true);
         boolean editable = List.of("DRAFT", "RETURNED", "READY_TO_SUBMIT").contains(row.status());
         boolean completeness = completeness(row);
-        boolean administrative = core.administrative(actor, row, false);
         boolean awaiting = "AWAITING_ACCEPTANCE".equals(row.status());
         if ("COMPLETED".equals(row.status()) && assignmentAdmin) {
             allowed.add("NEXT_SHIFT");
@@ -238,24 +239,24 @@ public final class HandoverQueryService {
                     "Є неопрацьовані зміни джерела (" + pendingSourceChanges
                             + "). Застосуйте або явно відхиліть їх перед здачею/прийняттям."));
         }
-        if (editable && pendingSourceChanges > 0 && (clinical && outgoing || administrative)) {
+        if (editable && pendingSourceChanges > 0 && outgoing) {
             allowed.add("SOURCE_CHANGE_RESOLVE");
         }
 
-        if (clinical && outgoing && editable) {
+        if (outgoing && editable) {
             allowed.add("EDIT");
             if (checkReady(actor, row, issues)) {
                 allowed.add("READY");
             }
         }
-        if ("READY_TO_SUBMIT".equals(row.status()) && ((clinical && outgoing) || administrative)) {
+        if ("READY_TO_SUBMIT".equals(row.status()) && outgoing) {
             int before = issues.size();
             checkSources(actor, row, "SUBMIT", issues);
             if (checkCompleteness(row, issues) && issues.size() == before && pendingSourceChanges == 0) {
                 allowed.add("SUBMIT");
             }
         }
-        if (awaiting && (clinical && incoming || administrative)) {
+        if (awaiting && incoming) {
             if (!row.noShow()) {
                 var acceptIssues = new ArrayList<BlockingReason>();
                 checkSources(actor, row, "ACCEPT", acceptIssues);
@@ -265,29 +266,29 @@ public final class HandoverQueryService {
                 }
             }
         }
-        if (awaiting && clinical && incoming) {
+        if (awaiting && incoming) {
             allowed.add("RETURN");
         }
-        if (awaiting && clinical && outgoing) {
+        if (awaiting && outgoing) {
             allowed.add("WITHDRAW");
         }
-        if (awaiting && clinical && outgoing && !row.noShow()) {
+        if (awaiting && outgoing && !row.noShow()) {
             allowed.add("NO_SHOW");
         }
         if (awaiting && assignmentAdmin) {
             allowed.add("RECIPIENT_ASSIGN");
         }
-        if (clinical && incoming) {
+        if (incoming) {
             allowed.add("REVIEW");
             if (currentAttestation != null) {
                 allowed.add("SOURCE_ACK");
             }
         }
         // Existing completed handovers can receive separate, explicitly authorized amendments; primary stays immutable.
-        if ("COMPLETED".equals(row.status()) && clinical && outgoing) {
+        if ("COMPLETED".equals(row.status()) && outgoing) {
             allowed.add("AMEND");
         }
-        if ("COMPLETED".equals(row.status()) && clinical && incoming) {
+        if ("COMPLETED".equals(row.status()) && incoming) {
             allowed.add("AMEND_ACK");
         }
 

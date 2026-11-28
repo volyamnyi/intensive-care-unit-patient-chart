@@ -58,8 +58,10 @@ public final class HandoverService {
             throw failure(400, "VALIDATION_ERROR", "Некоректні параметри зміни.");
         }
         return tx.execute(status -> {
-            if (!List.of("ADMINISTRATOR", "HEAD_OF_DEPARTMENT", "DOCTOR").contains(actor.role())
-                    || !member(actor.id(), department, true)) {
+            boolean mayCreate = "ADMINISTRATOR".equals(actor.role())
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role()) && member(actor.id(), department, false)
+                    || "DOCTOR".equals(actor.role()) && member(actor.id(), department, true);
+            if (!mayCreate) {
                 throw denied();
             }
             if (!member(outgoing, department, false) || !member(incoming, department, false)) {
@@ -192,8 +194,14 @@ public final class HandoverService {
                 throw denied();
             }
             reason(command.reason());
-        } else if (actor.id() != assigned || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                || !member(actor.id(), row.department(), false)) {
+        } else if ("ADMINISTRATOR".equals(actor.role())) {
+            // Owner policy: administrator acts without additional authority.
+        } else if ("HEAD_OF_DEPARTMENT".equals(actor.role()) && member(actor.id(), row.department(), false)) {
+            // Owner policy: head of department acts without additional authority.
+        } else if ("DOCTOR".equals(actor.role()) && actor.id() == assigned
+                && member(actor.id(), row.department(), false)) {
+            // Doctor acts only within the personal assignment.
+        } else {
             throw denied();
         }
         switch (action) {
@@ -223,7 +231,7 @@ public final class HandoverService {
                                 + "SELECT handover_id, ?, task_id, patient_id, episode_id, source, action, due_at, due_condition, "
                                 + "responsible, status, reason, version, action FROM handover_tasks WHERE handover_id = ?",
                         row.revision(), row.id());
-                confirm(actor, row, command, assigned, "OUTGOING");
+                confirm(actor, row, command, assigned, "OUTGOING", command.administrative() || actor.id() != assigned);
                 return "AWAITING_ACCEPTANCE";
             case "ACCEPT":
                 state(row, "AWAITING_ACCEPTANCE");
@@ -237,7 +245,7 @@ public final class HandoverService {
                 requireNoPendingSourceChanges(row);
                 sources.verify(row.id(), row.revision(), action, actor.id());
                 // Required patient-card review verification belongs to the source adapter contract.
-                confirm(actor, row, command, assigned, "INCOMING");
+                confirm(actor, row, command, assigned, "INCOMING", command.administrative() || actor.id() != assigned);
                 return "COMPLETED";
             case "RETURN":
             case "WITHDRAW":
@@ -254,42 +262,62 @@ public final class HandoverService {
     }
 
     boolean departmentAccess(Actor actor, UUID department) {
-        return (List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role()) && member(actor.id(), department, false))
-                || administrative(actor, new Row(UUID.randomUUID(), department, LocalDate.now(), 0, 0, 0, 0,
-                        "DRAFT", 0, 0, false), false);
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return true;
+        }
+        return List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                && member(actor.id(), department, false);
     }
 
     boolean administrative(Actor actor, Row row, boolean lock) {
-        if (!List.of("ADMINISTRATOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
-            return false;
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return true;
         }
-        if ("HEAD_OF_DEPARTMENT".equals(actor.role()) && !member(actor.id(), row.department(), false)) {
-            return false;
-        }
-        // Shared grant row lock serializes revocation against confirmation until commit.
-        var grants = jdbc.query("SELECT user_id, department_id, valid_from, valid_until, revoked_at "
-                        + "FROM handover_administrative_grants WHERE user_id = ? AND department_id = ?"
-                        + (lock ? " FOR UPDATE" : ""),
-                (rs, index) -> new AdministrativeConfirmationPolicy.Grant(rs.getLong(1),
-                        rs.getObject(2, UUID.class), rs.getTimestamp(3).toInstant(),
-                        rs.getTimestamp(4).toInstant(), rs.getTimestamp(5) != null), actor.id(), row.department());
-        return grants.stream().anyMatch(grant -> AdministrativeConfirmationPolicy.permits(actor.id(),
-                AdministrativeConfirmationPolicy.Role.valueOf(actor.role()), row.department(), row.department(),
-                grant, clock.instant()));
+        return "HEAD_OF_DEPARTMENT".equals(actor.role())
+                && member(actor.id(), row.department(), false);
     }
 
-    private void confirm(Actor actor, Row row, Command command, long assigned, String side) {
+    /** Outgoing clinical actions: admin/head-of-department unrestricted in scope, doctor only personally assigned. */
+    boolean mayActAsOutgoing(Actor actor, Row row) {
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return true;
+        }
+        if ("HEAD_OF_DEPARTMENT".equals(actor.role())) {
+            return member(actor.id(), row.department(), false);
+        }
+        return "DOCTOR".equals(actor.role()) && actor.id() == row.outgoing()
+                && member(actor.id(), row.department(), false);
+    }
+
+    /** Incoming clinical actions: admin/head-of-department unrestricted in scope, doctor only personally assigned. */
+    boolean mayActAsIncoming(Actor actor, Row row) {
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return true;
+        }
+        if ("HEAD_OF_DEPARTMENT".equals(actor.role())) {
+            return member(actor.id(), row.department(), false);
+        }
+        return "DOCTOR".equals(actor.role()) && actor.id() == row.incoming()
+                && member(actor.id(), row.department(), false);
+    }
+
+    private void confirm(Actor actor, Row row, Command command, long assigned, String side,
+            boolean administrative) {
         jdbc.update("INSERT INTO handover_confirmations (id, handover_id, revision, side, actor_id, actor_role, "
                         + "replaced_doctor_id, administrative, reason, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 UUID.randomUUID(), row.id(), row.revision(), side, actor.id(), actor.role(), assigned,
-                command.administrative(), command.reason(), Timestamp.from(clock.instant()));
+                administrative, command.reason(), Timestamp.from(clock.instant()));
     }
 
     void access(Actor actor, Row row) {
-        if (!(List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                && member(actor.id(), row.department(), false)) && !administrative(actor, row, false)) {
-            throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return;
         }
+        if (List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                && member(actor.id(), row.department(), false)) {
+            return;
+        }
+        throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
     }
 
     boolean member(long userId, UUID department, boolean manages) {

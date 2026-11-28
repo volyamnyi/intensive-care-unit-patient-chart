@@ -50,9 +50,8 @@ public final class HandoverRecipientService {
         return core.contentCommand(actor, id, mutation.requestKey(), mutation.expectedVersion(), mutation.revision(),
                 hash("NO_SHOW", mutation.toString(), input.reason()), "RECIPIENT_NO_SHOW", input.reason(), row -> {
                     awaiting(row);
-                    if (actor.id() != row.outgoing() || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                            || !core.member(actor.id(), row.department(), false)) {
-                        throw failure(403, "FORBIDDEN", "Неприбуття фіксує лікар, який здає зміну.");
+                    if (!core.mayActAsOutgoing(actor, row)) {
+                        throw failure(403, "FORBIDDEN", "Неприбуття фіксує лікар, який здає зміну, або уповноважена особа.");
                     }
                     if (row.noShow()) {
                         throw failure(422, "BUSINESS_RULE", "Неприбуття вже зафіксовано.");
@@ -74,8 +73,11 @@ public final class HandoverRecipientService {
                 hash("ASSIGN_RECIPIENT", mutation.toString(), input.doctorId(), input.reason()),
                 "RECIPIENT_ASSIGN", input.reason(), row -> {
                     awaiting(row);
-                    if (!List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "ADMINISTRATOR").contains(actor.role())
-                            || !core.member(actor.id(), row.department(), true)) {
+                    boolean mayAssign = "ADMINISTRATOR".equals(actor.role())
+                            || "HEAD_OF_DEPARTMENT".equals(actor.role())
+                                    && core.member(actor.id(), row.department(), false)
+                            || "DOCTOR".equals(actor.role()) && core.member(actor.id(), row.department(), true);
+                    if (!mayAssign) {
                         throw failure(403, "FORBIDDEN", "Немає повноважень перепризначати приймача.");
                     }
                     users.requireDoctor(input.doctorId());
