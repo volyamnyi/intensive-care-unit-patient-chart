@@ -4,7 +4,7 @@
 
 ## Основні рішення
 
-- **Власники:** власник процесу = завідувач; клінічний власник = старший лікар; власник даних/безпеки = ADMIN; власник інтеграцій = system owner; bootstrap = `ADMINISTRATOR`; реальні IDs не вигадуються. Явні `handover_department_members`, `shift assignments`, `HandoverAdministrativeGrant`, `managesAssignments` є source of truth. `HOD` не отримує нічого автоматично; `ADMIN` не має глобального клінічного scope.
+- **Власники:** власник процесу = завідувач; клінічний власник = старший лікар; власник даних/безпеки = ADMIN; власник інтеграцій = system owner; bootstrap = `ADMINISTRATOR`; реальні IDs не вигадуються. Явні `handover_department_members`, `shift assignments`, `HandoverAdministrativeGrant`, `managesAssignments` є source of truth. HOD не отримує нічого автоматично; ADMIN не має глобального клінічного scope. **Оновлено D-16 (28.11.2026): HOD і ADMIN діють без додаткових грантів; див. розділ D-16.**
 - **Пілот:** surgery `departmentId=19` **лише кандидат**; реальний ICU UUID/MIS/MED mapping потрібно підтвердити даними. Неоднозначність блокує automatic linking; manual `UNAVAILABLE`, не guess. `patientId`, `episodeId`, `hospitalizationId`, `prescriptionListId`, `clinicalDayId`, `shiftId`, `eventId`, `taskId`, `revisionId` не вигадуються. `UNKNOWN` ≠ no-change/no-issue.
 - **SC-01…SC-08, S1/S2/S3:** повний original scope. S1 one handover, no patient confirmations; S2 full text/structured data and no auto-prescription; S3 layout no demo production. Clinical facts require original clinical data/source; no AI synthesis. Unknown = `UNAVAILABLE`/`UNKNOWN`, not 0/all-clear.
 - **Manual fallback:** explicit source provenance, actual author/time, known server `now`, clinical vs import time separately, no fabricated timestamps, no automatic source success. Existing `MANUAL_FALLBACK` + `UNAVAILABLE`. Late data = separate amendment, no rewrite confirmation. `UNKNOWN` source = blocking. Manual card completeness remains source attestation, not automatic proof complete chart.
@@ -26,3 +26,13 @@
 - **Ownership scope:** read-only `HandoverEpisodeReader`, no cross-feature repo/FK, no MIS/AD write. `USER` role separate. `LDAP/LOCAL` no effect on clinical permission. Session authoritative.
 - **D-10 `version/watermark`:** source id + revision + content version + `eventVersion`, source `receivedAt`, `attestedAt`, `frozenAt`, `acceptedAt`, `printedAt`, `occurredAt`, server timestamps, no naive local time. `UNKNOWN` no no-change.
 - **Other missing fields:** use bounded manual text + `UNAVAILABLE`, no invented clinical fields. `MedicalClearance`, `Consultation`, `Procedure`, `Evacuation`, `Reconstruction`, `SharedReview`, `UnfinishedTask`, `PatientRiskFlag`, `Patient`, `Episode`, `MedicalOrder`, `OrderExecution`, `LabResult`, `PatientStateAssessment`, `VitalSign`, `MedicalNote`, `HandoverSourceAttestation`, `HandoverReview`, `HandoverConfirmation`, `HandoverRevision`, `HandoverRecipientAssignment`, `HandoverException`, `HandoverAmendment`, `AuditEvent`, `ReportArtifact`, `HandoverTaskSnapshot` are source models; no claim every optional clinical table exists in production. 
+
+## D-16 — Модель доступу (рішення власника, 28.11.2026)
+
+Це рішення замінює попередні обмеження доступу в цьому документі, зокрема «HOD не отримує нічого автоматично; ADMIN не має глобального клінічного scope» та критерій AC-30.
+
+- **DOCTOR** — створює/редагує передачу свого відділення, переглядає, приймає та виконує клінічні дії **лише в межах персонального призначення/членства**; список відділень і керування призначеннями — **лише з персональним повноваженням** (`manages_assignments` для створення/перепризначення).
+- **HEAD_OF_DEPARTMENT** — у межах свого відділення створює, редагує, переглядає, приймає, перепризначає приймача й керує призначеннями; **клінічні дії доступні без додаткових повноважень**.
+- **ADMINISTRATOR** — **може все без додаткових повноважень** у будь-якому відділенні, включно з клінічними діями, статистикою та перепризначенням. Керує членством і персональними грантами.
+- Персональні гранти лишаються append-only історією, але більше не блокують HOD/ADMIN. Підтвердження зберігають фактичного автора, роль, причину й заміненого лікаря.
+- **AC-30 скасовано (N/A).** Наслідки для rollout: посилене логування адміністративних клінічних дій, обов'язкове навчання адміністраторів і перегляд матриці доступів перед пілотом. 
