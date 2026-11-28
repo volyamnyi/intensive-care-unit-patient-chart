@@ -28,6 +28,7 @@ public class HandoverStatisticsController {
     }
 
     @PostMapping("/attestations")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')")
     public HandoverStatisticsService.AttestationView attest(Authentication auth, @PathVariable UUID id,
             @RequestBody HandoverStatisticsService.Attestation request) {
         return service.attest(users.actor(auth), id, request);

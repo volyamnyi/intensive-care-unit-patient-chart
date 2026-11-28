@@ -423,7 +423,7 @@ async function main() {
   await ok(admin.cookie, 'POST', `/handovers/${materialId}/statistics/attestations`, {
     requestKey: randomUUID(), metricCode: 'DISCHARGES', value: 9, asOf: new Date().toISOString(),
     provenance: 'Synthetic unauthorized', reason: 'Synthetic unauthorized',
-  }, 404);
+  }, 403);
   const attestedSummary = await ok(outgoing.cookie, 'GET', `/handovers/${materialId}/statistics`);
   const discharge = attestedSummary.metrics.find(metric => metric.code === 'DISCHARGES');
   assert.equal(discharge.status, 'MANUAL_ATTESTED');
