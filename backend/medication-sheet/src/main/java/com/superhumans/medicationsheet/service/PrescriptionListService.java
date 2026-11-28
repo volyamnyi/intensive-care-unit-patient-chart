@@ -15,6 +15,7 @@ import com.superhumans.exception.DocumentLockedException;
 import com.superhumans.exception.ErrorCode;
 import com.superhumans.exception.NotFoundException;
 import com.superhumans.medicationsheet.repository.PrescriptionListRepository;
+import com.superhumans.mis.MisService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class PrescriptionListService {
 
     PrescriptionListRepository listRepository;
     DomainAuditEmitter auditEmitter;
+    MisService misService;
 
     @Transactional(readOnly = true)
     public List<PrescriptionList> getByPatient(Long patientId) {
@@ -75,6 +77,15 @@ public class PrescriptionListService {
         return list;
     }
 
+    private Long patientDepartment(Long patientId) {
+        try {
+            return misService.getPatient(patientId).map(com.superhumans.mis.dto.PatientDTO::getDepartmentId).orElse(null);
+        } catch (RuntimeException unavailable) {
+            log.warn("MIS patient department unavailable during prescription list creation: patientId={}", patientId);
+            return null;
+        }
+    }
+
     @Transactional
     public PrescriptionList create(Long patientId) {
         List<PrescriptionList> existing = listRepository.findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(patientId);
@@ -85,6 +96,7 @@ public class PrescriptionListService {
         }
         PrescriptionList list = PrescriptionList.builder()
                 .patientId(patientId)
+                .departmentId(patientDepartment(patientId))
                 .documentName("\u041B\u0438\u0441\u0442\u043E\u043A \u043B\u0456\u043A\u0430\u0440\u0441\u044C\u043A\u0438\u0445 \u043F\u0440\u0438\u0437\u043D\u0430\u0447\u0435\u043D\u044C")
                 .status("Saved")
                 .build();

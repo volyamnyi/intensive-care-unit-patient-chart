@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { NOT_AVAILABLE, operationalStatusLabel, sourceTypeLabel } from '@/lib/handoverLabels';
 
 export function HandoverSourcePanel({ handover, allowed, onChanged }: {
   handover: HandoverResult; allowed: string[]; onChanged: () => Promise<void>;
@@ -46,13 +47,13 @@ export function HandoverSourcePanel({ handover, allowed, onChanged }: {
   return <Card>
     <CardHeader><CardTitle>Походження та ознайомлення з джерелом</CardTitle></CardHeader>
     <CardContent className="space-y-3" aria-busy={busy}>
-      <p>Ручний резерв не є автоматичним підтвердженням повноти MIS. Атестація стосується лише фактично перевіреного складу поточної редакції.</p>
+      <p>Ручний резерв не є автоматичним підтвердженням повноти МІС. Атестація стосується лише фактично перевіреного складу поточної редакції.</p>
       <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Завантажити походження даних</Button>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {source && <div className="space-y-1 [overflow-wrap:anywhere]">
-        <p>Режим: {source.mode}; статистика: {source.statisticsStatus}</p>
-        <p>Атестація: {source.id ?? 'UNAVAILABLE'}; автор: {source.actorId || 'UNAVAILABLE'}; час: {source.attestedAt ?? 'UNAVAILABLE'}</p>
-        <p className="whitespace-pre-wrap">{source.provenance || 'UNAVAILABLE'}</p>
+        <p>Режим: {sourceTypeLabel(source.mode)}; статистика: {operationalStatusLabel(source.statisticsStatus)}</p>
+        <p>Атестація: {source.id ?? NOT_AVAILABLE}; автор: {source.actorId || NOT_AVAILABLE}; час: {source.attestedAt ?? NOT_AVAILABLE}</p>
+        <p className="whitespace-pre-wrap">{source.provenance || NOT_AVAILABLE}</p>
         <p>{source.warning}</p>
       </div>}
       {allowed.includes('EDIT') && <>

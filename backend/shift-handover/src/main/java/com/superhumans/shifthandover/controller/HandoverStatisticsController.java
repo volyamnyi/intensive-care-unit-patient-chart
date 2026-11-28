@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/handovers/{id}/statistics")
 @ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
-@PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
+@PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR','NURSE')")
 public class HandoverStatisticsController {
     private final HandoverStatisticsService service;
     private final HandoverUserContext users;
@@ -28,7 +28,7 @@ public class HandoverStatisticsController {
     }
 
     @PostMapping("/attestations")
-    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR','NURSE')")
     public HandoverStatisticsService.AttestationView attest(Authentication auth, @PathVariable UUID id,
             @RequestBody HandoverStatisticsService.Attestation request) {
         return service.attest(users.actor(auth), id, request);

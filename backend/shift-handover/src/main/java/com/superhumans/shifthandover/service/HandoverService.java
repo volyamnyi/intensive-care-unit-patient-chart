@@ -227,9 +227,9 @@ public final class HandoverService {
                         + "WHERE handover_id = ? AND revision = ?", Timestamp.from(clock.instant()),
                         row.id(), row.id(), row.revision());
                 jdbc.update("INSERT INTO handover_task_snapshots (handover_id, revision, task_id, patient_id, episode_id, "
-                                + "source, action, due_at, due_condition, responsible, status, reason, task_version, snapshot_json) "
-                                + "SELECT handover_id, ?, task_id, patient_id, episode_id, source, action, due_at, due_condition, "
-                                + "responsible, status, reason, version, action FROM handover_tasks WHERE handover_id = ?",
+                                + "prescription_list_id, source, action, due_at, due_condition, responsible, status, reason, risks, task_version, snapshot_json) "
+                                + "SELECT handover_id, ?, task_id, patient_id, episode_id, prescription_list_id, source, action, due_at, due_condition, "
+                                + "responsible, status, reason, risks, version, action FROM handover_tasks WHERE handover_id = ?",
                         row.revision(), row.id());
                 confirm(actor, row, command, assigned, "OUTGOING", command.administrative() || actor.id() != assigned);
                 return "AWAITING_ACCEPTANCE";
@@ -318,6 +318,29 @@ public final class HandoverService {
             return;
         }
         throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
+    }
+
+    /** Huddle narration is visible to nurses; clinical handover writes remain doctor-only. */
+    void huddleAccess(Actor actor, Row row) {
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return;
+        }
+        if (List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE").contains(actor.role())
+                && member(actor.id(), row.department(), false)) {
+            return;
+        }
+        throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
+    }
+
+    void huddleDepartmentAccess(Actor actor, UUID department) {
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return;
+        }
+        if (List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE").contains(actor.role())
+                && member(actor.id(), department, false)) {
+            return;
+        }
+        throw failure(404, "NOT_FOUND", "Відділення недоступне.");
     }
 
     boolean member(long userId, UUID department, boolean manages) {

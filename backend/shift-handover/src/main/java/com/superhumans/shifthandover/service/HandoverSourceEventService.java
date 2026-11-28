@@ -203,7 +203,7 @@ public final class HandoverSourceEventService {
                 || input.episodeId() == null && input.patientId() != null
                 || !Set.of("RECEIVED", "APPLIED", "REJECTED", "UNKNOWN", "UNAVAILABLE",
                         "CANCELLED", "CORRECTED").contains(status(input.status()))) {
-            throw new HandoverFailure(400, "VALIDATION_ERROR", "Invalid source event; no event is invented.");
+            throw new HandoverFailure(400, "VALIDATION_ERROR", "Некоректна подія джерела; події не вигадуються.");
         }
     }
 

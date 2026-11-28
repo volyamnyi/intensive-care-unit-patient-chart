@@ -82,7 +82,7 @@ public final class HandoverSourceChangeService {
                 || input.status() == null || !List.of("APPLIED", "DISMISSED").contains(input.status())
                 || input.reason() == null || input.reason().isBlank() || input.reason().length() > 1000) {
             throw new HandoverFailure(400, "VALIDATION_ERROR",
-                    "Потрібні ключ запиту, версія, редакція, статус APPLIED/DISMISSED і причина.");
+                    "Потрібні ключ запиту, версія, редакція, рішення про застосування або відхилення і причина.");
         }
         String hash = changeId + ":" + hash(input);
         return core.contentCommand(actor, handoverId, input.requestKey(), input.expectedVersion(), input.revision(),

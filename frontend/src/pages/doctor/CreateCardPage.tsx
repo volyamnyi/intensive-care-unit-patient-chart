@@ -4,13 +4,27 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert } from '@/components/ui/alert'
 import { episodeApi } from '../../api/icu';
+import { shiftHandoverApi, type HandoverDepartmentOption } from '../../api/shiftHandover';
 import PatientSearch from '../../components/common/PatientSearch'
 import type { PatientDto } from '../../types/core';
 
 export default function CreateCardPage() {
   useEffect(() => { document.title = 'ВАІТ — Нова карта' }, [])
+  useEffect(() => {
+    let active = true
+    shiftHandoverApi.departments()
+      .then(options => {
+        if (!active) return
+        setDepartments(options)
+        setDepartmentId(previous => previous || (options.length === 1 ? options[0].id : ''))
+      })
+      .catch(() => { if (active) setDepartments([]) })
+    return () => { active = false }
+  }, [])
   const navigate = useNavigate()
   const [selectedPatient, setSelectedPatient] = useState<PatientDto | null>(null)
+  const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([])
+  const [departmentId, setDepartmentId] = useState('')
   const [ward, setWard] = useState('')
   const [bedNumber, setBedNumber] = useState('')
   const [admissionDiagnosis, setAdmissionDiagnosis] = useState('')
@@ -18,9 +32,14 @@ export default function CreateCardPage() {
 
   const handleCreate = async () => {
     if (!selectedPatient) return
+    if (departments.length > 0 && !departmentId) {
+      setError('Оберіть відділення для передачі зміни')
+      return
+    }
     try {
       const res = await episodeApi.create({
         patientId: selectedPatient.id,
+        departmentId: departmentId || undefined,
         admissionDate: new Date().toISOString(),
         ward: ward || undefined,
         bedNumber: bedNumber || undefined,
@@ -71,6 +90,27 @@ export default function CreateCardPage() {
               <Input id="rhFactor" value={selectedPatient.rhFactor} readOnly />
             </div>
           </div>
+        </div>
+      )}
+      {selectedPatient && departments.length > 0 && (
+        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 mb-3">
+          <h2 className="font-rubik text-lg font-semibold mb-2 text-foreground">
+            Відділення для передачі зміни
+          </h2>
+          <label htmlFor="episode-department" className="text-sm font-medium text-muted-foreground mb-1 block">
+            Відділення
+          </label>
+          <select id="episode-department" value={departmentId}
+            onChange={event => setDepartmentId(event.target.value)}
+            className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Оберіть відділення</option>
+            {departments.map(option => <option key={option.id} value={option.id}>
+              {option.parentName ? `${option.parentName} → ${option.name}` : option.name}
+            </option>)}
+          </select>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Без відділення активний епізод не з’явиться у виборі передачі зміни.
+          </p>
         </div>
       )}
       {selectedPatient && (

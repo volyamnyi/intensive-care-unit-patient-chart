@@ -33,7 +33,7 @@ describe('HandoverSourceChanges', () => {
     vi.mocked(shiftHandoverApi.sourceChanges).mockResolvedValue([change]);
     render(<HandoverSourceChanges handover={handover} canResolve={false} onResolved={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Завантажити зміни джерел' }));
-    await screen.findByText(/EPISODE_CHANGED/);
+    await screen.findByText(/Змінено епізод/);
     expect(screen.queryByLabelText('Причина рішення')).not.toBeInTheDocument();
     expect(shiftHandoverApi.resolveSourceChange).not.toHaveBeenCalled();
   });

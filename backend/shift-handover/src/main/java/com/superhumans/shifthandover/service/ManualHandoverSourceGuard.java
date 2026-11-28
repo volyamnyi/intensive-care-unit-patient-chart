@@ -1,6 +1,7 @@
 package com.superhumans.shifthandover.service;
 
 import com.superhumans.handovercontract.HandoverEpisodeReader;
+import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -13,10 +14,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
     private final JdbcTemplate jdbc;
     private final Supplier<HandoverEpisodeReader> reader;
+    private final Supplier<HandoverPrescriptionDirectory> prescriptions;
 
     public ManualHandoverSourceGuard(JdbcTemplate jdbc, Supplier<HandoverEpisodeReader> reader) {
+        this(jdbc, reader, () -> null);
+    }
+
+    public ManualHandoverSourceGuard(JdbcTemplate jdbc, Supplier<HandoverEpisodeReader> reader,
+            Supplier<HandoverPrescriptionDirectory> prescriptions) {
         this.jdbc = jdbc;
         this.reader = reader;
+        this.prescriptions = prescriptions;
     }
 
     @Override
@@ -34,13 +42,23 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
             throw new HandoverFailure(409, "HANDOVER_SOURCE_CHANGED", "Ручний резерв застарів. Потрібне повторне засвідчення.");
         }
         var cards = jdbc.queryForList("SELECT * FROM handover_patient_snapshots WHERE handover_id = ? AND revision = ?", id, revision);
+        java.time.LocalDate handoverDate = jdbc.queryForObject("SELECT incoming_date FROM handovers WHERE id = ?",
+                java.time.LocalDate.class, id);
         Boolean noIssues = jdbc.queryForObject("SELECT no_issues FROM handover_revisions "
                 + "WHERE handover_id = ? AND revision = ?", Boolean.class, id, revision);
         if (cards.isEmpty() != Boolean.TRUE.equals(noIssues)) {
             throw new HandoverFailure(422, "BUSINESS_RULE", "Узгодьте склад карток і явну відмітку відсутності питань.");
         }
         for (var card : cards) {
-            HandoverClinicalContent.requireComplete((String) card.get("content"));
+            UUID listId = (UUID) card.get("prescription_list_id");
+            if (listId != null) {
+                HandoverClinicalContent.requireComplete((String) card.get("content"),
+                        (String) card.get("inclusion_reason"), handoverDate);
+                verifyPrescriptionList(card, listId);
+                continue;
+            }
+            HandoverClinicalContent.requireComplete((String) card.get("content"),
+                    (String) card.get("inclusion_reason"), handoverDate);
             HandoverEpisodeReader port = reader.get();
             if (port == null) {
                 throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Перевірка епізодів недоступна.");
@@ -70,6 +88,30 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
                 Boolean.class, attestation, actorId, epoch))) {
             throw new HandoverFailure(422, "HANDOVER_MANUAL_ACK_REQUIRED",
                     "Підтвердьте ознайомлення з походженням і обмеженнями ручного резерву.");
+        }
+    }
+
+    private void verifyPrescriptionList(java.util.Map<String, Object> card, UUID listId) {
+        HandoverPrescriptionDirectory directory = prescriptions.get();
+        if (directory == null) {
+            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
+                    "Джерело листків лікарських призначень недоступне.");
+        }
+        HandoverPrescriptionDirectory.ListSnapshot list;
+        try {
+            list = directory.load(listId).orElse(null);
+        } catch (RuntimeException unavailable) {
+            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
+                    "Джерело листків лікарських призначень тимчасово недоступне.");
+        }
+        if (list == null || "Finished".equals(list.status())) {
+            throw new HandoverFailure(409, "HANDOVER_SOURCE_CHANGED",
+                    "Листок лікарських призначень завершено або недоступний. Потрібна нова редакція.");
+        }
+        Number stored = (Number) card.get("prescription_list_version");
+        if (stored == null || stored.intValue() != list.version()) {
+            throw new HandoverFailure(409, "HANDOVER_SOURCE_CHANGED",
+                    "Листок лікарських призначень змінився. Оновіть картку перед здачею.");
         }
     }
 

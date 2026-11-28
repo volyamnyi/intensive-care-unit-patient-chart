@@ -8,6 +8,7 @@ import type { PatientDto } from '../../types/core';
 
 const mockNavigate = vi.fn();
 const mockCreate = vi.fn();
+const mockDepartments = vi.fn();
 const mockPatientSearch = vi.fn();
 
 vi.mock('react-router-dom', async () => {
@@ -17,6 +18,10 @@ vi.mock('react-router-dom', async () => {
 
 vi.mock('../../api/icu', () => ({
   episodeApi: { create: (...args: unknown[]) => mockCreate(...args) },
+}));
+
+vi.mock('../../api/shiftHandover', () => ({
+  shiftHandoverApi: { departments: (...args: unknown[]) => mockDepartments(...args) },
 }));
 
 vi.mock('../../components/common/PatientSearch', () => ({
@@ -55,6 +60,10 @@ function renderPage() {
 describe('CreateCardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDepartments.mockResolvedValue([{
+      id: 'd1', name: 'Хірургія', parentName: null, member: true, managesAssignments: true,
+      activeEpisodes: 1, lastHandoverDate: null,
+    }]);
   });
 
   it('renders the page title', () => {
@@ -118,6 +127,7 @@ describe('CreateCardPage', () => {
     await waitFor(() => {
       expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({
         patientId: 13372,
+        departmentId: 'd1',
         admissionDate: expect.any(String),
       }));
       expect(mockNavigate).toHaveBeenCalledWith('/icu/doctor/episode/ep-1');

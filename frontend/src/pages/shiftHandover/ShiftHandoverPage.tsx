@@ -27,11 +27,21 @@ import { HandoverAmendments } from '@/components/handover/HandoverAmendments';
 import { HandoverOperations } from '@/components/handover/HandoverOperations';
 import { HandoverMeetingSummary } from '@/components/handover/HandoverMeetingSummary';
 import { printPdfBlob } from '@/lib/printPdf';
-import { handoverStatusLabel } from '@/lib/handoverStatus';
+import {
+  NOT_AVAILABLE,
+  allowedActionLabel,
+  blockingReasonLabel,
+  dataFreshnessLabel,
+  handoverStatusLabel,
+  roleLabel,
+  sourceTypeLabel,
+} from '@/lib/handoverLabels';
 import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
 import { HandoverCreate } from '@/components/handover/HandoverCreate';
 import { HandoverPpr } from '@/components/handover/HandoverPpr';
 import { HandoverNotifications } from '@/components/handover/HandoverNotifications';
+import { HandoverAcceptanceBrief } from '@/components/handover/HandoverAcceptanceBrief';
+import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowEscalations';
 
 export default function ShiftHandoverPage() {
   const [department, setDepartment] = useState('');
@@ -66,7 +76,7 @@ export default function ShiftHandoverPage() {
       setDepartment(previous => previous || (options.length === 1 ? options[0].id : ''));
     } catch {
       setDepartments([]);
-      setDepartmentsError('Список відділень недоступний. Введення UUID вручну вимкнено; зверніться до адміністратора.');
+      setDepartmentsError('Список відділень недоступний. Введення ідентифікаторів вручну вимкнено; зверніться до адміністратора.');
     } finally {
       setLoadingDepartments(false);
     }
@@ -158,6 +168,12 @@ export default function ShiftHandoverPage() {
   const handover = current?.handover;
   const result = handover?.handover;
   const progress = current?.progress;
+  const departmentOption = departments.find(option => option.id === handover?.departmentId);
+  const departmentName = departmentOption
+    ? departmentOption.parentName ? `${departmentOption.parentName} → ${departmentOption.name}` : departmentOption.name
+    : 'Обране відділення';
+  const doctorName = (doctorId: number) => doctors.find(doctor => doctor.userId === doctorId)?.fullName
+    ?? `Лікар № ${doctorId}`;
   const mutation = (operation: string): HandoverMutation | null => result ? {
     requestKey: requestKeys.current.get(operation) ?? newRequestKey(operation, requestKeys.current),
     expectedVersion: result.version,
@@ -294,7 +310,7 @@ export default function ShiftHandoverPage() {
                 <option value="">{loadingDepartments ? 'Завантаження відділень…' : 'Оберіть відділення'}</option>
                 {departments.map(option => <option key={option.id} value={option.id}>
                   {option.parentName ? `${option.parentName} → ${option.name}` : option.name}
-                  {option.activeEpisodes != null ? ` · активних епізодів: ${option.activeEpisodes}` : ''}
+                  {option.activeEpisodes != null ? ` · активних листків: ${option.activeEpisodes}` : ''}
                 </option>)}
               </select>
             </div>
@@ -329,17 +345,17 @@ export default function ShiftHandoverPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle>Редакція {result.revision}</CardTitle>
                 <Badge variant="outline">{handoverStatusLabel(result.status)}</Badge>
-                <Badge variant="outline">version {result.version}</Badge>
-                {handover.noShow && <Badge variant="destructive">NO_SHOW</Badge>}
+                <Badge variant="outline">Версія {result.version}</Badge>
+                {handover.noShow && <Badge variant="destructive">Неприбуття</Badge>}
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p><span className="font-medium">ID:</span> {result.id}</p>
+              <p><span className="font-medium">Номер передачі:</span> {result.id}</p>
               <p><span className="font-medium">Дата вхідної зміни:</span> {handover.incomingDate}</p>
-              <p><span className="font-medium">Відділення:</span> {handover.departmentId}</p>
-              <p><span className="font-medium">Здається:</span> {handover.outgoingDoctorId}; <span className="font-medium">початковий приймач:</span> {handover.originalIncomingDoctorId}; <span className="font-medium">поточний:</span> {handover.incomingDoctorId}</p>
-              <p><span className="font-medium">assignmentEpoch:</span> {handover.assignmentEpoch}; <span className="font-medium">роль:</span> {current.role}</p>
-              <p className="whitespace-pre-wrap break-words"><span className="font-medium">Підсумок:</span> {handover.summary || 'UNAVAILABLE'}</p>
+              <p><span className="font-medium">Відділення:</span> {departmentName}</p>
+              <p><span className="font-medium">Здає:</span> {doctorName(handover.outgoingDoctorId)}; <span className="font-medium">початковий приймач:</span> {doctorName(handover.originalIncomingDoctorId)}; <span className="font-medium">поточний приймач:</span> {doctorName(handover.incomingDoctorId)}</p>
+              <p><span className="font-medium">Цикл призначення:</span> {handover.assignmentEpoch}; <span className="font-medium">роль:</span> {roleLabel(current.role)}</p>
+              <p className="whitespace-pre-wrap break-words"><span className="font-medium">Підсумок:</span> {handover.summary || NOT_AVAILABLE}</p>
               <p><span className="font-medium">Явне «без питань»:</span> {handover.noIssues ? 'так' : 'ні'}</p>
             </CardContent>
           </Card>
@@ -347,13 +363,13 @@ export default function ShiftHandoverPage() {
           <Card>
             <CardHeader><CardTitle>Прогрес і блокування</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              <p>Дії: {progress.allowedActions.length ? progress.allowedActions.join(', ') : 'немає доступних серверних дій'}</p>
+              <p>Доступні дії: {progress.allowedActions.length ? progress.allowedActions.map(allowedActionLabel).join(', ') : 'немає доступних серверних дій'}</p>
               <p>Картки: переглянуто {progress.reviewProgress.reviewedCards} з {progress.reviewProgress.totalCards}; не переглянуто {progress.reviewProgress.unreviewedCards}. Ознайомлення з джерелом: {progress.reviewProgress.sourceAcknowledged ? 'так' : 'ні'}.</p>
-              <p>Джерело: {progress.dataFreshness.sourceType}; стан {progress.dataFreshness.status}; автоматичне джерело: {progress.dataFreshness.manual ? 'ручний резерв' : 'UNAVAILABLE'}; contentVersion {progress.dataFreshness.contentVersion}.</p>
+              <p>Тип джерела: {sourceTypeLabel(progress.dataFreshness.sourceType)}; стан: {dataFreshnessLabel(progress.dataFreshness.status)}; автоматичне джерело: {progress.dataFreshness.manual ? 'ручний резерв' : NOT_AVAILABLE}; версія вмісту: {progress.dataFreshness.contentVersion}.</p>
               <p className="text-muted-foreground">{progress.dataFreshness.note}</p>
               {progress.blockingReasons.length === 0 ? <p>Немає повідомлених сервером блокерів. Окремі параметри дії та нова версія все одно перевіряються.</p> : (
                 <ul className="list-disc space-y-1 pl-5">
-                  {progress.blockingReasons.map(reason => <li key={`${reason.code}:${reason.message}`}><strong>{reason.code}</strong>: {reason.message}</li>)}
+                  {progress.blockingReasons.map(reason => <li key={`${reason.code}:${reason.message}`}><strong>{blockingReasonLabel(reason.code)}</strong>: {reason.message}</li>)}
                 </ul>
               )}
               <Button type="button" variant="outline" onClick={() => void refresh()} disabled={busy}>Оновити серверний стан</Button>
@@ -364,6 +380,10 @@ export default function ShiftHandoverPage() {
             canResolve={progress.allowedActions.includes('SOURCE_CHANGE_RESOLVE')} onResolved={refresh} />
           <HandoverActions key={`actions:${result.id}:${result.version}`} view={handover}
             allowed={progress.allowedActions} onChanged={refresh} />
+          <HandoverAcceptanceBrief handoverId={result.id} />
+          <HandoverNoShowEscalations handoverId={result.id}
+            canAcknowledge={current.role === 'HEAD_OF_DEPARTMENT' || current.role === 'ADMINISTRATOR'}
+            onChanged={refresh} />
           <HandoverPatients key={`patients:${result.id}:${result.version}`} handover={result} departmentId={loadedDepartment}
             canReview={progress.allowedActions.includes('REVIEW')} canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
           <HandoverSourcePanel key={`source:${result.id}:${result.version}`} handover={result}
@@ -386,7 +406,7 @@ export default function ShiftHandoverPage() {
                 <form className="space-y-3" onSubmit={noShow}>
                   <Label htmlFor="no-show-reason">Причина неприбуття</Label>
                   <Input id="no-show-reason" value={noShowReason} onChange={event => setNoShowReason(event.target.value)} maxLength={500} />
-                  <Button type="submit" disabled={busy || !noShowReason.trim()}>Зафіксувати NO_SHOW</Button>
+                  <Button type="submit" disabled={busy || !noShowReason.trim()}>Зафіксувати неприбуття</Button>
                 </form>
               </CardContent>
             </Card>
@@ -416,7 +436,7 @@ export default function ShiftHandoverPage() {
           <Card>
             <CardHeader><CardTitle>Підтверджені доповнення</CardTitle></CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-muted-foreground">Включайте лише явно обрані ACKNOWLEDGED. Чернетки й SUBMITTED не додаються.</p>
+              <p className="text-muted-foreground">Включайте лише явно обрані підтверджені доповнення. Чернетки й подані на ознайомлення не додаються.</p>
               {amendments.filter(item => item.status === 'ACKNOWLEDGED').length === 0 ? <p>Немає підтверджених доповнень.</p> : amendments.filter(item => item.status === 'ACKNOWLEDGED').map(item => (
                 <label key={item.id} className="flex min-h-11 items-start gap-2 rounded border p-2">
                   <input type="checkbox" checked={includedAmendments.has(item.id)} onChange={event => {
@@ -437,13 +457,13 @@ export default function ShiftHandoverPage() {
             <CardContent className="space-y-3">
               <Button type="button" onClick={() => void printPdf()} disabled={busy || result.status !== 'COMPLETED'}>Створити незмінний PDF</Button>
               <Button type="button" variant="outline" onClick={() => void draftPrint()} disabled={busy || result.status === 'COMPLETED'}>Друкувати чернетку (не прийнято)</Button>
-              <p className="text-sm text-muted-foreground">PDF доступний лише за підтвердженою revision; непідтверджені дані не додаються.</p>
+              <p className="text-sm text-muted-foreground">PDF доступний лише за підтвердженою редакцією; непідтверджені дані не додаються.</p>
               <p className="text-sm text-muted-foreground">Чернетка до прийняття має явне маркування «НЕ ПРИЙНЯТО» і не створює артефакт звіту.</p>
               {reports.length === 0 ? <p>Немає створених PDF.</p> : <ul className="space-y-3">{reports.map(report => <li key={report.id} className="break-words">
-                {report.fileName}; revision {report.revision}; {report.printedAt}; SHA-256 {report.pdfSha256}
+                {report.fileName}; редакція {report.revision}; {report.printedAt}; контрольна сума SHA-256: {report.pdfSha256}
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void existingReport(report, false)}>Завантажити PDF {report.id}</Button>
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void existingReport(report, true)}>Друкувати PDF {report.id}</Button>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void existingReport(report, false)}>Завантажити PDF</Button>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void existingReport(report, true)}>Друкувати PDF</Button>
                 </div>
               </li>)}</ul>}
             </CardContent>
@@ -452,7 +472,7 @@ export default function ShiftHandoverPage() {
       ) : null}
 
       {archive && <HandoverArchive key={`${loadedDepartment}:${archive.total}:${result?.version ?? ''}`}
-        departmentId={loadedDepartment} initial={archive} onOpen={openArchive} />}
+        departmentId={loadedDepartment} departmentName={departmentName} initial={archive} onOpen={openArchive} />}
       {loadedDepartment && <HandoverOperations key={loadedDepartment} departmentId={loadedDepartment} />}
       {handover && <HandoverMeetingSummary key={`summary:${handover.handover.id}`} handoverId={handover.handover.id}
         canAttest={current?.role === 'DOCTOR' || current?.role === 'HEAD_OF_DEPARTMENT'} />}

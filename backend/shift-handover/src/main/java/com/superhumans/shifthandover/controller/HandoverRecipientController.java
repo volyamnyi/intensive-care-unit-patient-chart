@@ -47,4 +47,17 @@ public class HandoverRecipientController {
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return service.assignments(users.actor(auth), id, page, size);
     }
+
+    @GetMapping("/no-show/escalations")
+    public java.util.List<HandoverRecipientService.EscalationView> escalations(Authentication auth,
+            @PathVariable UUID id) {
+        return service.escalations(users.actor(auth), id);
+    }
+
+    @PostMapping("/no-show/escalations/{escalationId}/acknowledge")
+    @PreAuthorize("hasAnyRole('HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
+    public HandoverRecipientService.EscalationView acknowledge(Authentication auth, @PathVariable UUID id,
+            @PathVariable UUID escalationId) {
+        return service.acknowledge(users.actor(auth), id, escalationId);
+    }
 }

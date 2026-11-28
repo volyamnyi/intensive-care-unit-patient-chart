@@ -5,10 +5,72 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class HandoverClinicalContentTest {
+    @Test
+    void stablePatientUsesMinimalFieldsAndSpecialAttentionUsesFullChain() {
+        var minimal = new java.util.HashMap<String, String>();
+        minimal.put("state", "Стабільний стан (синтетичний тест)");
+        minimal.put("unresolved", "Немає невирішених питань (синтетичний тест)");
+        minimal.put("next", "Продовжити спостереження (синтетичний тест)");
+        HandoverClinicalContent.CONDITIONAL.forEach(key -> minimal.put(key + "Applicability", "NOT_APPLICABLE"));
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(minimal));
+
+        minimal.put("attentionApplicability", "APPLICABLE");
+        var failure = assertThrows(HandoverFailure.class,
+                () -> HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(minimal)));
+        assertTrue(failure.getMessage().contains("changes"));
+        assertTrue(failure.getMessage().contains("monitoring"));
+    }
+
+    @Test
+    void reconstructionMemoFrequencyAndPerfusionEscalationAreEnforced() {
+        var fields = new java.util.HashMap<String, String>();
+        HandoverClinicalContent.BASE.forEach(key -> fields.put(key, "Перевірено (синтетичний тест)"));
+        HandoverClinicalContent.CONDITIONAL.forEach(key -> fields.put(key + "Applicability", "NOT_APPLICABLE"));
+        fields.put("reconstructionApplicability", "APPLICABLE");
+        fields.put("reconstruction", "Реконструктивний пацієнт (синтетичний тест)");
+        fields.put("reconstructionSurgeryAt", "2026-11-27T08:00:00");
+        fields.put("reconstructionActualFrequency", "EVERY_1_HOUR");
+        for (String key : HandoverClinicalContent.RECONSTRUCTION_FIELDS) {
+            if (!key.startsWith("reconstructionJointReview")) {
+                fields.put(key, "Значення (синтетичний тест)");
+            }
+        }
+        fields.put("reconstructionLastResultAt", "2026-11-28T10:30:00");
+        fields.put("reconstructionJointReviewStatus", "NOT_PERFORMED");
+        fields.put("reconstructionJointReviewReason", "Очікує огляду (синтетичний тест)");
+        var frequency = assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(fields), null, LocalDate.of(2026, 11, 28)));
+        assertTrue(frequency.getMessage().contains("reconstructionDeviationReason"));
+        fields.put("reconstructionDeviationReason", "Клінічне рішення (синтетичний тест)");
+        fields.put("reconstructionPerfusionSuspicion", "true");
+        var escalation = assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(fields), null, LocalDate.of(2026, 11, 28)));
+        assertTrue(escalation.getMessage().contains("reconstructionEscalationRecipient"));
+        fields.put("reconstructionEscalationRecipient", "Хірург (синтетичний тест)");
+        fields.put("reconstructionEscalationAt", "2026-11-28T10:35:00");
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(fields), null, LocalDate.of(2026, 11, 28));
+    }
+
+    @Test
+    void structuredSectionsRequireTheirFieldsWhenApplicable() {
+        var fields = new java.util.HashMap<String, String>();
+        HandoverClinicalContent.BASE.forEach(key -> fields.put(key, "Перевірено (синтетичний тест)"));
+        HandoverClinicalContent.CONDITIONAL.forEach(key -> fields.put(key + "Applicability", "NOT_APPLICABLE"));
+        fields.put("unscheduledApplicability", "APPLICABLE");
+        var missing = assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(fields)));
+        assertTrue(missing.getMessage().contains("unscheduledOrders"));
+        fields.put("unscheduledOrders", "[{\"order\":\"Препарат\",\"reason\":\"Причина\",\"prescribedAt\":\"2026-11-28T10:00\",\"followUp\":\"Контроль\",\"owner\":\"Лікар\"}]");
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(fields));
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.encode(
+                Map.of("unscheduledOrders", "[{\"order\":\"Препарат\"}]"))).status());
+    }
+
     @Test
     void canonicalEncodingDoesNotDependOnClientFieldOrder() {
         Map<String, String> first = new LinkedHashMap<>();
@@ -94,6 +156,8 @@ class HandoverClinicalContentTest {
         HandoverClinicalContent.CONDITIONAL.forEach(key -> fields.put(key + "Applicability", "NOT_APPLICABLE"));
         fields.put("reconstructionApplicability", "APPLICABLE");
         fields.put("reconstruction", "Реконструктивний пацієнт (синтетичний тест)");
+        fields.put("reconstructionSurgeryAt", "2026-11-27T08:00:00");
+        fields.put("reconstructionActualFrequency", "EVERY_1_HOUR");
         assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
                 HandoverClinicalContent.encode(fields))).getMessage().contains("reconstructionJointReviewStatus"));
         for (String key : HandoverClinicalContent.RECONSTRUCTION_FIELDS) {

@@ -1,6 +1,8 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.entity.core.UserRole;
 import com.superhumans.repository.core.UserRepository;
+import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -39,6 +41,17 @@ public class HandoverUserContext {
                 .map(value -> value.getRole().name()).filter(allowedRoles::contains)
                 .orElseThrow(() -> new HandoverFailure(422, "BUSINESS_RULE",
                         "Користувач недоступний або його роль не відповідає повноваженню."));
+    }
+
+    public boolean hasRole(long id, String role) {
+        return users.findById(id).filter(value -> !Boolean.TRUE.equals(value.getDeleted()))
+                .map(value -> value.getRole().name().equals(role)).orElse(false);
+    }
+
+    public List<Long> headOfDepartmentIds() {
+        return users.findByRole(UserRole.HEAD_OF_DEPARTMENT).stream()
+                .filter(value -> !Boolean.TRUE.equals(value.getDeleted()))
+                .map(value -> value.getId()).toList();
     }
 
     public HandoverService.Actor administrator(Authentication authentication) {

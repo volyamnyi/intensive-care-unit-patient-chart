@@ -33,7 +33,7 @@ public final class HandoverNextShiftService {
                 || input.reason() == null || input.reason().isBlank() || input.reason().length() > 500
                 || input.taskIds() == null || input.taskIds().stream().anyMatch(java.util.Objects::isNull)
                 || input.taskIds().size() != input.taskIds().stream().distinct().count()) {
-            throw new HandoverFailure(400, "VALIDATION_ERROR", "Invalid explicit next-shift request.");
+            throw new HandoverFailure(400, "VALIDATION_ERROR", "Некоректний явний запит на наступну зміну.");
         }
         return tx.execute(status -> {
             var original = core.row(originalId, true);
@@ -43,14 +43,14 @@ public final class HandoverNextShiftService {
                             && core.member(actor.id(), original.department(), false)
                     || "DOCTOR".equals(actor.role())
                             && core.member(actor.id(), original.department(), true))) {
-                throw new HandoverFailure(403, "FORBIDDEN", "Assignment authority required.");
+                throw new HandoverFailure(403, "FORBIDDEN", "Потрібне право призначення.");
             }
             String hash = hash(input);
             var previous = jdbc.query("SELECT payload_hash, next_link_id FROM handover_next_requests "
                             + "WHERE original_handover_id = ? AND actor_id = ? AND request_key = ?",
                     (rs, index) -> {
                         if (!hash.equals(rs.getString(1))) {
-                            throw new HandoverFailure(409, "IDEMPOTENCY_CONFLICT", "Request key already used with different content.");
+                            throw new HandoverFailure(409, "IDEMPOTENCY_CONFLICT", "Ключ запиту вже використано з іншим вмістом.");
                         }
                         return rs.getObject(2, UUID.class);
                     }, originalId, actor.id(), input.requestKey());
@@ -59,10 +59,10 @@ public final class HandoverNextShiftService {
             }
             if (!"COMPLETED".equals(original.status()) || original.revision() != input.originalRevision()
                     || original.assignmentEpoch() != input.assignmentEpoch()) {
-                throw new HandoverFailure(422, "DOCUMENT_LOCKED", "Next shift requires completed exact original.");
+                throw new HandoverFailure(422, "DOCUMENT_LOCKED", "Наступна зміна доступна лише після завершення точної вихідної передачі.");
             }
             if (!input.incomingDate().isAfter(original.date())) {
-                throw new HandoverFailure(422, "BUSINESS_RULE", "Next shift must follow original shift.");
+                throw new HandoverFailure(422, "BUSINESS_RULE", "Наступна зміна має бути пізніше вихідної.");
             }
             UUID next = UUID.randomUUID();
             HandoverService.Result result = core.create(actor, original.department(), input.incomingDate(),
@@ -72,7 +72,7 @@ public final class HandoverNextShiftService {
                 if (jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks WHERE task_id = ? AND handover_id = ? "
                                 + "AND status NOT IN ('COMPLETED','CANCELLED')",
                         Integer.class, task, originalId) != 1) {
-                    throw new HandoverFailure(422, "BUSINESS_RULE", "Task must belong to original.");
+                    throw new HandoverFailure(422, "BUSINESS_RULE", "Завдання має належати вихідній передачі.");
                 }
             }
             UUID link = UUID.randomUUID();

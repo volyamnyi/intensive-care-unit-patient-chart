@@ -3,6 +3,7 @@ import { shiftHandoverApi, type HandoverOperations as Operations } from '@/api/s
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { operationalStatusLabel } from '@/lib/handoverLabels';
 
 export function HandoverOperations({ departmentId }: { departmentId: string }) {
   const [data, setData] = useState<Operations | null>(null);
@@ -26,7 +27,8 @@ export function HandoverOperations({ departmentId }: { departmentId: string }) {
           'Незавершені завдання': data.openTasks, 'Сповіщення в очікуванні': data.pendingNotifications,
           'Невдалі спроби сповіщень': data.failedNotifications, 'Клінічне охоплення': data.clinicalCoverage,
           'Правило прострочення передачі': data.overdueRule }).map(([label, value]) => <div key={label}>
-          <dt className="font-medium">{label}</dt><dd>{value}</dd>
+          <dt className="font-medium">{label}</dt><dd>{label === 'Клінічне охоплення' || label === 'Правило прострочення передачі'
+            ? operationalStatusLabel(String(value)) : value}</dd>
         </div>)}
       </dl>}
       <p role="status">{busy ? 'Завантаження показників…' : data ? 'Показано серверний знімок показників.' : 'Показники не завантажено.'}</p>

@@ -4,9 +4,9 @@ import { shiftHandoverApi } from '@/api/shiftHandover';
 import { HandoverTasks } from './HandoverTasks';
 
 vi.mock('@/api/shiftHandover', () => ({
-  shiftHandoverApi: { tasks: vi.fn(), taskSnapshots: vi.fn(), updateTask: vi.fn(), departmentEpisodes: vi.fn() },
+  shiftHandoverApi: { tasks: vi.fn(), taskSnapshots: vi.fn(), updateTask: vi.fn(), departmentPrescriptionLists: vi.fn() },
 }));
-vi.mocked(shiftHandoverApi.departmentEpisodes).mockResolvedValue([]);
+vi.mocked(shiftHandoverApi.departmentPrescriptionLists).mockResolvedValue([]);
 const task = { taskId: 't1', handoverId: 'h1', episodeId: null, patientId: null, source: 'MANUAL',
   action: 'Перевірити результат', dueAt: null, dueCondition: null, responsible: 'DOCTOR',
   status: 'SCHEDULED', overdue: false, reason: null, version: 3 };
@@ -24,7 +24,7 @@ it('keeps live and frozen task states distinct and requires explicit reason', as
   fireEvent.click(screen.getByRole('button', { name: 'Завантажити завдання' }));
   const complete = await screen.findByRole('button', { name: 'Підтвердити виконання' });
   expect(complete).toBeDisabled();
-  expect(screen.getByText(/Початкове завдання/)).toHaveTextContent('UNKNOWN');
+  expect(screen.getByText(/Початкове завдання/)).toHaveTextContent('Невідомо');
   expect(shiftHandoverApi.updateTask).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Підстава зміни завдання'), { target: { value: 'Результат перевірено' } });
   fireEvent.click(complete);

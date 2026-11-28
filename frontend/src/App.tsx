@@ -31,6 +31,7 @@ import DoneScreen from './pages/prosthetics/process/DoneScreen';
 import FailedScreen from './pages/prosthetics/process/FailedScreen';
 import { ProstheticsProvider } from './prosthetics/ProstheticsContext';
 import ShiftHandoverPage from './pages/shiftHandover/ShiftHandoverPage';
+import NurseHuddlePage from './pages/shiftHandover/NurseHuddlePage';
 
 // Module-navigation permissions from the dynamic RBAC matrix (PermissionCatalog).
 // MODULE_PROSTHETICS_ACCESS / MODULE_ADMIN_ACCESS gate navigation into those
@@ -247,6 +248,11 @@ function AppRoutes() {
         <Route path="/shift-handover" element={
           <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR']}>
             <ShiftHandoverPage />
+          </Guard>
+        } />
+        <Route path="/shift-handover/huddle" element={
+          <Guard roles={['NURSE']}>
+            <NurseHuddlePage />
           </Guard>
         } />
 

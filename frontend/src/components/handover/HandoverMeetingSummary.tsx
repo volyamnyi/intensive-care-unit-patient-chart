@@ -6,18 +6,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { metricSourceLabel, metricStatusLabel, unitLabel } from '@/lib/handoverLabels';
 
-const STATUS: Record<HandoverStatistics['metrics'][number]['status'], string> = {
-  LOCAL_MEASURED: 'Локальний вимір',
-  MANUAL_ATTESTED: 'Ручне засвідчення',
-  UNAVAILABLE: 'Недоступно',
-  RULE_NOT_CONFIGURED: 'Правило не налаштоване',
-};
 const ATTESTABLE: Record<string, string> = {
   NEW_HOSPITALIZATIONS: 'Нові госпіталізації',
   DISCHARGES: 'Виписки',
   ICU_TRANSFERS: 'Переведення у ВАІТ',
   ACTIVE_INPATIENT_EPISODES: 'Загальна кількість пацієнтів',
+  ICU_PATIENTS: 'Пацієнти в ПІТ',
+  TEMPERATURE_OUT_OF_RANGE: 'Температура поза межами',
+  BP_OUT_OF_RANGE: 'Артеріальний тиск поза межами',
+  PAIN_OUT_OF_RANGE: 'Біль поза межами',
+  OTHER_ATTENTION: 'Інші ситуації уваги',
 };
 
 /** Meeting summary. Unavailable metrics are shown as such; they are never rendered as a clinical zero. */
@@ -80,10 +80,10 @@ export function HandoverMeetingSummary({ handoverId, canAttest = false }: { hand
             <tbody>{data.metrics.map(metric => <tr key={metric.code}>
               <th scope="row" className="p-2 text-left font-medium">{metric.label}</th>
               <td className="p-2">{metric.value ?? '—'}</td>
-              <td className="p-2">{metric.unit}</td>
-              <td className="p-2">{STATUS[metric.status]}<span className="block text-xs">{metric.note}</span></td>
-              <td className="p-2">{metric.source}
-                {metric.authorId != null && <span className="block text-xs">Автор ID {metric.authorId}</span>}
+              <td className="p-2">{unitLabel(metric.unit)}</td>
+              <td className="p-2">{metricStatusLabel(metric.status)}<span className="block text-xs">{metric.note}</span></td>
+              <td className="p-2">{metricSourceLabel(metric.source)}
+                {metric.authorId != null && <span className="block text-xs">Автор № {metric.authorId}</span>}
                 {metric.provenance && <span className="block text-xs">Походження: {metric.provenance}</span>}
               </td>
             </tr>)}</tbody>
@@ -93,7 +93,7 @@ export function HandoverMeetingSummary({ handoverId, canAttest = false }: { hand
       {canAttest && <details className="rounded border p-3">
         <summary className="min-h-11 cursor-pointer">Зафіксувати ручне значення показника</summary>
         <form className="mt-3 space-y-3" onSubmit={event => { event.preventDefault(); void attest(); }}>
-          <p>Ручне значення — явне рішення лікаря. Воно зберігається з вашим ID і походженням і не маскується під автоматичне джерело.</p>
+          <p>Ручне значення — явне рішення лікаря. Воно зберігається з вашим номером користувача і походженням і не маскується під автоматичне джерело.</p>
           <Label htmlFor="handover-statistic-metric">Показник</Label>
           <select id="handover-statistic-metric" value={metricCode} disabled={busy}
             onChange={event => setMetricCode(event.target.value)}

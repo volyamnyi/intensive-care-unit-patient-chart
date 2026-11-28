@@ -64,6 +64,7 @@ class ModuleBoundaryTest {
         "com.superhumans.exception..",
         "com.superhumans.audit..",
         "com.superhumans.mis..",
+        "com.superhumans.handovercontract..",
         "com.superhumans.util..",
         "java..",
         "jakarta..",

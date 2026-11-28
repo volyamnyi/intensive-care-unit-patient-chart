@@ -19,7 +19,7 @@ beforeEach(() => {
 it('paginates on the server and preserves submitted filters', async () => {
   vi.mocked(shiftHandoverApi.list).mockResolvedValue(initial);
   render(<HandoverArchive departmentId="department-1" initial={initial} />);
-  await screen.findByRole('option', { name: 'Пацієнт 123' });
+  await screen.findByRole('option', { name: 'Пацієнт № 123' });
   fireEvent.change(screen.getByLabelText('Пацієнт'), { target: { value: '123' } });
   fireEvent.change(screen.getByLabelText('Статус передачі'), { target: { value: 'RETURNED' } });
   fireEvent.click(screen.getByRole('button', { name: 'Застосувати фільтри архіву' }));
@@ -43,5 +43,5 @@ it('retains old results with an explicit error rather than false empty success',
   render(<HandoverArchive departmentId="department-1" initial={initial} />);
   fireEvent.click(screen.getByRole('button', { name: 'Застосувати фільтри архіву' }));
   await screen.findByText(/Показано попередній результат/);
-  expect(screen.getByText(/h1; revision/)).toBeInTheDocument();
+  expect(screen.getByText(/h1; редакція/)).toBeInTheDocument();
 });

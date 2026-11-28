@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { amendmentStatusLabel } from '@/lib/handoverLabels';
 
 export function HandoverAmendments({ handover, amendments, allowed, onChanged }: {
   handover: HandoverResult; amendments: HandoverAmendment[]; allowed: string[]; onChanged: () => Promise<void>;
@@ -61,7 +62,7 @@ export function HandoverAmendments({ handover, amendments, allowed, onChanged }:
         <Button type="submit" disabled={busy || !content.trim() || !reason.trim()}>Створити чернетку доповнення</Button>
       </form>}
       {amendments.map(amendment => <section key={`${amendment.id}:${amendment.version}`} className="space-y-2 rounded border p-3 [overflow-wrap:anywhere]">
-        <p>{amendment.id} · {amendment.status} · вихідна редакція {amendment.originalRevision} · версія {amendment.version}</p>
+        <p>{amendment.id} · {amendmentStatusLabel(amendment.status)} · вихідна редакція {amendment.originalRevision} · версія {amendment.version}</p>
         <p className="whitespace-pre-wrap">{amendment.content}</p>
         <p>Причина: {amendment.reason}; автор: {amendment.authorId}; відповідальний: {amendment.responsibleDoctorId}</p>
         {allowed.includes('AMEND') && amendment.status === 'DRAFT' && <Button type="button" disabled={busy}

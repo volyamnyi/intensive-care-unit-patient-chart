@@ -70,8 +70,9 @@ class HandoverStatisticsTest {
         assertEquals(Instant.parse("2026-11-27T06:00:00Z"), summary.outgoingStart());
         assertEquals(Instant.parse("2026-11-28T06:00:00Z"), summary.outgoingEnd());
         assertEquals(java.util.List.of("PPR_ACTIVE_EPISODES", "NEW_HOSPITALIZATIONS", "DISCHARGES",
-                "ICU_TRANSFERS", "ACTIVE_INPATIENT_EPISODES", "ICU_PATIENTS", "OUT_OF_RANGE_VITALS",
-                "OTHER_ATTENTION"), summary.metrics().stream().map(HandoverStatisticsService.Metric::code).toList());
+                "ICU_TRANSFERS", "ACTIVE_INPATIENT_EPISODES", "ICU_PATIENTS", "TEMPERATURE_OUT_OF_RANGE",
+                "BP_OUT_OF_RANGE", "PAIN_OUT_OF_RANGE", "OTHER_ATTENTION"),
+                summary.metrics().stream().map(HandoverStatisticsService.Metric::code).toList());
         var ppr = summary.metrics().getFirst();
         assertEquals(2L, ppr.value());
         assertEquals(HandoverStatisticsService.MEASURED, ppr.status());
@@ -83,10 +84,10 @@ class HandoverStatisticsTest {
             assertEquals(HandoverStatisticsService.NO_ADAPTER, metric.source());
             assertFalse(metric.note().isBlank());
         }
-        assertEquals(HandoverStatisticsService.RULE_NOT_CONFIGURED,
+        assertEquals(HandoverStatisticsService.UNAVAILABLE,
                 metric(summary, "ICU_PATIENTS").status());
-        assertEquals(HandoverStatisticsService.RULE_NOT_CONFIGURED,
-                metric(summary, "OUT_OF_RANGE_VITALS").status());
+        assertEquals(HandoverStatisticsService.UNAVAILABLE,
+                metric(summary, "TEMPERATURE_OUT_OF_RANGE").status());
         assertEquals(HandoverStatisticsService.UNAVAILABLE,
                 metric(summary, "ICU_TRANSFERS").status());
     }
@@ -154,8 +155,8 @@ class HandoverStatisticsTest {
         assertEquals(actor.id(), metric.authorId());
         assertFalse(metric.note().isBlank());
         assertEquals(400, assertThrows(HandoverFailure.class, () -> service.attest(actor, handover,
-                new HandoverStatisticsService.Attestation(UUID.randomUUID(), "ICU_PATIENTS", 1, NOW,
-                        "Synthetic", "Rule not configured"))).status());
+                new HandoverStatisticsService.Attestation(UUID.randomUUID(), "UNKNOWN_METRIC", 1, NOW,
+                        "Synthetic", "Unknown metric"))).status());
         assertEquals(400, assertThrows(HandoverFailure.class, () -> service.attest(actor, handover,
                 new HandoverStatisticsService.Attestation(UUID.randomUUID(), "DISCHARGES", -1, NOW,
                         "Synthetic", "Negative"))).status());
@@ -170,6 +171,10 @@ class HandoverStatisticsTest {
         assertEquals(10, adminView.authorId());
         assertEquals("ADMINISTRATOR", adminView.authorRole());
         assertEquals(5L, metric(service.summary(actor, handover), "DISCHARGES").value());
+        var icu = service.attest(actor, handover, new HandoverStatisticsService.Attestation(UUID.randomUUID(),
+                "ICU_PATIENTS", 2, NOW, "Synthetic ICU register", "Manual huddle count"));
+        assertEquals("ICU_PATIENTS", icu.metricCode());
+        assertEquals(2L, metric(service.summary(actor, handover), "ICU_PATIENTS").value());
     }
 
     private HandoverStatisticsService.Metric metric(HandoverStatisticsService.Summary summary, String code) {

@@ -112,6 +112,17 @@ class HandoverRecipientServiceTest {
     }
 
     @Test
+    void noShowCreatesVisibleHeadEscalationAndHeadAcknowledgesIt() {
+        current = service.noShow(outgoing, current.id(), report());
+        var items = service.escalations(head, current.id());
+        assertFalse(items.isEmpty());
+        var acknowledged = service.acknowledge(head, current.id(), items.getFirst().id());
+        assertEquals("ACKNOWLEDGED", acknowledged.status());
+        assertEquals(3L, acknowledged.acknowledgedBy().longValue());
+        assertEquals(items.getFirst().id(), service.escalations(head, current.id()).getFirst().id());
+    }
+
+    @Test
     void returningToPreviousRecipientDoesNotReviveOldReviewsOrAcknowledgement() {
         reviewAndAcknowledge(incoming);
         current = service.assign(head, current.id(), assign(4));

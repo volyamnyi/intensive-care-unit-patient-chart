@@ -62,6 +62,7 @@ export interface HandoverTask {
   taskId: string;
   handoverId: string;
   episodeId: string | null;
+  prescriptionListId?: string | null;
   patientId: number | null;
   source: string;
   action: string;
@@ -71,6 +72,7 @@ export interface HandoverTask {
   status: string;
   overdue: boolean;
   reason: string | null;
+  risks?: string | null;
   version: number;
 }
 export interface HandoverTaskSnapshot {
@@ -82,9 +84,14 @@ export interface HandoverTaskSnapshot {
   dueAt: string | null;
   dueCondition: string | null;
   taskVersion: number;
+  prescriptionListId?: string | null;
+  risks?: string | null;
 }
 export interface HandoverPatientCard {
-  id: string; episodeId: string; patientId: number; hospitalizationId: string | null;
+  id: string; episodeId: string | null; prescriptionListId?: string | null;
+  prescriptionDocumentName?: string | null; prescriptionStatus?: string | null;
+  prescriptionSnapshot?: string | null;
+  patientId: number; patientName?: string | null; hospitalizationId: string | null;
   ward: string | null; bed: string | null; inclusionReason: string;
   content: Record<string, string>; reviewed: boolean;
 }
@@ -137,6 +144,44 @@ export interface HandoverStatistics {
   departmentId: string; measuredAt: string; outgoingStart: string; outgoingEnd: string;
   metrics: HandoverMetric[];
 }
+export interface CurrentHuddle {
+  handoverId: string;
+  summary: HandoverStatistics;
+}
+export interface HandoverNoShowEscalation {
+  id: string;
+  revision: number;
+  expectedDoctorId: number;
+  authorId: number;
+  recipientUserId: number;
+  status: 'PENDING' | 'ACKNOWLEDGED' | 'FAILED';
+  reason: string;
+  createdAt: string;
+  acknowledgedAt: string | null;
+  acknowledgedBy: number | null;
+}
+export interface HandoverAcceptanceBrief {
+  specialAttentionPatients: string[];
+  unresolvedProblems: string[];
+  incompleteOrders: string[];
+  nextShiftTasks: string[];
+  monitoringPatients: string[];
+  plannedEvacuations: string[];
+}
+export interface UnscheduledOrderRecord {
+  order: string; reason: string; prescribedAt: string; performedAt?: string;
+  followUp: string; owner: string;
+}
+export interface ConsultationRecord {
+  urgency: 'URGENT' | 'PLANNED'; requestedAt: string; performedAt?: string;
+  result?: string; resultStatus?: 'PENDING' | 'RECEIVED' | 'NOT_APPLICABLE';
+  resultReviewer?: string; nextAction: string; responsible: string;
+}
+export interface ProcedureRecord {
+  type: 'DRESSING' | 'PROCEDURE' | 'WOUND_REVIEW'; performedAt?: string;
+  result?: string; plannedAt?: string; condition?: string;
+  nextReviewAt?: string; nextReviewCondition?: string; responsible?: string; unresolved?: string;
+}
 export interface HandoverDepartmentOption {
   id: string; name: string; parentName: string | null; member: boolean; managesAssignments: boolean;
   activeEpisodes: number | null; lastHandoverDate: string | null;
@@ -144,8 +189,17 @@ export interface HandoverDepartmentOption {
 export interface HandoverDoctorOption {
   userId: number; login: string; fullName: string; managesAssignments: boolean;
 }
+export interface HandoverPrescriptionListOption {
+  listId: string; patientId: number; patientName?: string | null; departmentId: number;
+  hospitalizationId: string | null; documentName: string | null; status: string;
+  version: number; itemCount: number;
+}
+export interface HandoverListPprEvent {
+  id: string; prescriptionListId: string; departmentId: string; sourceVersion: number;
+  active: boolean; reason: string; actorId: number; recordedAt: string;
+}
 export interface HandoverEpisodeOption {
-  episodeId: string; patientId: number; ward: string | null; bed: string | null;
+  episodeId: string; patientId: number; patientName?: string | null; ward: string | null; bed: string | null;
   status: string; version: number;
 }
 export interface HandoverMutation { requestKey: string; expectedVersion: number; revision: number }
@@ -217,6 +271,19 @@ export const shiftHandoverApi = {
   async statistics(id: string): Promise<HandoverStatistics> {
     return (await client.get<HandoverStatistics>(`/handovers/${id}/statistics`)).data;
   },
+  async huddleCurrent(departmentId: string): Promise<CurrentHuddle> {
+    return (await client.get<CurrentHuddle>('/handovers/huddle/current', { params: { departmentId } })).data;
+  },
+  async acceptanceBrief(id: string): Promise<HandoverAcceptanceBrief> {
+    return (await client.get<HandoverAcceptanceBrief>(`/handovers/${id}/acceptance-brief`)).data;
+  },
+  async noShowEscalations(id: string): Promise<HandoverNoShowEscalation[]> {
+    return (await client.get<HandoverNoShowEscalation[]>(`/handovers/${id}/no-show/escalations`)).data;
+  },
+  async acknowledgeNoShowEscalation(id: string, escalationId: string): Promise<HandoverNoShowEscalation> {
+    return (await client.post<HandoverNoShowEscalation>(
+      `/handovers/${id}/no-show/escalations/${escalationId}/acknowledge`)).data;
+  },
   async departments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments')).data;
   },
@@ -227,6 +294,19 @@ export const shiftHandoverApi = {
   async departmentEpisodes(departmentId: string): Promise<HandoverEpisodeOption[]> {
     return (await client.get<HandoverEpisodeOption[]>(
       `/handovers/departments/${departmentId}/episodes`)).data;
+  },
+  async departmentPrescriptionLists(departmentId: string): Promise<HandoverPrescriptionListOption[]> {
+    return (await client.get<HandoverPrescriptionListOption[]>(
+      `/handovers/departments/${departmentId}/prescription-lists`)).data;
+  },
+  async listPprHistory(departmentId: string, listId: string): Promise<HandoverListPprEvent[]> {
+    return (await client.get<HandoverListPprEvent[]>(`/handovers/ppr/lists/${listId}/history`,
+      { params: { departmentId } })).data;
+  },
+  async changeListPpr(listId: string, input: {
+    departmentId: string; requestKey: string; expectedSourceVersion: number; active: boolean; reason: string;
+  }): Promise<HandoverListPprEvent> {
+    return (await client.put<HandoverListPprEvent>(`/handovers/ppr/lists/${listId}`, input)).data;
   },
   async attestStatistic(id: string, request: {
     requestKey: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;
@@ -268,10 +348,11 @@ export const shiftHandoverApi = {
   async patientCards(id: string, revision: number): Promise<HandoverPatientCard[]> {
     return (await client.get<HandoverPatientCard[]>(`/handovers/${id}/revisions/${revision}/patients`)).data;
   },
-  async savePatientCard(id: string, mutation: HandoverMutation, episodeId: string, inclusionReason: string,
-    content: Record<string, string>): Promise<HandoverResult> {
+  async savePatientCard(id: string, mutation: HandoverMutation, episodeId: string | null, inclusionReason: string,
+    content: Record<string, string>, prescriptionListId?: string): Promise<HandoverResult> {
     return (await client.put<HandoverResult>(`/handovers/${id}/draft/patients`, {
-      mutation, episodeId, inclusionReason, content,
+      mutation, episodeId: episodeId || null, prescriptionListId: prescriptionListId || null,
+      inclusionReason, content,
     })).data;
   },
   async reviewCard(id: string, snapshot: string, mutation: HandoverMutation, reviewed: boolean): Promise<HandoverResult> {
@@ -290,10 +371,11 @@ export const shiftHandoverApi = {
     return (await client.get<HandoverTask[]>(`/handovers/${id}/tasks`)).data;
   },
   async createTask(id: string, revision: number, taskId: string, action: string, responsible: string,
-    dueCondition: string, reason: string, episodeId?: string): Promise<HandoverTask> {
+    dueCondition: string, reason: string, episodeId?: string, risks?: string, prescriptionListId?: string): Promise<HandoverTask> {
     return (await client.post<HandoverTask>(`/handovers/${id}/tasks`, {
       taskId, source: 'MANUAL', action, responsible, dueCondition, reason, status: 'SCHEDULED',
-      episodeId: episodeId?.trim() || null,
+      episodeId: episodeId?.trim() || null, risks: risks?.trim() || null,
+      prescriptionListId: prescriptionListId?.trim() || null,
     }, { params: { revision } })).data;
   },
   async taskSnapshots(id: string, revision: number): Promise<HandoverTaskSnapshot[]> {
@@ -302,7 +384,7 @@ export const shiftHandoverApi = {
   async updateTask(task: HandoverTask, status: string, reason: string): Promise<HandoverTask> {
     return (await client.patch<HandoverTask>(`/handovers/tasks/${task.taskId}`, {
       expectedVersion: task.version, status, reason, responsible: task.responsible,
-      dueAt: task.dueAt, dueCondition: task.dueCondition,
+      dueAt: task.dueAt, dueCondition: task.dueCondition, risks: task.risks ?? null,
     })).data;
   },
   async sourceChanges(id: string, revision: number): Promise<HandoverSourceChange[]> {

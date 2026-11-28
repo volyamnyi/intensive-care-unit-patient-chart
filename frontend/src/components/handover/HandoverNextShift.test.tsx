@@ -21,7 +21,7 @@ it('requires a verified task list and carries only explicitly selected task IDs'
   render(<HandoverNextShift view={view} onChanged={vi.fn().mockResolvedValue(undefined)} />);
   expect(screen.getByRole('button', { name: 'Створити наступну зміну з обраними завданнями' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Перевірити завдання для наступної зміни' }));
-  fireEvent.click(await screen.findByRole('checkbox'));
+  expect(await screen.findByRole('checkbox')).toBeChecked();
   fireEvent.change(screen.getByLabelText('Дата наступної зміни'), { target: { value: '2026-11-28' } });
   fireEvent.change(screen.getByLabelText('Здаючий наступної зміни'), { target: { value: '2' } });
   fireEvent.change(screen.getByLabelText('Приймач наступної зміни'), { target: { value: '3' } });

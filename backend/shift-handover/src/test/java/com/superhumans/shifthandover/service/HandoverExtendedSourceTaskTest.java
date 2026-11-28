@@ -395,7 +395,7 @@ class HandoverExtendedSourceTaskTest {
                 () -> id -> java.util.Optional.of(episode));
         UUID taskId = UUID.randomUUID();
         taskService.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, episodeId, 900001L,
-                "MANUAL", "Synthetic unfinished action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null));
+                "MANUAL", "Synthetic unfinished action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null, "Synthetic risk"));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
                 + "AND episode_id = ? AND inclusion_reason = 'TASK'", Integer.class, handover, episodeId));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_flags WHERE episode_id = ?",
@@ -423,11 +423,11 @@ class HandoverExtendedSourceTaskTest {
         var taskService = new HandoverTaskService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
                 () -> id -> java.util.Optional.of(episode));
         var wrongPatient = new HandoverTaskService.TaskCreate(UUID.randomUUID(), requestedEpisode, 900002L,
-                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null);
+                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null, "Synthetic risk");
         assertEquals(404, assertThrows(HandoverFailure.class,
                 () -> taskService.create(actor, handover, 1, wrongPatient)).status());
         var wrongEpisode = new HandoverTaskService.TaskCreate(UUID.randomUUID(), UUID.randomUUID(), 900001L,
-                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null);
+                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null, "Synthetic risk");
         assertEquals(404, assertThrows(HandoverFailure.class,
                 () -> taskService.create(actor, handover, 1, wrongEpisode)).status());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks WHERE handover_id = ?",
@@ -438,13 +438,13 @@ class HandoverExtendedSourceTaskTest {
     void stableTaskIdentityDoesNotRewriteSnapshotOrAutoCompleteHandover() {
         UUID taskId = UUID.randomUUID();
         var created = tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null, null,
-                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null));
+                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null, "Synthetic risk"));
         assertEquals(taskId, created.taskId());
         assertEquals(0, created.version());
         var replay = tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null, null,
-                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null));
+                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null, "Synthetic risk"));
         assertEquals(created, replay);
-        var updated = tasks.update(actor, taskId, new HandoverTaskService.TaskUpdate(0, "IN_PROGRESS", null, "DOCTOR", null, null));
+        var updated = tasks.update(actor, taskId, new HandoverTaskService.TaskUpdate(0, "IN_PROGRESS", null, "DOCTOR", null, null, "Synthetic risk"));
         assertEquals(1, updated.version());
         assertEquals("DRAFT", core.get(actor, handover).handover().status());
         assertEquals(2, jdbc.queryForObject("SELECT content_version FROM handovers WHERE id = ?", Integer.class, handover));
@@ -452,6 +452,6 @@ class HandoverExtendedSourceTaskTest {
                 + "AND action IN ('TASK_CREATED','TASK_CHANGED')", Integer.class, handover));
         assertEquals(1, tasks.openTasks(actor, handover, 1).size());
         assertEquals(409, assertThrows(HandoverFailure.class, () -> tasks.update(actor, taskId,
-                new HandoverTaskService.TaskUpdate(0, "COMPLETED", null, "DOCTOR", null, null))).status());
+                new HandoverTaskService.TaskUpdate(0, "COMPLETED", null, "DOCTOR", null, null, "Synthetic risk"))).status());
     }
 }

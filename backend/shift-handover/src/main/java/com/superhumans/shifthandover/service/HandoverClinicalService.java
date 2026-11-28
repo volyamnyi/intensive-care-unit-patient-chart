@@ -1,6 +1,7 @@
 package com.superhumans.shifthandover.service;
 
 import com.superhumans.handovercontract.HandoverEpisodeReader;
+import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -18,10 +19,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class HandoverClinicalService {
     private record ExistingCard(UUID id, String inclusionReason) {}
     public record Mutation(UUID requestKey, int expectedVersion, int revision) {}
-    public record CardInput(Mutation mutation, UUID episodeId, String inclusionReason, Map<String, String> content) {}
+    public record CardInput(Mutation mutation, UUID episodeId, UUID prescriptionListId, String inclusionReason,
+            Map<String, String> content) {
+        public CardInput(Mutation mutation, UUID episodeId, String inclusionReason, Map<String, String> content) {
+            this(mutation, episodeId, null, inclusionReason, content);
+        }
+    }
     public record Attest(Mutation mutation, String reason, String provenance, boolean complete) {}
-    public record Card(UUID id, UUID episodeId, long patientId, UUID hospitalizationId, String ward, String bed,
-            String inclusionReason, Map<String, String> content, boolean reviewed) {}
+    public record Card(UUID id, UUID episodeId, UUID prescriptionListId, String prescriptionDocumentName,
+            String prescriptionStatus, String prescriptionSnapshot, long patientId, String patientName,
+            UUID hospitalizationId, String ward, String bed, String inclusionReason, Map<String, String> content,
+            boolean reviewed) {}
     public record Source(UUID id, String mode, long actorId, Instant attestedAt, String reason, String provenance,
             String statisticsStatus, String warning) {}
 
@@ -29,64 +37,136 @@ public final class HandoverClinicalService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final Supplier<HandoverEpisodeReader> episodes;
+    private final Supplier<HandoverPrescriptionDirectory> prescriptions;
 
     public HandoverClinicalService(HandoverService core, JdbcTemplate jdbc, Clock clock,
             Supplier<HandoverEpisodeReader> episodes) {
+        this(core, jdbc, clock, episodes, () -> null);
+    }
+
+    public HandoverClinicalService(HandoverService core, JdbcTemplate jdbc, Clock clock,
+            Supplier<HandoverEpisodeReader> episodes,
+            Supplier<HandoverPrescriptionDirectory> prescriptions) {
         this.core = core;
         this.jdbc = jdbc;
         this.clock = clock;
         this.episodes = episodes;
+        this.prescriptions = prescriptions;
     }
 
     public HandoverService.Result putCard(HandoverService.Actor actor, UUID id, CardInput input) {
         var mutation = required(input.mutation());
         String content = HandoverClinicalContent.encode(input.content());
-        if (input.episodeId() == null || input.inclusionReason() == null || input.inclusionReason().isBlank()
+        boolean listCard = input.prescriptionListId() != null;
+        if (listCard == (input.episodeId() != null)) {
+            throw new HandoverFailure(400, "VALIDATION_ERROR",
+                    "Потрібен рівно один source: листок лікарських призначень або ICU-епізод.");
+        }
+        if (input.inclusionReason() == null || input.inclusionReason().isBlank()
                 || input.inclusionReason().length() > 500) {
-            throw new HandoverFailure(400, "VALIDATION_ERROR", "Потрібен епізод і причина включення.");
+            throw new HandoverFailure(400, "VALIDATION_ERROR", "Потрібна причина включення.");
         }
         return core.contentCommand(actor, id, mutation.requestKey(), mutation.expectedVersion(), mutation.revision(),
-                hash("CARD", mutation.toString(), input.episodeId().toString(), input.inclusionReason(), content),
+                hash("CARD", mutation.toString(), String.valueOf(input.episodeId()),
+                        String.valueOf(input.prescriptionListId()), input.inclusionReason(), content),
                 "CARD_EDIT", null, row -> {
                     outgoing(actor, row);
                     HandoverService.editable(row);
-                    var port = episodes.get();
-                    if (port == null) {
-                        throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів недоступне.");
-                    }
-                    var episode = ManualHandoverSourceGuard.read(port, input.episodeId());
-                    if (episode == null || !input.episodeId().equals(episode.id())
-                            || !row.department().equals(episode.departmentId())) {
-                        throw new HandoverFailure(404, "NOT_FOUND", "Епізод не знайдено у відділенні.");
-                    }
-                    var existing = jdbc.query("SELECT id, inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ? "
-                            + "AND revision = ? AND episode_id = ?", (rs, index) ->
-                                    new ExistingCard(rs.getObject(1, UUID.class), rs.getString(2)),
-                            id, row.revision(), episode.id());
-                    if (existing.isEmpty()) {
-                        if ("PPR".equalsIgnoreCase(input.inclusionReason().trim())
-                                || "TASK".equalsIgnoreCase(input.inclusionReason().trim())) {
-                            throw new HandoverFailure(422, "BUSINESS_RULE",
-                                    "Причини PPR і TASK встановлюються лише сервером відповідного джерела.");
-                        }
-                        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
-                                + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), id, row.revision(),
-                                episode.id(), episode.patientId(), episode.departmentId(), episode.hospitalizationId(),
-                                episode.version(), episode.status(), episode.ward(), episode.bed(), input.inclusionReason(), content);
+                    if (listCard) {
+                        putListCard(row, input, content);
                     } else {
-                        if (!existing.getFirst().inclusionReason().equals(input.inclusionReason())) {
-                            throw new HandoverFailure(422, "BUSINESS_RULE",
-                                    "Причину включення не можна змінити редагуванням картки.");
-                        }
-                        jdbc.update("UPDATE handover_patient_snapshots SET episode_version = ?, episode_status = ?, "
-                                + "patient_id = ?, hospitalization_id = ?, ward = ?, bed = ?, content = ? WHERE id = ?",
-                                episode.version(), episode.status(), episode.patientId(), episode.hospitalizationId(), episode.ward(),
-                                episode.bed(), content, existing.getFirst().id());
+                        putEpisodeCard(row, input, content);
                     }
                     core.touchContent(id);
+                    if ("true".equals(input.content().get("reconstructionPerfusionSuspicion"))) {
+                        core.event(actor, id, row.revision(), "PERFUSION_ESCALATION",
+                                "Підозра порушення перфузії клаптя: " + input.content().get("reconstructionEscalationRecipient"));
+                    }
                     return true;
                 });
+    }
+
+    private void putListCard(HandoverService.Row row, CardInput input, String content) {
+        HandoverPrescriptionDirectory directory = prescriptions.get();
+        if (directory == null) {
+            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
+                    "Джерело листків лікарських призначень недоступне.");
+        }
+        var list = directory.load(input.prescriptionListId()).orElseThrow(() ->
+                new HandoverFailure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено."));
+        if ("Finished".equals(list.status())) {
+            throw new HandoverFailure(422, "BUSINESS_RULE", "Завершений листок не можна включити в передачу.");
+        }
+        UUID mapped = jdbc.query("SELECT department_id FROM handover_departments WHERE mis_department_id = ?",
+                (rs, index) -> rs.getObject(1, UUID.class), list.departmentId()).stream().findFirst().orElse(null);
+        if (mapped == null || !row.department().equals(mapped)) {
+            throw new HandoverFailure(404, "NOT_FOUND", "Листок не належить відділенню передачі.");
+        }
+        var existing = jdbc.query("SELECT id, inclusion_reason FROM handover_patient_snapshots "
+                        + "WHERE handover_id = ? AND revision = ? AND prescription_list_id = ?",
+                (rs, index) -> new ExistingCard(rs.getObject(1, UUID.class), rs.getString(2)),
+                row.id(), row.revision(), list.id());
+        String snapshot = HandoverPrescriptionSnapshot.encode(list.items());
+        if (existing.isEmpty()) {
+            if ("PPR".equalsIgnoreCase(input.inclusionReason().trim())
+                    || "TASK".equalsIgnoreCase(input.inclusionReason().trim())) {
+                throw new HandoverFailure(422, "BUSINESS_RULE",
+                        "Причини ППР і завдання встановлюються лише відповідним серверним джерелом.");
+            }
+            jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, "
+                            + "prescription_list_id, patient_id, department_id, hospitalization_id, episode_version, "
+                            + "episode_status, ward, bed, inclusion_reason, content, prescription_snapshot, "
+                            + "prescription_list_version) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, NULL, NULL, ?, ?, ?, ?)",
+                    UUID.randomUUID(), row.id(), row.revision(), list.id(), list.patientId(), row.department(),
+                    list.hospitalizationId(), list.status(), input.inclusionReason(), content, snapshot, list.version());
+        } else {
+            if (!existing.getFirst().inclusionReason().equals(input.inclusionReason())) {
+                throw new HandoverFailure(422, "BUSINESS_RULE",
+                        "Причину включення не можна змінити редагуванням картки.");
+            }
+            jdbc.update("UPDATE handover_patient_snapshots SET patient_id = ?, department_id = ?, "
+                            + "hospitalization_id = ?, episode_status = ?, content = ?, prescription_snapshot = ?, "
+                            + "prescription_list_version = ? WHERE id = ?",
+                    list.patientId(), row.department(), list.hospitalizationId(), list.status(), content, snapshot,
+                    list.version(), existing.getFirst().id());
+        }
+    }
+
+    private void putEpisodeCard(HandoverService.Row row, CardInput input, String content) {
+        var port = episodes.get();
+        if (port == null) {
+            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів недоступне.");
+        }
+        var episode = ManualHandoverSourceGuard.read(port, input.episodeId());
+        if (episode == null || !input.episodeId().equals(episode.id())
+                || !row.department().equals(episode.departmentId())) {
+            throw new HandoverFailure(404, "NOT_FOUND", "Епізод не знайдено у відділенні.");
+        }
+        var existing = jdbc.query("SELECT id, inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ? "
+                        + "AND revision = ? AND episode_id = ?", (rs, index) ->
+                                new ExistingCard(rs.getObject(1, UUID.class), rs.getString(2)),
+                row.id(), row.revision(), episode.id());
+        if (existing.isEmpty()) {
+            if ("PPR".equalsIgnoreCase(input.inclusionReason().trim())
+                    || "TASK".equalsIgnoreCase(input.inclusionReason().trim())) {
+                throw new HandoverFailure(422, "BUSINESS_RULE",
+                        "Причини ППР і завдання встановлюються лише відповідним серверним джерелом.");
+            }
+            jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
+                            + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), row.id(), row.revision(),
+                    episode.id(), episode.patientId(), episode.departmentId(), episode.hospitalizationId(),
+                    episode.version(), episode.status(), episode.ward(), episode.bed(), input.inclusionReason(), content);
+        } else {
+            if (!existing.getFirst().inclusionReason().equals(input.inclusionReason())) {
+                throw new HandoverFailure(422, "BUSINESS_RULE",
+                        "Причину включення не можна змінити редагуванням картки.");
+            }
+            jdbc.update("UPDATE handover_patient_snapshots SET episode_version = ?, episode_status = ?, "
+                            + "patient_id = ?, hospitalization_id = ?, ward = ?, bed = ?, content = ? WHERE id = ?",
+                    episode.version(), episode.status(), episode.patientId(), episode.hospitalizationId(), episode.ward(),
+                    episode.bed(), content, existing.getFirst().id());
+        }
     }
 
     public HandoverService.Result attest(HandoverService.Actor actor, UUID id, Attest input) {
@@ -166,7 +246,12 @@ public final class HandoverClinicalService {
         return jdbc.query("SELECT * FROM handover_patient_snapshots WHERE handover_id = ? AND revision = ? ORDER BY episode_id",
                 (rs, index) -> {
                     UUID snapshot = rs.getObject("id", UUID.class);
-                    return new Card(snapshot, rs.getObject("episode_id", UUID.class), rs.getLong("patient_id"),
+                    UUID episodeId = rs.getObject("episode_id", UUID.class);
+                    UUID listId = rs.getObject("prescription_list_id", UUID.class);
+                    ListInfo info = listInfo(listId);
+                    String patientName = info.patientName() != null ? info.patientName() : patientName(episodeId);
+                    return new Card(snapshot, episodeId, listId, info.documentName(), info.status(),
+                            rs.getString("prescription_snapshot"), rs.getLong("patient_id"), patientName,
                             rs.getObject("hospitalization_id", UUID.class), rs.getString("ward"), rs.getString("bed"),
                             rs.getString("inclusion_reason"), HandoverClinicalContent.decode(rs.getString("content")),
                             Boolean.TRUE.equals(reviews.get(snapshot)));
@@ -181,11 +266,44 @@ public final class HandoverClinicalService {
                 + "CASE WHEN r.frozen_at IS NOT NULL THEN r.source_attestation_id ELSE h.source_attestation_id END",
                 (rs, index) -> new Source(rs.getObject("id", UUID.class), "MANUAL_FALLBACK", rs.getLong("actor_id"),
                         rs.getTimestamp("attested_at").toInstant(), rs.getString("reason"), rs.getString("provenance"),
-                        "UNAVAILABLE", "Ручні дані. Не автоматична статистика чи гарантія повноти MIS."), id, revision);
+                        "UNAVAILABLE", "Ручні дані. Не автоматична статистика чи гарантія повноти МІС."), id, revision);
         if (rows.isEmpty()) {
             throw new HandoverFailure(404, "NOT_FOUND", "Ручний резерв не засвідчено.");
         }
         return rows.getFirst();
+    }
+
+    private ListInfo listInfo(UUID listId) {
+        if (listId == null) {
+            return new ListInfo(null, null, null);
+        }
+        HandoverPrescriptionDirectory directory = prescriptions.get();
+        if (directory == null) {
+            return new ListInfo(null, null, null);
+        }
+        try {
+            return directory.load(listId).map(list -> new ListInfo(list.patientName(), list.documentName(), list.status()))
+                    .orElse(new ListInfo(null, null, null));
+        } catch (RuntimeException unavailable) {
+            return new ListInfo(null, null, null);
+        }
+    }
+
+    private record ListInfo(String patientName, String documentName, String status) {}
+
+    private String patientName(UUID episodeId) {
+        if (episodeId == null) {
+            return null;
+        }
+        HandoverEpisodeReader port = episodes.get();
+        if (port == null) {
+            return null;
+        }
+        try {
+            return port.find(episodeId).map(HandoverEpisodeReader.Episode::patientName).orElse(null);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     private void outgoing(HandoverService.Actor actor, HandoverService.Row row) {

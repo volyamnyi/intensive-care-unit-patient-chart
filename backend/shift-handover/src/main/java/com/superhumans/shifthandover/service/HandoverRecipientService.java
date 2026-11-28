@@ -19,7 +19,7 @@ public final class HandoverRecipientService {
 
         public NoShow {
             if (!"NO_SHOW".equals(type)) {
-                throw failure(400, "VALIDATION_ERROR", "Підтримується лише явний виняток NO_SHOW.");
+                throw failure(400, "VALIDATION_ERROR", "Підтримується лише явна фіксація неприбуття.");
             }
         }
     }
@@ -30,6 +30,8 @@ public final class HandoverRecipientService {
             long actorId, String actorRole, String reason, Instant occurredAt, UUID resolvesNoShow) {}
     public record ExceptionPage(List<ExceptionView> items, long total, int page, int size) {}
     public record AssignmentPage(List<AssignmentView> items, long total, int page, int size) {}
+    public record EscalationView(UUID id, int revision, long expectedDoctorId, long authorId, long recipientUserId,
+            String status, String reason, Instant createdAt, Instant acknowledgedAt, Long acknowledgedBy) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
@@ -58,9 +60,12 @@ public final class HandoverRecipientService {
                     }
                     jdbc.update("UPDATE handovers SET no_show = TRUE WHERE id = ?", id);
                     return false;
-                }, (row, event) -> jdbc.update("INSERT INTO handover_no_show_events "
-                        + "(id, handover_id, revision, assignment_epoch, expected_doctor_id) VALUES (?, ?, ?, ?, ?)",
-                        event, id, row.revision(), row.assignmentEpoch(), row.incoming()));
+                }, (row, event) -> {
+                    jdbc.update("INSERT INTO handover_no_show_events "
+                            + "(id, handover_id, revision, assignment_epoch, expected_doctor_id) VALUES (?, ?, ?, ?, ?)",
+                            event, id, row.revision(), row.assignmentEpoch(), row.incoming());
+                    createEscalations(actor, row, event, input.reason());
+                });
     }
 
     public HandoverService.Result assign(HandoverService.Actor actor, UUID id, Assign input) {
@@ -131,6 +136,72 @@ public final class HandoverRecipientService {
             long total = jdbc.queryForObject("SELECT COUNT(*) FROM handover_recipient_assignments WHERE handover_id = ?", Long.class, id);
             return new AssignmentPage(List.copyOf(items), total, page, size);
         });
+    }
+
+    public List<EscalationView> escalations(HandoverService.Actor actor, UUID id) {
+        return tx.execute(status -> {
+            core.access(actor, core.row(id, false));
+            return jdbc.query("SELECT * FROM handover_no_show_escalations WHERE handover_id = ? ORDER BY created_at, id",
+                    (rs, index) -> new EscalationView(rs.getObject("id", UUID.class), rs.getInt("revision"),
+                            rs.getLong("expected_doctor_id"), rs.getLong("author_id"), rs.getLong("recipient_user_id"),
+                            rs.getString("status"), rs.getString("reason"), rs.getTimestamp("created_at").toInstant(),
+                            rs.getTimestamp("acknowledged_at") == null ? null : rs.getTimestamp("acknowledged_at").toInstant(),
+                            rs.getObject("acknowledged_by", Long.class)), id);
+        });
+    }
+
+    public EscalationView acknowledge(HandoverService.Actor actor, UUID id, UUID escalationId) {
+        return tx.execute(status -> {
+            var row = core.row(id, false);
+            core.access(actor, row);
+            var target = jdbc.query("SELECT * FROM handover_no_show_escalations WHERE id = ? AND handover_id = ?",
+                    (rs, index) -> new EscalationView(rs.getObject("id", UUID.class), rs.getInt("revision"),
+                            rs.getLong("expected_doctor_id"), rs.getLong("author_id"), rs.getLong("recipient_user_id"),
+                            rs.getString("status"), rs.getString("reason"), rs.getTimestamp("created_at").toInstant(),
+                            rs.getTimestamp("acknowledged_at") == null ? null : rs.getTimestamp("acknowledged_at").toInstant(),
+                            rs.getObject("acknowledged_by", Long.class)), escalationId, id);
+            if (target.isEmpty()) {
+                throw failure(404, "NOT_FOUND", "Ескалацію не знайдено.");
+            }
+            boolean allowed = "ADMINISTRATOR".equals(actor.role())
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), row.department(), false)
+                    || target.getFirst().recipientUserId() == actor.id();
+            if (!allowed) {
+                throw failure(403, "FORBIDDEN", "Підтвердити ескалацію може завідувач або адресат.");
+            }
+            if ("PENDING".equals(target.getFirst().status())) {
+                jdbc.update("UPDATE handover_no_show_escalations SET status = 'ACKNOWLEDGED', "
+                                + "acknowledged_at = ?, acknowledged_by = ? WHERE id = ? AND status = 'PENDING'",
+                        java.sql.Timestamp.from(java.time.Instant.now()), actor.id(), escalationId);
+            }
+            return escalations(actor, id).stream().filter(value -> value.id().equals(escalationId)).findFirst()
+                    .orElseThrow(() -> failure(404, "NOT_FOUND", "Ескалацію не знайдено."));
+        });
+    }
+
+    private void createEscalations(HandoverService.Actor actor, HandoverService.Row row, UUID eventId, String reason) {
+        List<Long> members = jdbc.query("SELECT user_id FROM handover_department_members "
+                        + "WHERE department_id = ? AND active = TRUE ORDER BY user_id",
+                (rs, index) -> rs.getLong(1), row.department());
+        List<Long> heads = members.stream().filter(member -> users.hasRole(member, "HEAD_OF_DEPARTMENT")).toList();
+        if (heads.isEmpty()) {
+            heads = jdbc.query("SELECT user_id FROM handover_department_members WHERE department_id = ? "
+                            + "AND active = TRUE AND manages_assignments = TRUE ORDER BY user_id",
+                    (rs, index) -> rs.getLong(1), row.department());
+        }
+        if (heads.isEmpty()) {
+            heads = users.headOfDepartmentIds();
+        }
+        if (heads.isEmpty()) {
+            throw failure(422, "HANDOVER_RECIPIENT_UNRESOLVED",
+                    "Немає завідувача або уповноваженої особи для інформування про неприбуття.");
+        }
+        for (Long head : heads) {
+            jdbc.update("INSERT INTO handover_no_show_escalations (id, handover_id, revision, expected_doctor_id, "
+                            + "author_id, reason, recipient_user_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
+                    UUID.randomUUID(), row.id(), row.revision(), row.incoming(), actor.id(), reason, head,
+                    java.sql.Timestamp.from(java.time.Instant.now()));
+        }
     }
 
     private static void awaiting(HandoverService.Row row) {

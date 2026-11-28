@@ -44,3 +44,9 @@ databaseChangeLog:
   - include:
       file: 015-department-names.sql
       relativeToChangelogFile: true
+  - include:
+      file: 016-handover-memo-complete.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 017-prescription-list-source.sql
+      relativeToChangelogFile: true

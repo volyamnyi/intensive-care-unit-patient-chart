@@ -32,7 +32,7 @@ PostgreSQL trigger заборони update/delete історії.
 Міграція `014-statistic-attestations.sql`, changesets 44–45: append-only ручні статистичні
 атестації з автором/походженням і PostgreSQL trigger.
 Міграція `015-department-names.sql`, changeset 46: людські назви відділень (реєстр `handover_departments`).
-Реєстр handover має **46 changesets**; на H2 застосовуються 35, 11 — PostgreSQL-only (triggers).
+Реєстр handover має **54 changesets**; на H2 застосовуються 43, 11 — PostgreSQL-only (triggers).
 
 ## Суттєвість подій джерел
 

@@ -3,12 +3,12 @@ import { shiftHandoverApi, type HandoverNotification } from '@/api/shiftHandover
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-
-const labels: Record<HandoverNotification['status'], string> = {
-  PENDING: 'Очікує доставки',
-  FAILED: 'Доставка не вдалася',
-  DELIVERED: 'Доставлено',
-};
+import {
+  NOT_AVAILABLE,
+  notificationActionLabel,
+  notificationErrorLabel,
+  notificationStatusLabel,
+} from '@/lib/handoverLabels';
 
 export function HandoverNotifications({ handoverId, onChanged }: {
   handoverId: string;
@@ -51,8 +51,8 @@ export function HandoverNotifications({ handoverId, onChanged }: {
     <CardHeader><CardTitle>Стан сповіщень</CardTitle></CardHeader>
     <CardContent className="space-y-3" aria-busy={busy}>
       <p>
-        Подія в outbox не доводить доставку. <strong>PENDING</strong> означає очікування,
-        <strong> FAILED</strong> — зафіксовану невдалу спробу, <strong>DELIVERED</strong> — підтверджену
+        Повідомлення в черзі вихідних сповіщень не доводить доставку. <strong>Очікує доставки</strong> означає очікування,
+        <strong> Доставка не вдалася</strong> — зафіксовану невдалу спробу, <strong>Доставлено</strong> — підтверджену
         доставку налаштованим транспортом.
       </p>
       <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>
@@ -60,15 +60,15 @@ export function HandoverNotifications({ handoverId, onChanged }: {
       </Button>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <p role="status">
-        {items === null ? 'Стан доставки не завантажено.' : `Записів у outbox: ${items.length}.`}
+        {items === null ? 'Стан доставки не завантажено.' : `Записів у черзі сповіщень: ${items.length}.`}
       </p>
-      {items?.length === 0 && <p>Для цієї передачі ще немає записів outbox.</p>}
+      {items?.length === 0 && <p>Для цієї передачі ще немає записів у черзі сповіщень.</p>}
       {items?.map(item => <article key={item.eventId} className="rounded border p-3 [overflow-wrap:anywhere]">
         <p>
-          <strong>{labels[item.status]}</strong> · подія {item.eventId} · дія {item.action}
+          <strong>{notificationStatusLabel(item.status)}</strong> · подія {item.eventId} · дія {notificationActionLabel(item.action)}
         </p>
-        <p>Спроб: {item.attempts}; остання спроба: {item.lastAttemptAt ?? 'UNAVAILABLE'}; доставлено: {item.deliveredAt ?? 'UNAVAILABLE'}</p>
-        {item.lastError && <p>Код помилки: {item.lastError}</p>}
+        <p>Спроб: {item.attempts}; остання спроба: {item.lastAttemptAt ?? NOT_AVAILABLE}; доставлено: {item.deliveredAt ?? NOT_AVAILABLE}</p>
+        {item.lastError && <p>Причина помилки: {notificationErrorLabel(item.lastError)}</p>}
         {item.reason && <p className="whitespace-pre-wrap">Причина: {item.reason}</p>}
         {item.status === 'FAILED' && <Button type="button" variant="outline" disabled={busy}
           onClick={() => void retry(item)}>Повторити доставку</Button>}

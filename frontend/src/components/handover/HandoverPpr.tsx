@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { shiftHandoverApi, type HandoverEpisodeOption, type HandoverPprEvent } from '@/api/shiftHandover';
+import { shiftHandoverApi, type HandoverListPprEvent, type HandoverPrescriptionListOption } from '@/api/shiftHandover';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { patientLabel } from '@/lib/handoverLabels';
 
 export function HandoverPpr({ departmentId, onChanged }: { departmentId: string; onChanged: () => Promise<void> }) {
-  const [episode, setEpisode] = useState('');
-  const [episodes, setEpisodes] = useState<HandoverEpisodeOption[]>([]);
-  const [loadingEpisodes, setLoadingEpisodes] = useState(true);
-  const [episodesError, setEpisodesError] = useState<string | null>(null);
-  const [loadedEpisode, setLoadedEpisode] = useState('');
-  const [events, setEvents] = useState<HandoverPprEvent[] | null>(null);
+  const [listId, setListId] = useState('');
+  const [lists, setLists] = useState<HandoverPrescriptionListOption[]>([]);
+  const [loadingLists, setLoadingLists] = useState(true);
+  const [listsError, setListsError] = useState<string | null>(null);
+  const [loadedList, setLoadedList] = useState('');
+  const [events, setEvents] = useState<HandoverListPprEvent[] | null>(null);
   const [reason, setReason] = useState('');
   const [permitted, setPermitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -21,37 +22,37 @@ export function HandoverPpr({ departmentId, onChanged }: { departmentId: string;
 
   useEffect(() => {
     let active = true;
-    setLoadingEpisodes(true);
-    setEpisodesError(null);
-    shiftHandoverApi.departmentEpisodes(departmentId)
-      .then(options => { if (active) setEpisodes(options); })
-      .catch(() => { if (active) setEpisodesError('Список епізодів відділення недоступний.'); })
-      .finally(() => { if (active) setLoadingEpisodes(false); });
+    setLoadingLists(true);
+    setListsError(null);
+    shiftHandoverApi.departmentPrescriptionLists(departmentId)
+      .then(options => { if (active) setLists(options); })
+      .catch(() => { if (active) setListsError('Список активних листків відділення недоступний.'); })
+      .finally(() => { if (active) setLoadingLists(false); });
     return () => { active = false; };
   }, [departmentId]);
 
   async function load() {
-    if (!episode || busy) return;
+    if (!listId || busy) return;
     setBusy(true); setError(null); setEvents(null); setPermitted(false);
     try {
       const [history, permissions] = await Promise.all([
-        shiftHandoverApi.pprHistory(departmentId, episode), shiftHandoverApi.capabilities(departmentId),
+        shiftHandoverApi.listPprHistory(departmentId, listId), shiftHandoverApi.capabilities(departmentId),
       ]);
-      setLoadedEpisode(episode); setEvents(history); setPermitted(permissions.canChangePpr === true);
+      setLoadedList(listId); setEvents(history); setPermitted(permissions.canChangePpr === true);
     } catch { setError('Історія ППР недоступна. Ознака не вважається знятою або неактивною.'); }
     finally { setBusy(false); }
   }
   async function change(active: boolean) {
-    if (busy || !permitted || events === null || loadedEpisode !== episode || !reason.trim()) return;
+    if (busy || !permitted || events === null || loadedList !== listId || !reason.trim()) return;
     const expectedSourceVersion = events.length ? events[events.length - 1].sourceVersion : 0;
     const payload = { departmentId, expectedSourceVersion, active, reason: reason.trim() };
-    const fingerprint = JSON.stringify([loadedEpisode, payload]);
+    const fingerprint = JSON.stringify([loadedList, payload]);
     const requestKey = keys.current.get(fingerprint) ?? crypto.randomUUID();
     keys.current.set(fingerprint, requestKey);
     setBusy(true); setError(null);
     try {
-      await shiftHandoverApi.changePpr(loadedEpisode, { requestKey, ...payload });
-      setEvents(await shiftHandoverApi.pprHistory(departmentId, loadedEpisode));
+      await shiftHandoverApi.changeListPpr(loadedList, { requestKey, ...payload });
+      setEvents(await shiftHandoverApi.listPprHistory(departmentId, loadedList));
       setReason('');
       await onChanged();
     } catch (failure) {
@@ -64,27 +65,27 @@ export function HandoverPpr({ departmentId, onChanged }: { departmentId: string;
   }
   const latest = events?.at(-1);
   return <Card className="mt-5">
-    <CardHeader><CardTitle>ППР епізоду · явне рішення лікаря</CardTitle></CardHeader>
+    <CardHeader><CardTitle>ППР листка лікарських призначень · явне рішення лікаря</CardTitle></CardHeader>
     <CardContent className="space-y-3" aria-busy={busy}>
-      <p>Ознака належить епізоду, не профілю пацієнта. Зняття не видаляє історію чи картки. Це локальне джерело MANUAL_PPR, не автоматичний ризик і не запис у MIS.</p>
+      <p>Ознака належить листку, не профілю пацієнта. Зняття не видаляє історію чи картки. Це локальне джерело ручного ППР, не автоматичний ризик і не запис у МІС.</p>
       <form className="space-y-2" onSubmit={event => { event.preventDefault(); void load(); }}>
-        <Label htmlFor="ppr-episode">Епізод для ППР</Label>
-        <select id="ppr-episode" disabled={busy || loadingEpisodes} value={episode} onChange={event => {
-          setEpisode(event.target.value); setEvents(null); setPermitted(false);
+        <Label htmlFor="ppr-list">Листок для ППР</Label>
+        <select id="ppr-list" disabled={busy || loadingLists} value={listId} onChange={event => {
+          setListId(event.target.value); setEvents(null); setPermitted(false);
         }} className="min-h-11 w-full rounded border bg-background p-2">
-          <option value="">{loadingEpisodes ? 'Завантаження епізодів…' : 'Оберіть епізод'}</option>
-          {episodes.map(item => <option key={item.episodeId} value={item.episodeId}>
-            {`Пацієнт ${item.patientId} · палата ${item.ward ?? '—'} · ліжко ${item.bed ?? '—'}`}
+          <option value="">{loadingLists ? 'Завантаження листків…' : 'Оберіть листок'}</option>
+          {lists.map(item => <option key={item.listId} value={item.listId}>
+            {`${patientLabel(item.patientId, item.patientName)} · ${item.documentName ?? 'Листок'} · ${item.status}`}
           </option>)}
         </select>
-        {episodesError && <Alert variant="destructive"><AlertDescription>{episodesError}</AlertDescription></Alert>}
-        {!loadingEpisodes && !episodesError && episodes.length === 0 && <Alert>
-          <AlertDescription>Немає активних епізодів цього відділення.</AlertDescription>
+        {listsError && <Alert variant="destructive"><AlertDescription>{listsError}</AlertDescription></Alert>}
+        {!loadingLists && !listsError && lists.length === 0 && <Alert>
+          <AlertDescription>Немає активних листків цього відділення.</AlertDescription>
         </Alert>}
-        <Button type="submit" variant="outline" disabled={busy || !episode}>Завантажити історію ППР</Button>
+        <Button type="submit" variant="outline" disabled={busy || !listId}>Завантажити історію ППР</Button>
       </form>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      <p role="status">Стан ППР: {latest ? latest.active ? 'активний' : 'явно знятий' : 'UNKNOWN — немає перевіреного рішення'}</p>
+      <p role="status">Стан ППР: {latest ? latest.active ? 'активний' : 'явно знятий' : 'Невідомо — немає перевіреного рішення'}</p>
       {permitted && events !== null && <>
         <Label htmlFor="ppr-reason">Причина встановлення або зняття ППР</Label>
         <Input id="ppr-reason" disabled={busy} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} />

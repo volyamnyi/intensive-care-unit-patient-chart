@@ -91,6 +91,15 @@ class HandoverDirectoryServiceTest {
     }
 
     @Test
+    void episodeDirectoryCarriesPatientNameForDisplayAfterTheNumber() {
+        var service = service(List.of(new HandoverEpisodeDirectory.Episode(UUID.randomUUID(), 900001,
+                "Петренко Іван", "Ward", "1", "ACTIVE", 1)));
+        var episode = service.episodes(new HandoverService.Actor(1, "DOCTOR"), department).getFirst();
+        assertEquals(900001L, episode.patientId());
+        assertEquals("Петренко Іван", episode.patientName());
+    }
+
+    @Test
     void missingSourceOrEmptyMembershipReturnsNoInventedRows() {
         var noSource = new HandoverDirectoryService(core, jdbc, users, () -> null);
         assertEquals(503, assertThrows(HandoverFailure.class, () -> noSource.episodes(

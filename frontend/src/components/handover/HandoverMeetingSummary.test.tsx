@@ -56,8 +56,8 @@ describe('HandoverMeetingSummary', () => {
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('Недоступно')).toBeInTheDocument();
     expect(screen.getByText('Правило не налаштоване')).toBeInTheDocument();
-    expect(screen.getByText('Ручне засвідчення')).toBeInTheDocument();
-    expect(screen.getByText('Автор ID 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Ручне засвідчення').length).toBeGreaterThan(0);
+    expect(screen.getByText('Автор № 1')).toBeInTheDocument();
     expect(screen.getByText('Походження: Synthetic ward journal')).toBeInTheDocument();
     expect(screen.queryByText('0')).not.toBeInTheDocument();
     expect(screen.getByText(/Вихідний інтервал:/)).toBeInTheDocument();

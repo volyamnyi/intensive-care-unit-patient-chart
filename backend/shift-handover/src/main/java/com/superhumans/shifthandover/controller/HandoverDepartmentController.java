@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/handovers/departments")
 @ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
-@PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
+@PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR','NURSE')")
 public class HandoverDepartmentController {
     private final HandoverDepartmentService service;
     private final HandoverUserContext users;

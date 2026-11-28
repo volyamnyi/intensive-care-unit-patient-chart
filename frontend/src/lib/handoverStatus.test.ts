@@ -15,7 +15,7 @@ describe('handoverStatusLabel', () => {
   });
 
   it('falls back explicitly for unknown or absent status', () => {
-    expect(handoverStatusLabel('SOMETHING_NEW')).toBe('Невідомий статус (SOMETHING_NEW)');
+    expect(handoverStatusLabel('SOMETHING_NEW')).toBe('Невідомий статус');
     expect(handoverStatusLabel(null)).toBe('Невідомий статус');
     expect(handoverStatusLabel('')).toBe('Невідомий статус');
   });

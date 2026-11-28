@@ -1,5 +1,7 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.handovercontract.HandoverEpisodeReader;
+import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.shifthandover.domain.DailyShift;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -9,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,17 +33,35 @@ public final class HandoverQueryService {
             long pendingSourceChanges, long openTasks, long pendingNotifications, long failedNotifications,
             String clinicalCoverage, String overdueRule) {}
     public record Capabilities(UUID departmentId, boolean canCreate, boolean canChangePpr) {}
+    public record AcceptanceBrief(List<String> specialAttentionPatients, List<String> unresolvedProblems,
+            List<String> incompleteOrders, List<String> nextShiftTasks, List<String> monitoringPatients,
+            List<String> plannedEvacuations) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final Supplier<HandoverEpisodeReader> episodes;
+    private final Supplier<HandoverPrescriptionDirectory> prescriptions;
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
+        this(core, jdbc, tx, clock, () -> null, () -> null);
+    }
+
+    public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            Supplier<HandoverEpisodeReader> episodes) {
+        this(core, jdbc, tx, clock, episodes, () -> null);
+    }
+
+    public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            Supplier<HandoverEpisodeReader> episodes,
+            Supplier<HandoverPrescriptionDirectory> prescriptions) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
+        this.episodes = episodes;
+        this.prescriptions = prescriptions;
     }
 
     /** Empty means no handover in the current 08:00 Europe/Kyiv shift, not permission to create one. */
@@ -186,6 +207,58 @@ public final class HandoverQueryService {
     }
 
     /** Called inside an active transaction after access has been checked. */
+    /** Six acceptance focus lists required by the memo; computed from the frozen revision, not invented. */
+    public AcceptanceBrief acceptanceBrief(HandoverService.Actor actor, UUID id) {
+        return tx.execute(status -> {
+            var row = core.row(id, false);
+            core.access(actor, row);
+            var cards = jdbc.query("SELECT patient_id, episode_id, prescription_list_id, inclusion_reason, content "
+                            + "FROM handover_patient_snapshots WHERE handover_id = ? AND revision = ? "
+                            + "ORDER BY patient_id, episode_id",
+                    (rs, index) -> new Object[] {rs.getLong(1), rs.getObject(2, UUID.class),
+                            rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5)},
+                    id, row.revision());
+            var special = new ArrayList<String>();
+            var unresolved = new ArrayList<String>();
+            var incomplete = new ArrayList<String>();
+            var monitoring = new ArrayList<String>();
+            var evacuations = new ArrayList<String>();
+            for (Object[] card : cards) {
+                long patientId = (Long) card[0];
+                UUID episodeId = (UUID) card[1];
+                UUID listId = (UUID) card[2];
+                String inclusion = (String) card[3];
+                var content = HandoverClinicalContent.decode((String) card[4]);
+                String patient = patientLabel(episodeId, listId, patientId);
+                if ("PPR".equalsIgnoreCase(inclusion == null ? "" : inclusion.trim())
+                        || "APPLICABLE".equals(content.get("attentionApplicability"))) {
+                    special.add(patient);
+                }
+                if (!blank(content.get("unresolved"))) {
+                    unresolved.add(patient + ": " + content.get("unresolved"));
+                }
+                for (var order : HandoverClinicalContent.decodeList(content.get("unscheduledOrders"))) {
+                    if (blank(text(order.get("performedAt"))) || !blank(text(order.get("followUp")))) {
+                        incomplete.add(patient + ": " + text(order.get("order")));
+                    }
+                }
+                if ("APPLICABLE".equals(content.get("reconstructionApplicability"))
+                        || !blank(content.get("monitoring"))) {
+                    monitoring.add(patient);
+                }
+                if ("APPLICABLE".equals(content.get("evacuationApplicability"))) {
+                    evacuations.add(patient + (blank(content.get("evacuationDate")) ? ""
+                            : " · " + content.get("evacuationDate")));
+                }
+            }
+            var tasks = jdbc.query("SELECT action FROM handover_tasks WHERE handover_id = ? "
+                            + "AND status NOT IN ('COMPLETED','CANCELLED') ORDER BY due_at NULLS LAST, task_id",
+                    (rs, index) -> rs.getString(1), id);
+            return new AcceptanceBrief(List.copyOf(special), List.copyOf(unresolved), List.copyOf(incomplete),
+                    List.copyOf(tasks), List.copyOf(monitoring), List.copyOf(evacuations));
+        });
+    }
+
     private Progress buildProgress(HandoverService.Actor actor, UUID id) {
         var row = core.row(id, false);
         var issues = new ArrayList<BlockingReason>();
@@ -356,6 +429,43 @@ public final class HandoverQueryService {
 
     private record RevisionInfo(String summary, boolean noIssues, Instant frozenAt, UUID sourceAttestationId) {}
     private record AttestationInfo(int revision, int contentVersion, Instant attestedAt) {}
+
+    private String patientLabel(UUID episodeId, UUID listId, long patientId) {
+        HandoverPrescriptionDirectory directory = prescriptions.get();
+        if (listId != null && directory != null) {
+            try {
+                String name = directory.load(listId).map(HandoverPrescriptionDirectory.ListSnapshot::patientName)
+                        .orElse(null);
+                if (name != null && !name.isBlank()) {
+                    return "Пацієнт № " + patientId + " — " + name;
+                }
+            } catch (RuntimeException unavailable) {
+                // Keep the number-only label; never invent a name.
+            }
+        }
+        if (episodeId != null) {
+            HandoverEpisodeReader reader = episodes.get();
+            if (reader != null) {
+                try {
+                    String name = reader.find(episodeId).map(HandoverEpisodeReader.Episode::patientName).orElse(null);
+                    if (name != null && !name.isBlank()) {
+                        return "Пацієнт № " + patientId + " — " + name;
+                    }
+                } catch (RuntimeException unavailable) {
+                    // Keep the number-only label; never invent a name.
+                }
+            }
+        }
+        return "Пацієнт № " + patientId;
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
 
     private static HandoverFailure failure(int status, String code, String message) {
         return new HandoverFailure(status, code, message);

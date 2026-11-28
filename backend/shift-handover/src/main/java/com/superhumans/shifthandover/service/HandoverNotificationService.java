@@ -52,7 +52,7 @@ public final class HandoverNotificationService {
             core.access(actor, core.row(handoverId, true));
             if (jdbc.queryForObject("SELECT COUNT(*) FROM handover_notifications n JOIN handover_events e ON e.id = n.event_id "
                     + "WHERE n.event_id = ? AND e.handover_id = ? AND n.status = 'FAILED' AND n.processing = FALSE", Integer.class, eventId, handoverId) == 0) {
-                throw new HandoverFailure(404, "NOT_FOUND", "Retryable notification not found.");
+                throw new HandoverFailure(404, "NOT_FOUND", "Повторюване сповіщення не знайдено.");
             }
             jdbc.update("UPDATE handover_notifications SET status = 'PENDING' WHERE event_id = ? AND processing = FALSE", eventId);
             return null;

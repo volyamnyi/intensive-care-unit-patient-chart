@@ -5,6 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  NOT_AVAILABLE,
+  sourceChangeStatusLabel,
+  sourceChangeTypeLabel,
+} from '@/lib/handoverLabels';
 
 /** Real server evidence only; deliberately separate from synthetic prototype data. */
 export function HandoverSourceChanges({ handover, canResolve, onResolved }: {
@@ -59,9 +64,9 @@ export function HandoverSourceChanges({ handover, canResolve, onResolved }: {
         ? 'Немає записаних змін у цій редакції. Це не доказ повноти зовнішнього моніторингу.'
         : changes === null ? 'Зміни ще не завантажено.' : `Записаних змін: ${changes.length}`}</div>
       {changes?.map(change => <section key={change.id} aria-label={`Зміна ${change.id}`} className="space-y-2 rounded border p-3 [overflow-wrap:anywhere]">
-        <p>{change.changeType} · {change.status} · {change.createdAt}</p>
-        <p>Подія джерела: {change.sourceEventId}; епізод: {change.episodeId ?? 'UNAVAILABLE'}</p>
-        {change.reason && <p>Рішення: {change.reason}; автор: {change.resolvedBy ?? 'UNAVAILABLE'}</p>}
+        <p>{sourceChangeTypeLabel(change.changeType)} · {sourceChangeStatusLabel(change.status)} · {change.createdAt}</p>
+        <p>Подія джерела: {change.sourceEventId}; епізод: {change.episodeId ?? NOT_AVAILABLE}</p>
+        {change.reason && <p>Рішення: {change.reason}; автор: {change.resolvedBy ?? NOT_AVAILABLE}</p>}
         {canResolve && change.status === 'PENDING' && <>
           <Label htmlFor={`source-reason-${change.id}`}>Причина рішення</Label>
           <Input id={`source-reason-${change.id}`} maxLength={1000} disabled={busy}

@@ -10,7 +10,8 @@ vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
     current: vi.fn(), list: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
-     draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentEpisodes: vi.fn(),
+     draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentEpisodes: vi.fn(), departmentPrescriptionLists: vi.fn(),
+     acceptanceBrief: vi.fn(), noShowEscalations: vi.fn(), acknowledgeNoShowEscalation: vi.fn(),
   },
 }));
 
@@ -46,6 +47,12 @@ beforeEach(() => {
   api.departmentDoctors.mockResolvedValue([{ userId: 2, login: 'incoming', fullName: 'Incoming Doctor',
     managesAssignments: false }]);
   api.departmentEpisodes.mockResolvedValue([]);
+  api.departmentPrescriptionLists.mockResolvedValue([]);
+  api.acceptanceBrief.mockResolvedValue({
+    specialAttentionPatients: [], unresolvedProblems: [], incompleteOrders: [],
+    nextShiftTasks: [], monitoringPatients: [], plannedEvacuations: [],
+  });
+  api.noShowEscalations.mockResolvedValue([]);
   vi.stubGlobal('crypto', { randomUUID: () => '33333333-3333-4333-8333-333333333333' });
 });
 
@@ -70,8 +77,8 @@ describe('ShiftHandoverPage', () => {
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText('Synthetic confirmed summary')).toBeInTheDocument();
-    expect(screen.getByText(/MANUAL_FALLBACK/)).toBeInTheDocument();
-    expect(screen.getByText(/MANUAL_ATTESTED/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Ручний резерв/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Ручний резерв засвідчено/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Відкрити оригінальну пам’ятку окремо/ })).toHaveAttribute('href', '/handover/algorithm.png');
   });
 
@@ -80,9 +87,9 @@ describe('ShiftHandoverPage', () => {
     render(<ShiftHandoverPage />);
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
-    await screen.findByRole('button', { name: 'Зафіксувати NO_SHOW' });
+    await screen.findByRole('button', { name: 'Зафіксувати неприбуття' });
     await userEvent.type(screen.getByLabelText('Причина неприбуття'), 'Synthetic no-show');
-    await userEvent.click(screen.getByRole('button', { name: 'Зафіксувати NO_SHOW' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Зафіксувати неприбуття' }));
     await waitFor(() => expect(api.noShow).toHaveBeenCalledWith(id, {
       requestKey: '33333333-3333-4333-8333-333333333333', expectedVersion: 5, revision: 2,
     }, 'Synthetic no-show'));

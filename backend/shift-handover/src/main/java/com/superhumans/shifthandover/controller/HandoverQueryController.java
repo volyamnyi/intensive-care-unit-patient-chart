@@ -67,4 +67,9 @@ public class HandoverQueryController {
     public HandoverQueryService.Progress progress(Authentication auth, @PathVariable UUID id) {
         return service.progress(users.actor(auth), id);
     }
+
+    @GetMapping("/{id}/acceptance-brief")
+    public HandoverQueryService.AcceptanceBrief acceptanceBrief(Authentication auth, @PathVariable UUID id) {
+        return service.acceptanceBrief(users.actor(auth), id);
+    }
 }

@@ -22,7 +22,10 @@ public final class HandoverStatisticsService {
     public static final String NO_ADAPTER = "NO_APPROVED_SOURCE_ADAPTER";
     public static final String PPR_REGISTRY = "LOCAL_PPR_REGISTRY";
     public static final Set<String> ATTESTABLE = Set.of("NEW_HOSPITALIZATIONS", "DISCHARGES", "ICU_TRANSFERS",
-            "ACTIVE_INPATIENT_EPISODES");
+            "ACTIVE_INPATIENT_EPISODES", "ICU_PATIENTS", "TEMPERATURE_OUT_OF_RANGE",
+            "BP_OUT_OF_RANGE", "PAIN_OUT_OF_RANGE", "OTHER_ATTENTION");
+    private static final Set<String> LEGACY_ATTESTATIONS = Set.of("NEW_HOSPITALIZATIONS", "DISCHARGES",
+            "ICU_TRANSFERS", "ACTIVE_INPATIENT_EPISODES");
 
     public record Metric(String code, String label, Long value, String unit, String status, String source,
             Instant asOf, String note, Long authorId, String provenance) {}
@@ -32,6 +35,7 @@ public final class HandoverStatisticsService {
             String reason) {}
     public record AttestationView(UUID id, String metricCode, long value, Instant asOf, String provenance,
             String reason, long authorId, String authorRole, Instant recordedAt) {}
+    public record CurrentHuddle(UUID handoverId, Summary summary) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
@@ -46,10 +50,23 @@ public final class HandoverStatisticsService {
         this.clock = clock;
     }
 
+    /** Current huddle for a department; nurses can read and attest without accessing clinical handover content. */
+    public CurrentHuddle current(HandoverService.Actor actor, UUID departmentId) {
+        core.huddleDepartmentAccess(actor, departmentId);
+        var ids = jdbc.query("SELECT id FROM handovers WHERE department_id = ? "
+                        + "ORDER BY incoming_date DESC, created_at DESC, id LIMIT 1",
+                (rs, index) -> rs.getObject(1, UUID.class), departmentId);
+        if (ids.isEmpty()) {
+            throw new HandoverFailure(404, "NOT_FOUND", "Поточної передачі для відділення немає.");
+        }
+        UUID handoverId = ids.getFirst();
+        return new CurrentHuddle(handoverId, summary(actor, handoverId));
+    }
+
     public Summary summary(HandoverService.Actor actor, UUID handoverId) {
         return tx.execute(status -> {
             var row = core.row(handoverId, false);
-            core.access(actor, row);
+            core.huddleAccess(actor, row);
             Instant measuredAt = clock.instant();
             var outgoing = new com.superhumans.shifthandover.domain.DailyShift(row.date()).previous();
             Long ppr = jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_flags "
@@ -67,13 +84,19 @@ public final class HandoverStatisticsService {
                                     "Джерело переведень за вихідний інтервал не підключене."),
                             attestedOrUnavailable(handoverId, "ACTIVE_INPATIENT_EPISODES", "Загальна кількість пацієнтів",
                                     "episodes", "Джерело активних стаціонарних епізодів не підключене."),
-                            new Metric("ICU_PATIENTS", "Пацієнти в ПІТ", null, "patients", RULE_NOT_CONFIGURED, NO_ADAPTER,
-                                    measuredAt, "Потребує погодженого визначення ПІТ/ВАІТ (D-07).", null, null),
-                            new Metric("OUT_OF_RANGE_VITALS", "Температура / АТ / біль поза межами", null, "patients",
-                                    RULE_NOT_CONFIGURED, NO_ADAPTER, measuredAt,
-                                    "Пороги клінічних відхилень не погоджені.", null, null),
-                            new Metric("OTHER_ATTENTION", "Інші ситуації уваги", null, "records", UNAVAILABLE, NO_ADAPTER,
-                                    measuredAt, "Структуроване джерело записів уваги не підключене.", null, null)));
+                            attestedOrUnavailable(handoverId, "ICU_PATIENTS", "Пацієнти в ПІТ", "patients",
+                                    "Ручний показник наради; автоматичне джерело не підключене."),
+                            attestedOrUnavailable(handoverId, "TEMPERATURE_OUT_OF_RANGE",
+                                    "Температура поза межами", "patients",
+                                    "Ручний показник наради; автоматичне джерело не підключене."),
+                            attestedOrUnavailable(handoverId, "BP_OUT_OF_RANGE",
+                                    "Артеріальний тиск поза межами", "patients",
+                                    "Ручний показник наради; автоматичне джерело не підключене."),
+                            attestedOrUnavailable(handoverId, "PAIN_OUT_OF_RANGE",
+                                    "Біль поза межами", "patients",
+                                    "Ручний показник наради; автоматичне джерело не підключене."),
+                            attestedOrUnavailable(handoverId, "OTHER_ATTENTION", "Інші ситуації уваги", "patients",
+                                    "Ручний показник наради; структуроване джерело не підключене.")));
         });
     }
 
@@ -82,16 +105,17 @@ public final class HandoverStatisticsService {
         validate(input);
         return tx.execute(status -> {
             var row = core.row(handoverId, true);
-            core.access(actor, row);
+            core.huddleAccess(actor, row);
             if (!("ADMINISTRATOR".equals(actor.role())
-                    || Set.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
+                    || Set.of("DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE").contains(actor.role())
                     && core.member(actor.id(), row.department(), false))) {
                 throw new HandoverFailure(403, "FORBIDDEN",
-                        "Ручне значення статистики фіксує лікар цього відділення, не технічний адміністратор.");
+                        "Ручне значення статистики фіксує член відділення; технічний адміністратор без доступу не може.");
             }
             var replay = jdbc.query("SELECT id, metric_code, metric_value, attested_for, provenance, reason, author_id, author_role, "
-                            + "recorded_at FROM handover_statistic_attestations WHERE handover_id = ? AND author_id = ? "
-                            + "AND request_key = ?", (rs, index) -> view(rs), handoverId, actor.id(), input.requestKey());
+                            + "recorded_at FROM " + tableFor(input.metricCode()) + " WHERE handover_id = ? AND author_id = ? "
+                            + "AND request_key = ? ORDER BY " + orderBy(input.metricCode()),
+                    (rs, index) -> view(rs), handoverId, actor.id(), input.requestKey());
             if (!replay.isEmpty()) {
                 var previous = replay.getFirst();
                 if (!previous.metricCode().equals(input.metricCode().trim()) || previous.value() != input.value()
@@ -104,7 +128,8 @@ public final class HandoverStatisticsService {
             }
             UUID id = UUID.randomUUID();
             Instant recorded = clock.instant();
-            jdbc.update("INSERT INTO handover_statistic_attestations (id, handover_id, department_id, metric_code, metric_value, "
+            jdbc.update("INSERT INTO " + tableFor(input.metricCode())
+                            + " (id, handover_id, department_id, metric_code, metric_value, "
                             + "attested_for, provenance, reason, author_id, author_role, request_key, recorded_at) "
                             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, handoverId, row.department(),
                     input.metricCode().trim(), input.value(), Timestamp.from(input.asOf()),
@@ -116,8 +141,9 @@ public final class HandoverStatisticsService {
     }
 
     private Metric attestedOrUnavailable(UUID handoverId, String code, String label, String unit, String missingNote) {
-        var rows = jdbc.query("SELECT metric_value, attested_for, provenance, author_id FROM handover_statistic_attestations "
-                        + "WHERE handover_id = ? AND metric_code = ? ORDER BY recorded_at DESC, attestation_seq DESC LIMIT 1",
+        var rows = jdbc.query("SELECT metric_value, attested_for, provenance, author_id FROM "
+                        + tableFor(code) + " WHERE handover_id = ? AND metric_code = ? "
+                        + "ORDER BY " + orderBy(code) + " LIMIT 1",
                 (rs, index) -> new Object[] {rs.getLong(1), rs.getTimestamp(2).toInstant(),
                         rs.getString(3), rs.getLong(4)}, handoverId, code);
         if (rows.isEmpty()) {
@@ -127,6 +153,16 @@ public final class HandoverStatisticsService {
         return new Metric(code, label, (Long) value[0], unit, MANUAL_ATTESTED, MANUAL_ATTESTED,
                 (Instant) value[1], "Ручне резервне значення з автором і походженням; не автоматичне джерело.",
                 (Long) value[3], (String) value[2]);
+    }
+
+    private static String tableFor(String metricCode) {
+        return LEGACY_ATTESTATIONS.contains(metricCode == null ? "" : metricCode.trim())
+                ? "handover_statistic_attestations" : "handover_huddle_attestations";
+    }
+
+    private static String orderBy(String metricCode) {
+        return LEGACY_ATTESTATIONS.contains(metricCode == null ? "" : metricCode.trim())
+                ? "recorded_at DESC, attestation_seq DESC" : "recorded_at DESC, id DESC";
     }
 
     private AttestationView view(java.sql.ResultSet rs) {

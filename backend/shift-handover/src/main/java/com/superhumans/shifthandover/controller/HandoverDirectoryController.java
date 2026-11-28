@@ -37,4 +37,10 @@ public class HandoverDirectoryController {
             @PathVariable UUID departmentId) {
         return service.episodes(users.actor(authentication), departmentId);
     }
+
+    @GetMapping("/prescription-lists")
+    public List<HandoverDirectoryService.PrescriptionList> prescriptionLists(Authentication authentication,
+            @PathVariable UUID departmentId) {
+        return service.prescriptionLists(users.actor(authentication), departmentId);
+    }
 }

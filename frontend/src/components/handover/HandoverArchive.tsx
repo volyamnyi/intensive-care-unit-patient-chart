@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { shiftHandoverApi, type HandoverArchiveFilters, type HandoverDoctorOption,
   type HandoverEpisodeOption, type HandoverPage, type HandoverResult } from '@/api/shiftHandover';
 import { handoverStatusLabel, HANDOVER_STATUS_LABELS } from '@/lib/handoverStatus';
+import { patientLabel } from '@/lib/handoverLabels';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,8 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 /** Filtering is server-side and department-scoped; missing records are not clinical zeroes. */
-export function HandoverArchive({ departmentId, initial, onOpen }: {
-  departmentId: string; initial: HandoverPage<HandoverResult>; onOpen?: (id: string) => Promise<void>;
+export function HandoverArchive({ departmentId, departmentName, initial, onOpen }: {
+  departmentId: string; departmentName?: string; initial: HandoverPage<HandoverResult>; onOpen?: (id: string) => Promise<void>;
 }) {
   const [page, setPage] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -81,7 +82,7 @@ export function HandoverArchive({ departmentId, initial, onOpen }: {
   return <Card className="mt-5">
     <CardHeader><CardTitle>Архів відділення</CardTitle></CardHeader>
     <CardContent className="space-y-3" aria-busy={busy}>
-      <p className="[overflow-wrap:anywhere]">Відділення: {departmentId}. Незавершені минулі передачі не закриваються автоматично.</p>
+      <p className="[overflow-wrap:anywhere]">Відділення: {departmentName ?? 'Обране відділення'}. Незавершені минулі передачі не закриваються автоматично.</p>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div><Label htmlFor="archive-from">Дата зміни від</Label><Input id="archive-from" name="from" type="date" /></div>
         <div><Label htmlFor="archive-to">Дата зміни до</Label><Input id="archive-to" name="to" type="date" /></div>
@@ -109,14 +110,14 @@ export function HandoverArchive({ departmentId, initial, onOpen }: {
           <select id="archive-patient" name="patientId" className="min-h-11 w-full rounded border bg-background p-2">
             <option value="">Усі пацієнти</option>
             {patients.map(patient => <option key={patient.patientId} value={patient.patientId}>
-              Пацієнт {patient.patientId}
+              {patientLabel(patient.patientId, patient.patientName)}
             </option>)}
           </select></div>
         <div><Label htmlFor="archive-episode">Епізод</Label>
           <select id="archive-episode" name="episodeId" className="min-h-11 w-full rounded border bg-background p-2">
             <option value="">Усі епізоди</option>
             {episodes.map(episode => <option key={episode.episodeId} value={episode.episodeId}>
-              {`Пацієнт ${episode.patientId} · палата ${episode.ward ?? '—'} · ліжко ${episode.bed ?? '—'}`}
+              {`${patientLabel(episode.patientId, episode.patientName)} · палата ${episode.ward ?? '—'} · ліжко ${episode.bed ?? '—'}`}
             </option>)}
           </select></div>
         <Button type="submit" disabled={busy}>Застосувати фільтри архіву</Button>
@@ -124,7 +125,7 @@ export function HandoverArchive({ departmentId, initial, onOpen }: {
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <div role="status">{busy ? 'Завантаження архіву…' : `Усього записів: ${page.total}. Сторінка ${page.page + 1}.`}</div>
       {page.items.length ? <ul className="space-y-2">{page.items.map(item => <li key={item.id} className="[overflow-wrap:anywhere]">
-        {item.id}; revision {item.revision}; {handoverStatusLabel(item.status)}; version {item.version}
+        {item.id}; редакція {item.revision}; {handoverStatusLabel(item.status)}; версія {item.version}
         {onOpen && <Button className="ml-2" type="button" variant="outline" disabled={busy}
           onClick={() => void onOpen(item.id)}>Відкрити передачу {item.id}</Button>}
       </li>)}</ul> : <p>Архів порожній для застосованих фільтрів. Це не означає відсутність клінічних подій.</p>}

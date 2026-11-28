@@ -11,4 +11,7 @@ import java.util.UUID;
 public interface PrescriptionListRepository extends JpaRepository<PrescriptionList, UUID> {
     // Newest-first with id tiebreaker (#411 items 4-5).
     List<PrescriptionList> findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(Long patientId);
+
+    List<PrescriptionList> findByDepartmentIdAndDeletedFalseAndStatusNotOrderByCreatedAtDescIdDesc(
+            Long departmentId, String status);
 }

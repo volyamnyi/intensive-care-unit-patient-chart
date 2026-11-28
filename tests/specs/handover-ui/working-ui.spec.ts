@@ -5,7 +5,7 @@ const department = '10000000-0000-4000-8000-000000000001';
 const handover = '20000000-0000-4000-8000-000000000001';
 const snapshot = '30000000-0000-4000-8000-000000000001';
 
-async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 'incoming') {
+async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 'memo' = 'incoming') {
   const unexpected: string[] = [];
   const mutations: { path: string; body: Record<string, unknown> }[] = [];
   await page.addInitScript(() => localStorage.setItem('auth:session', '1'));
@@ -24,7 +24,8 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
     const json = (data: unknown, status = 200) => route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(data) });
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (path === '/api/users/me') return json({
-      id: mode === 'outgoing' ? 1 : 2, login: 'synthetic', fullName: 'Synthetic test doctor', role: 'DOCTOR',
+      id: mode === 'outgoing' ? 1 : 2, login: 'synthetic', fullName: 'Synthetic test doctor',
+      role: mode === 'memo' ? 'HEAD_OF_DEPARTMENT' : 'DOCTOR',
       email: '', specialityCode: '', specialityName: '', phone: '',
     });
     if (path === '/api/users/me/permissions') return json(['MODULE_ICU_ACCESS', 'PATIENT_VIEW']);
@@ -36,8 +37,12 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
       managesAssignments: mode === 'outgoing',
     }]);
     if (path === `/api/handovers/departments/${department}/episodes`) return json([{
-      episodeId: '40000000-0000-4000-8000-000000000001', patientId: 900001, ward: null, bed: null,
+      episodeId: '40000000-0000-4000-8000-000000000001', patientId: 900001, patientName: 'Синтетичний Пацієнт', ward: null, bed: null,
       status: 'ACTIVE', version: 1,
+    }]);
+    if (path === `/api/handovers/departments/${department}/prescription-lists`) return json([{
+      listId: '60000000-0000-4000-8000-000000000001', patientId: 900001, patientName: 'Синтетичний Пацієнт',
+      departmentId: 19, hospitalizationId: null, documentName: 'Листок', status: 'Saved', version: 1, itemCount: 1,
     }]);
     if (path === '/api/handovers/current') {
       if (mode === 'offline') return json({ code: 'HANDOVER_SOURCES_UNAVAILABLE', message: 'Synthetic outage' }, 503);
@@ -45,7 +50,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
         handover: { handover: { id: handover, revision: 2, version: 7, status: 'AWAITING_ACCEPTANCE' },
           departmentId: department, incomingDate: '2026-11-27', outgoingDoctorId: 1, incomingDoctorId: 2,
           originalIncomingDoctorId: 2, assignmentEpoch: 0, noShow: false, summary: 'Synthetic shift summary', noIssues: false },
-        role: 'DOCTOR', shift: { date: '2026-11-27' }, noImplicitCreation: true,
+        role: mode === 'memo' ? 'HEAD_OF_DEPARTMENT' : 'DOCTOR', shift: { date: '2026-11-27' }, noImplicitCreation: true,
         progress: { allowedActions: mode === 'incoming' ? ['REVIEW', 'RETURN'] : ['WITHDRAW', 'NO_SHOW'],
           blockingReasons: [{ code: 'HANDOVER_REVIEW_REQUIRED', message: 'Synthetic review required' }],
           pendingSourceChanges: 0,
@@ -57,10 +62,38 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
     }
     if (path === '/api/handovers' && method === 'GET') return json({ items: [], total: 0, page: 0, size: 20 });
     if (path.endsWith('/amendments') || path.endsWith('/reports')) return json({ items: [], total: 0, page: 0, size: 20 });
+    if (path.endsWith('/acceptance-brief')) return json(mode === 'memo' ? {
+      specialAttentionPatients: ['Пацієнт № 900001'],
+      unresolvedProblems: ['Пацієнт № 900001: синтетичне невирішене питання'],
+      incompleteOrders: ['Пацієнт № 900001: контроль ефекту'],
+      nextShiftTasks: ['Перевірити синтетичний результат'],
+      monitoringPatients: ['Пацієнт № 900001'],
+      plannedEvacuations: ['Пацієнт № 900001 · 2026-11-29'],
+    } : { specialAttentionPatients: [], unresolvedProblems: [], incompleteOrders: [],
+      nextShiftTasks: [], monitoringPatients: [], plannedEvacuations: [] });
+    if (path.endsWith('/no-show/escalations')) return json(mode === 'memo' ? [{
+      id: '50000000-0000-4000-8000-000000000001', revision: 2, expectedDoctorId: 2, authorId: 1,
+      recipientUserId: 9, status: 'PENDING', reason: 'Синтетичне неприбуття',
+      createdAt: '2026-11-28T08:00:00Z', acknowledgedAt: null, acknowledgedBy: null,
+    }] : []);
     if (path.endsWith('/revisions/2/patients')) return json([{
-      id: snapshot, episodeId: '40000000-0000-4000-8000-000000000001', patientId: 900001,
-      hospitalizationId: null, ward: null, bed: null, inclusionReason: 'MANUAL',
-      content: { state: 'Synthetic patient state' }, reviewed: false,
+      id: snapshot, episodeId: null, prescriptionListId: '60000000-0000-4000-8000-000000000001',
+      prescriptionDocumentName: 'Листок', prescriptionStatus: 'Saved',
+      prescriptionSnapshot: JSON.stringify([{ medicineName: 'Морфін', method: 'В/В', regime: '10 мг 4 р/д', status: 'Active' }]),
+      patientId: 900001, patientName: 'Синтетичний Пацієнт',
+      hospitalizationId: null, ward: null, bed: null, inclusionReason: mode === 'memo' ? 'PPR' : 'MANUAL',
+      content: mode === 'memo' ? {
+        state: 'Синтетичний стан', unresolved: 'Синтетичне невирішене питання', next: 'Синтетична наступна дія',
+        attentionApplicability: 'APPLICABLE', unscheduledApplicability: 'APPLICABLE',
+        consultationsApplicability: 'APPLICABLE', proceduresApplicability: 'APPLICABLE',
+        unscheduledOrders: JSON.stringify([{ order: 'Синтетичний препарат', reason: 'Синтетична причина',
+          prescribedAt: '2026-11-28T10:00', followUp: 'Контроль ефекту', owner: 'Лікар' }]),
+        consultationRecords: JSON.stringify([{ urgency: 'URGENT', requestedAt: '2026-11-28T10:00',
+          result: 'Синтетичний результат', resultStatus: 'RECEIVED', nextAction: 'Перевірити результат',
+          responsible: 'Лікар' }]),
+        procedureRecords: JSON.stringify([{ type: 'DRESSING', performedAt: '2026-11-28T11:00',
+          result: 'Синтетична перев’язка', nextReviewAt: '2026-11-29T09:00', responsible: 'Медична сестра' }]),
+      } : { state: 'Synthetic patient state' }, reviewed: false,
     }]);
     if (path.includes('/reviews/') && method === 'PUT') {
       mutations.push({ path, body: route.request().postDataJSON() });
@@ -82,7 +115,7 @@ test('personal review is explicit, exact-versioned and independent of opening/fi
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Зміну прийняв', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Завантажити картки', exact: true }).click();
-  await page.getByText('Пацієнт ID 900001', { exact: false }).click();
+  await page.locator('summary').filter({ hasText: 'Пацієнт № 900001' }).click();
   await expect(page.getByText('Synthetic patient state', { exact: true })).toBeVisible();
   expect(mutations).toHaveLength(0);
   await page.getByRole('button', { name: 'Особисто переглянув картку' }).click();
@@ -114,7 +147,7 @@ test('keyboard-only load opens a card and can start an explicit personal review'
   const cards = page.getByRole('button', { name: 'Завантажити картки', exact: true });
   await cards.focus();
   await page.keyboard.press('Enter');
-  const summary = page.getByText('Пацієнт ID 900001', { exact: false });
+  const summary = page.locator('summary').filter({ hasText: 'Пацієнт № 900001' });
   await summary.focus();
   await page.keyboard.press('Enter');
   const review = page.getByRole('button', { name: 'Особисто переглянув картку' });
@@ -152,8 +185,29 @@ test('mobile view preserves read controls and has no document-level overflow', a
   const { unexpected } = await isolated(page, 'outgoing');
   await page.getByLabel('Відділення').selectOption(department);
   await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Зафіксувати NO_SHOW' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Зафіксувати неприбуття' })).toBeVisible();
   const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
+  expect(unexpected).toEqual([]);
+});
+
+test('full memo surfaces structured sections, no-show escalation and acceptance brief', async ({ page }) => {
+  const { unexpected } = await isolated(page, 'memo');
+  await page.getByLabel('Відділення').selectOption(department);
+  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
+  await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
+
+  await expect(page.getByText('Що має знати приймаючий', { exact: true })).toBeVisible();
+  await expect(page.getByText('Пацієнти особливої уваги', { exact: true })).toBeVisible();
+  await expect(page.getByText('Інформування завідувача про неприбуття', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Очікує підтвердження завідувача/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Завантажити картки', exact: true }).click();
+  await page.getByText(/Пацієнт № 900001 — Синтетичний Пацієнт · Не переглянуто/).click();
+  await expect(page.getByText(/Пацієнт № 900001 — Синтетичний Пацієнт/).first()).toBeVisible();
+  await expect(page.getByText('2.2 Позапланові призначення', { exact: true })).toBeVisible();
+  await expect(page.getByText('2.3 Консультації та обстеження', { exact: true })).toBeVisible();
+  await expect(page.getByText('2.4 Процедури та перев’язки', { exact: true })).toBeVisible();
+  await expect(page.getByText('Синтетичний препарат', { exact: false })).toBeVisible();
   expect(unexpected).toEqual([]);
 });

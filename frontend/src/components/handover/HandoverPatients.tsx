@@ -1,44 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
-import { shiftHandoverApi, type HandoverEpisodeOption, type HandoverPatientCard, type HandoverResult } from '@/api/shiftHandover';
+import { shiftHandoverApi, type HandoverPatientCard, type HandoverPrescriptionListOption, type HandoverResult } from '@/api/shiftHandover';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  CONDITIONAL_CARD_FIELDS as conditional,
+  HANDOVER_CARD_FIELD_LABELS as fields,
+  NOT_AVAILABLE,
+  cardValueLabel,
+  inclusionReasonLabel,
+  patientLabel,
+} from '@/lib/handoverLabels';
+import { HandoverStructuredSection } from './HandoverStructuredSection';
 
-const fields: Record<string, string> = {
-  state: 'Поточний стан', changes: 'Зміни стану', results: 'Результати обстежень', actions: 'Виконані дії',
-  unresolved: 'Невирішені питання', monitoring: 'Контроль', next: 'Наступні дії', escalation: 'Ескалація',
-  attention: 'Особлива увага', unscheduled: 'Позапланові події', consultations: 'Консультації',
-  procedures: 'Процедури', evacuation: 'Евакуація', reconstruction: 'Реконструктивні втручання', tasks: 'Завдання',
-};
-const conditional = new Set(['attention', 'unscheduled', 'consultations', 'procedures',
-  'evacuation', 'reconstruction', 'tasks']);
 export function HandoverPatients({ handover, departmentId, canReview, canEdit = false, onChanged }: {
-  handover: HandoverResult; departmentId: string; canReview: boolean; canEdit?: boolean; onChanged: () => Promise<void>;
+  handover: HandoverResult; departmentId: string; canReview: boolean; canEdit?: boolean;
+  onChanged: () => Promise<void>;
 }) {
   const [cards, setCards] = useState<HandoverPatientCard[] | null>(null);
-  const [episodes, setEpisodes] = useState<HandoverEpisodeOption[]>([]);
+  const [lists, setLists] = useState<HandoverPrescriptionListOption[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [episode, setEpisode] = useState('');
+  const [listId, setListId] = useState('');
   const [inclusion, setInclusion] = useState('');
   const [content, setContent] = useState<Record<string, string>>({});
   const keys = useRef(new Map<string, string>());
+  const specialAttention = content.attentionApplicability === 'APPLICABLE'
+    || inclusion.trim().toUpperCase() === 'PPR';
+  const baseFields = new Set(['state', 'changes', 'results', 'actions', 'unresolved', 'monitoring', 'next', 'escalation']);
+  const minimalFields = new Set(['state', 'unresolved', 'next']);
 
   useEffect(() => {
     let active = true;
-    shiftHandoverApi.departmentEpisodes(departmentId)
-      .then(options => { if (active) setEpisodes(options); })
-      .catch(() => { if (active) setEpisodes([]); });
+    shiftHandoverApi.departmentPrescriptionLists(departmentId)
+      .then(options => { if (active) setLists(options); })
+      .catch(() => { if (active) setLists([]); });
     return () => { active = false; };
   }, [departmentId]);
-  const episodeOptions = episodes.some(option => option.episodeId === episode) || !episode
-    ? episodes
-    : [{ episodeId: episode, patientId: 0, ward: null, bed: null, status: 'UNKNOWN', version: 0 }, ...episodes];
+  const listOptions = lists.some(option => option.listId === listId) || !listId
+    ? lists
+    : [{ listId, patientId: 0, patientName: null, departmentId: 0, hospitalizationId: null,
+      documentName: 'Поточний листок картки', status: 'UNKNOWN', version: 0, itemCount: 0 }, ...lists];
 
   async function load() {
     setBusy(true);
@@ -63,23 +70,23 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
     finally { setBusy(false); }
   }
   async function save() {
-    if (busy || !canEdit || !episode.trim() || !inclusion.trim()) return;
+    if (busy || !canEdit || !listId.trim() || !inclusion.trim()) return;
     setBusy(true);
     setError(null);
-    const payload = JSON.stringify([handover, episode.trim(), inclusion.trim(), content]);
+    const payload = JSON.stringify([handover, listId.trim(), inclusion.trim(), content]);
     const key = keys.current.get(payload) ?? crypto.randomUUID();
     keys.current.set(payload, key);
     try {
       await shiftHandoverApi.savePatientCard(handover.id, {
         requestKey: key, expectedVersion: handover.version, revision: handover.revision,
-      }, episode.trim(), inclusion.trim(), content);
+      }, null, inclusion.trim(), content, listId.trim());
       await onChanged();
     } catch (failure) {
       setError((failure as { response?: { data?: { message?: string } } })?.response?.data?.message
-        || 'Картку не збережено. Перевірте джерело епізоду, права та версію.');
+        || 'Картку не збережено. Перевірте листок, права та версію.');
     } finally { setBusy(false); }
   }
-  const filtered = cards?.filter(card => `${card.patientId} ${card.episodeId} ${card.ward ?? ''} ${card.inclusionReason}`
+  const filtered = cards?.filter(card => `${card.patientId} ${card.prescriptionDocumentName ?? ''} ${card.ward ?? ''} ${card.inclusionReason}`
     .toLocaleLowerCase('uk').includes(query.toLocaleLowerCase('uk')))
     .filter(card => filter === 'ALL'
       || (filter === 'REVIEWED' ? card.reviewed
@@ -92,7 +99,7 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
     <CardContent className="space-y-3" aria-busy={busy}>
       <p>Відкриття картки не є підтвердженням перегляду. Фільтр не змінює загальний прогрес і склад PDF.</p>
       <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Завантажити картки</Button>
-      <Label htmlFor="handover-patient-search">Пошук за ID, епізодом, палатою або причиною</Label>
+      <Label htmlFor="handover-patient-search">Пошук за номером пацієнта, епізодом, палатою або причиною</Label>
       <Input id="handover-patient-search" value={query} onChange={event => setQuery(event.target.value)} />
       <Label htmlFor="handover-review-filter">Фільтр карток</Label>
       <select id="handover-review-filter" value={filter} onChange={event => setFilter(event.target.value)}
@@ -106,20 +113,22 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
         <summary className="min-h-11 cursor-pointer">Додати або редагувати ручну картку</summary>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
           <p>Використовуйте чинний епізод цього відділення. Пацієнта й госпіталізацію визначає сервер. Це не виставляє ознаку ППР.</p>
-          <Label htmlFor="handover-card-episode">Епізод для картки</Label>
-          <select id="handover-card-episode" required disabled={busy} value={episode}
-            onChange={event => setEpisode(event.target.value)}
+          <Label htmlFor="handover-card-list">Листок лікарських призначень для картки</Label>
+          <select id="handover-card-list" required disabled={busy} value={listId}
+            onChange={event => setListId(event.target.value)}
             className="min-h-11 w-full rounded border bg-background p-2">
-            <option value="">Оберіть епізод</option>
-            {episodeOptions.map(option => <option key={option.episodeId} value={option.episodeId}>
+            <option value="">Оберіть листок</option>
+            {listOptions.map(option => <option key={option.listId} value={option.listId}>
               {option.patientId > 0
-                ? `Пацієнт ${option.patientId} · палата ${option.ward ?? '—'} · ліжко ${option.bed ?? '—'}`
-                : 'Поточний епізод картки'}
+                ? `${patientLabel(option.patientId, option.patientName)} · ${option.documentName ?? 'Листок'} · ${option.status}`
+                : 'Поточний листок картки'}
             </option>)}
           </select>
           <Label htmlFor="handover-card-inclusion">Причина включення картки</Label>
           <Input id="handover-card-inclusion" required maxLength={500} disabled={busy} value={inclusion} onChange={event => setInclusion(event.target.value)} />
-           {Object.entries(fields).map(([key, label]) => <div key={key} className="space-y-2">
+           {Object.entries(fields).map(([key, label]) => {
+             if (baseFields.has(key) && !specialAttention && !minimalFields.has(key)) return null;
+             return <div key={key} className="space-y-2">
              {conditional.has(key) && <>
                <Label htmlFor={`handover-applicability-${key}`}>{label}: застосовність</Label>
                <select id={`handover-applicability-${key}`} disabled={busy}
@@ -127,6 +136,10 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
                  onChange={event => setContent(previous => {
                    const next = { ...previous, [`${key}Applicability`]: event.target.value };
                    if (event.target.value === 'NOT_APPLICABLE') delete next[key];
+                   const structuredKey = key === 'unscheduled' ? 'unscheduledOrders'
+                     : key === 'consultations' ? 'consultationRecords'
+                       : key === 'procedures' ? 'procedureRecords' : null;
+                   if (structuredKey && event.target.value !== 'APPLICABLE') delete next[structuredKey];
                    if (key === 'evacuation' && event.target.value !== 'APPLICABLE') {
                      for (const field of ['evacuationPlanStatus', 'evacuationDate', 'evacuationEtaStatus',
                        'evacuationEta', 'evacuationPreparation', 'evacuationEscort',
@@ -147,11 +160,24 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
                  <option value="NOT_APPLICABLE">Не застосовується — явне рішення</option>
                </select>
              </>}
-             <Label htmlFor={`handover-edit-${key}`}>{label}</Label>
-             <Textarea id={`handover-edit-${key}`} maxLength={2000}
-               disabled={busy || content[`${key}Applicability`] === 'NOT_APPLICABLE'}
-               value={content[key] ?? ''}
-               onChange={event => setContent(previous => ({ ...previous, [key]: event.target.value }))} />
+              {key === 'unscheduled' || key === 'consultations' || key === 'procedures' ? (
+                content[`${key}Applicability`] === 'APPLICABLE' ? <HandoverStructuredSection
+                  section={key as 'unscheduled' | 'consultations' | 'procedures'}
+                  value={content[key === 'unscheduled' ? 'unscheduledOrders'
+                    : key === 'consultations' ? 'consultationRecords' : 'procedureRecords']}
+                  disabled={busy}
+                  onChange={value => setContent(previous => ({
+                    ...previous,
+                    [key === 'unscheduled' ? 'unscheduledOrders'
+                      : key === 'consultations' ? 'consultationRecords' : 'procedureRecords']: value,
+                  }))} /> : null
+              ) : <>
+                <Label htmlFor={`handover-edit-${key}`}>{label}</Label>
+                <Textarea id={`handover-edit-${key}`} maxLength={2000}
+                  disabled={busy || content[`${key}Applicability`] === 'NOT_APPLICABLE'}
+                  value={content[key] ?? ''}
+                  onChange={event => setContent(previous => ({ ...previous, [key]: event.target.value }))} />
+              </>}
              {key === 'evacuation' && content.evacuationApplicability === 'APPLICABLE' && <fieldset
                className="space-y-3 rounded border p-3">
                <legend className="font-semibold">Деталі евакуації (вносить лікар)</legend>
@@ -217,7 +243,45 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
                    value={content[field] ?? ''}
                    onChange={event => setContent(previous => ({ ...previous, [field]: event.target.value }))} />
                </div>)}
-               <Label htmlFor="handover-reconstruction-last-result-at">Час останнього результату</Label>
+               <Label htmlFor="handover-reconstruction-surgery-at">Дата й час операції</Label>
+                <Input id="handover-reconstruction-surgery-at" type="datetime-local" step="1" disabled={busy}
+                  value={content.reconstructionSurgeryAt ?? ''}
+                  onChange={event => setContent(previous => ({ ...previous, reconstructionSurgeryAt: event.target.value }))} />
+                <p className="text-sm text-muted-foreground">Норматив пам’ятки: 1-ша доба — щогодини; 2-га — кожні 2 години; 3-тя — кожні 4 години.</p>
+                <Label htmlFor="handover-reconstruction-actual-frequency">Фактична частота моніторингу</Label>
+                <select id="handover-reconstruction-actual-frequency" disabled={busy}
+                  value={content.reconstructionActualFrequency ?? ''}
+                  onChange={event => setContent(previous => ({ ...previous, reconstructionActualFrequency: event.target.value }))}
+                  className="min-h-11 w-full rounded border bg-background p-2">
+                  <option value="">Оберіть частоту</option>
+                  <option value="EVERY_1_HOUR">Щогодини</option>
+                  <option value="EVERY_2_HOURS">Кожні 2 години</option>
+                  <option value="EVERY_4_HOURS">Кожні 4 години</option>
+                  <option value="OTHER">Інша (з обґрунтуванням)</option>
+                </select>
+                <Label htmlFor="handover-reconstruction-deviation">Обґрунтування відхилення від нормативу</Label>
+                <Textarea id="handover-reconstruction-deviation" disabled={busy} maxLength={2000}
+                  value={content.reconstructionDeviationReason ?? ''}
+                  onChange={event => setContent(previous => ({ ...previous, reconstructionDeviationReason: event.target.value }))} />
+                <Label htmlFor="handover-reconstruction-perfusion">Підозра порушення перфузії клаптя</Label>
+                <select id="handover-reconstruction-perfusion" disabled={busy}
+                  value={content.reconstructionPerfusionSuspicion ?? 'false'}
+                  onChange={event => setContent(previous => ({ ...previous, reconstructionPerfusionSuspicion: event.target.value }))}
+                  className="min-h-11 w-full rounded border bg-background p-2">
+                  <option value="false">Немає</option>
+                  <option value="true">Є — негайно інформувати</option>
+                </select>
+                {content.reconstructionPerfusionSuspicion === 'true' && <>
+                  <Label htmlFor="handover-reconstruction-escalation-recipient">Кому повідомлено</Label>
+                  <Input id="handover-reconstruction-escalation-recipient" disabled={busy} maxLength={500}
+                    value={content.reconstructionEscalationRecipient ?? ''}
+                    onChange={event => setContent(previous => ({ ...previous, reconstructionEscalationRecipient: event.target.value }))} />
+                  <Label htmlFor="handover-reconstruction-escalation-at">Час повідомлення</Label>
+                  <Input id="handover-reconstruction-escalation-at" type="datetime-local" step="1" disabled={busy}
+                    value={content.reconstructionEscalationAt ?? ''}
+                    onChange={event => setContent(previous => ({ ...previous, reconstructionEscalationAt: event.target.value }))} />
+                </>}
+                <Label htmlFor="handover-reconstruction-last-result-at">Час останнього результату</Label>
                <Input id="handover-reconstruction-last-result-at" type="datetime-local" step="1" disabled={busy}
                  value={content.reconstructionLastResultAt ?? ''}
                  onChange={event => setContent(previous => ({ ...previous, reconstructionLastResultAt: event.target.value }))} />
@@ -260,22 +324,27 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
                      reconstructionJointReviewReason: event.target.value }))} />
                </>}
              </fieldset>}
-           </div>)}
+           </div>; })}
           <p>Невідомі дані не заповнюються автоматично. Явні «немає» або «не застосовується» вводьте лише після перевірки.</p>
-          <Button type="submit" disabled={busy || !episode.trim() || !inclusion.trim()}>Зберегти ручну картку</Button>
+          <Button type="submit" disabled={busy || !listId.trim() || !inclusion.trim()}>Зберегти ручну картку</Button>
         </form>
       </details>}
       {filtered?.map(card => <details key={card.id} className="rounded border p-3 [overflow-wrap:anywhere]">
-        <summary className="min-h-11 cursor-pointer">Пацієнт ID {card.patientId} · {card.reviewed ? 'Особисто переглянуто' : 'Не переглянуто'}</summary>
-        <p>Епізод: {card.episodeId}; палата: {card.ward ?? 'UNAVAILABLE'}; ліжко: {card.bed ?? 'UNAVAILABLE'}</p>
-        <p>Причина включення: {card.inclusionReason}</p>
-        {canEdit && <Button type="button" variant="outline" disabled={busy} onClick={() => {
-          setEpisode(card.episodeId); setInclusion(card.inclusionReason); setContent({ ...card.content });
+        <summary className="min-h-11 cursor-pointer">{patientLabel(card.patientId, card.patientName)} · {card.reviewed ? 'Особисто переглянуто' : 'Не переглянуто'}</summary>
+        {card.prescriptionListId ? <>
+          <p>Листок: {card.prescriptionDocumentName ?? 'без назви'} · статус: {card.prescriptionStatus ?? NOT_AVAILABLE}</p>
+          <p><a className="underline" href={`/prescriptions/doctor/${card.prescriptionListId}`} target="_blank"
+            rel="noreferrer">Відкрити листок лікарських призначень</a></p>
+          <PrescriptionSnapshotReadOnly value={card.prescriptionSnapshot} />
+        </> : <p>ICU-епізод: {card.episodeId}; палата: {card.ward ?? NOT_AVAILABLE}; ліжко: {card.bed ?? NOT_AVAILABLE}</p>}
+        <p>Причина включення: {inclusionReasonLabel(card.inclusionReason)}</p>
+        {canEdit && <Button type="button" variant="outline" disabled={busy || !card.prescriptionListId} onClick={() => {
+          setListId(card.prescriptionListId ?? ''); setInclusion(card.inclusionReason); setContent({ ...card.content });
         }}>Підготувати картку до редагування</Button>}
          <dl className="space-y-2">{Object.entries(fields).map(([key, label]) => <div key={key}>
            <dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">
              {card.content[`${key}Applicability`] === 'NOT_APPLICABLE'
-               ? 'Не застосовується (явне рішення)' : card.content[key] || 'UNAVAILABLE'}
+               ? 'Не застосовується (явне рішення)' : cardValueLabel(key, card.content[key])}
            </dd>
          </div>)}</dl>
          {card.content.evacuationApplicability === 'APPLICABLE' && <dl className="space-y-2">
@@ -290,7 +359,7 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
              ['evacuationResponsible', 'Відповідальний'],
            ] as const).map(([field, label]) => <div key={field}>
              <dt className="font-semibold">{label}</dt>
-             <dd className="whitespace-pre-wrap">{card.content[field] || 'UNAVAILABLE'}</dd>
+             <dd className="whitespace-pre-wrap">{cardValueLabel(field, card.content[field])}</dd>
            </div>)}
          </dl>}
          {card.content.reconstructionApplicability === 'APPLICABLE' && <dl className="space-y-2">
@@ -303,15 +372,73 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
              ['reconstructionJointReviewStatus', 'Спільний огляд'], ['reconstructionJointReviewAt', 'Час огляду'],
              ['reconstructionJointReviewParticipants', 'Учасники'], ['reconstructionJointReviewResult', 'Результат огляду'],
              ['reconstructionJointReviewReason', 'Причина відсутності огляду'],
+              ['reconstructionSurgeryAt', 'Дата операції'], ['reconstructionActualFrequency', 'Фактична частота'],
+              ['reconstructionDeviationReason', 'Відхилення від нормативу'],
+              ['reconstructionPerfusionSuspicion', 'Підозра порушення перфузії'],
+              ['reconstructionEscalationRecipient', 'Кому повідомлено'],
+              ['reconstructionEscalationAt', 'Час повідомлення'],
            ] as const).map(([field, label]) => <div key={field}>
              <dt className="font-semibold">{label}</dt>
-             <dd className="whitespace-pre-wrap">{card.content[field] || 'UNAVAILABLE'}</dd>
+             <dd className="whitespace-pre-wrap">{cardValueLabel(field, card.content[field])}</dd>
            </div>)}
          </dl>}
+         <StructuredReadOnly label="2.2 Позапланові призначення" value={card.content.unscheduledOrders}
+           fields={[['order', 'Що призначено'], ['reason', 'Причина'], ['prescribedAt', 'Час призначення'],
+             ['performedAt', 'Час виконання'], ['followUp', 'Подальший контроль'], ['owner', 'Хто контролює']]} />
+         <StructuredReadOnly label="2.3 Консультації та обстеження" value={card.content.consultationRecords}
+           fields={[['urgency', 'Ургентність'], ['requestedAt', 'Час запиту'], ['performedAt', 'Час виконання'],
+             ['result', 'Результат'], ['resultStatus', 'Стан результату'], ['nextAction', 'Дія наступній зміні'],
+             ['responsible', 'Відповідальний']]} />
+         <StructuredReadOnly label="2.4 Процедури та перев’язки" value={card.content.procedureRecords}
+           fields={[['type', 'Тип'], ['performedAt', 'Час виконання'], ['result', 'Результат'],
+             ['nextReviewAt', 'Наступний огляд'], ['nextReviewCondition', 'Умова наступного огляду'],
+             ['responsible', 'Відповідальний'], ['unresolved', 'Невирішені питання']]} />
         {canReview && <Button type="button" disabled={busy} onClick={() => void review(card)}>
           {card.reviewed ? 'Скасувати мій перегляд' : 'Особисто переглянув картку'}
         </Button>}
       </details>)}
     </CardContent>
   </Card>;
+}
+
+function PrescriptionSnapshotReadOnly({ value }: { value?: string | null }) {
+  if (!value) return null;
+  let items: { medicineName?: string; method?: string; regime?: string; status?: string }[] = [];
+  try {
+    const parsed = JSON.parse(value);
+    items = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    items = [];
+  }
+  if (items.length === 0) return <p>Призначення в листку: немає активних позицій.</p>;
+  return <section className="space-y-1 rounded border p-3">
+    <h4 className="font-semibold">Призначення на момент здачі</h4>
+    <ul className="list-disc space-y-1 pl-5 text-sm">{items.map((item, index) => <li key={index}>
+      <strong>{item.medicineName ?? 'Без назви'}</strong>
+      {item.method ? ` · ${item.method}` : ''}{item.regime ? ` · ${item.regime}` : ''}
+      {item.status ? ` · ${item.status}` : ''}
+    </li>)}</ul>
+  </section>;
+}
+
+function StructuredReadOnly({ label, value, fields }: {
+  label: string; value: string | undefined; fields: [string, string][];
+}) {
+  if (!value) return null;
+  let rows: Record<string, string>[] = [];
+  try {
+    const parsed = JSON.parse(value);
+    rows = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    rows = [];
+  }
+  if (rows.length === 0) return null;
+  return <section className="space-y-1 rounded border p-3">
+    <h4 className="font-semibold">{label}</h4>
+    <ul className="space-y-2 text-sm">{rows.map((row, index) => <li key={index}>
+      {fields.filter(([key]) => row[key]).map(([key, fieldLabel]) => <span key={key} className="mr-2">
+        <strong>{fieldLabel}:</strong> {row[key]};
+      </span>)}
+    </li>)}</ul>
+  </section>;
 }

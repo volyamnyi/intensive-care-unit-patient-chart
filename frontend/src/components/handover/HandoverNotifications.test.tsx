@@ -39,10 +39,10 @@ describe('HandoverNotifications', () => {
     render(<HandoverNotifications handoverId={handoverId} onChanged={changed} />);
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити стан доставки' }));
 
-    expect(await screen.findByText('Доставка не вдалася')).toBeInTheDocument();
-    expect(screen.getByText('Доставлено')).toBeInTheDocument();
-    expect(screen.getByText('Очікує доставки')).toBeInTheDocument();
-    expect(screen.getByText(/Код помилки: TRANSPORT_FAILED/)).toBeInTheDocument();
+    expect((await screen.findAllByText('Доставка не вдалася')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Доставлено').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Очікує доставки').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Причина помилки: Доставка не вдалася/)).toBeInTheDocument();
     const retry = screen.getAllByRole('button', { name: 'Повторити доставку' });
     expect(retry).toHaveLength(1);
 

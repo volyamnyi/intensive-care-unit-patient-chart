@@ -16,6 +16,6 @@ it('requests the exact historical revision without providing mutation controls',
   await screen.findByText('Original frozen summary');
   expect(shiftHandoverApi.revision).toHaveBeenCalledWith('h1', 1);
   expect(shiftHandoverApi.patientCards).toHaveBeenCalledWith('h1', 1);
-  expect(screen.getByText(/INCOMING: очікується/)).toBeInTheDocument();
+  expect(screen.getByText(/Приймаюча сторона: очікується/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Зміну прийняв' })).not.toBeInTheDocument();
 });
