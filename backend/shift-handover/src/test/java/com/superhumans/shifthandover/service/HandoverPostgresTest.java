@@ -94,7 +94,7 @@ class HandoverPostgresTest {
         assertEquals("COMPLETED", service.get(incoming, submitted.id()).handover().status());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?",
                 Integer.class, submitted.id()));
-        assertEquals(31, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        assertEquals(45, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "UPDATE handover_confirmations SET actor_id = 999 WHERE handover_id = ?", submitted.id()));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(

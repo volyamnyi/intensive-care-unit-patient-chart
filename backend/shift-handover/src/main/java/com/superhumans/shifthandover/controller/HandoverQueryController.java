@@ -33,13 +33,28 @@ public class HandoverQueryController {
         return service.current(users.actor(auth), departmentId);
     }
 
+    @GetMapping("/operations")
+    public HandoverQueryService.Operations operations(Authentication auth, @RequestParam UUID departmentId) {
+        return service.operations(users.actor(auth), departmentId);
+    }
+
+    @GetMapping("/capabilities")
+    public HandoverQueryService.Capabilities capabilities(Authentication auth, @RequestParam UUID departmentId) {
+        return service.capabilities(users.actor(auth), departmentId);
+    }
+
     @GetMapping
     public HandoverQueryService.ListPage list(Authentication auth, @RequestParam UUID departmentId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) Long outgoingDoctorId,
+            @RequestParam(required = false) Long incomingDoctorId,
+            @RequestParam(required = false) Long patientId,
+            @RequestParam(required = false) UUID episodeId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.list(users.actor(auth), departmentId, from, to, status, page, size);
+        return service.list(users.actor(auth), departmentId, from, to, status, outgoingDoctorId,
+                incomingDoctorId, patientId, episodeId, page, size);
     }
 
     @GetMapping("/{id}/history")

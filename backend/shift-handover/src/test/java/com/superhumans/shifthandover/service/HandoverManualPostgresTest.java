@@ -70,7 +70,7 @@ class HandoverManualPostgresTest {
         assertEquals(source.id(), clinical.source(incoming, state.id(), 1).id());
         assertFalse(clinical.cards(incoming, state.id(), 2).getFirst().reviewed());
         state = clinical.putCard(outgoing, state.id(),
-                new HandoverClinicalService.CardInput(mutation(state), episodeId, "Повторна перевірка (тест)", content));
+                new HandoverClinicalService.CardInput(mutation(state), episodeId, "Ручне включення (тест)", content));
         state = clinical.attest(outgoing, state.id(), new HandoverClinicalService.Attest(
                 mutation(state), "Ручний резерв (тест).", "Повторна перевірка відділення (тест).", true));
         state = core.execute(outgoing, state.id(), command(state, "READY"));

@@ -212,6 +212,45 @@ class HandoverManualClinicalTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_attestations", Integer.class));
     }
 
+    @Test
+    void cardEditingCannotForgeOrReplaceServerOwnedInclusionReason() {
+        edit(false);
+        UUID episode = episode();
+        var forged = new HandoverClinicalService.CardInput(mutation(), episode, "PPR", complete());
+        failure(422, () -> clinical.putCard(outgoing, current.id(), forged));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
+                Integer.class, current.id()));
+
+        addCard(episode, complete());
+        var relabel = new HandoverClinicalService.CardInput(mutation(), episode, "TASK", complete());
+        failure(422, () -> clinical.putCard(outgoing, current.id(), relabel));
+        assertEquals("Ручне включення для синтетичної перевірки",
+                jdbc.queryForObject("SELECT inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ?",
+                        String.class, current.id()));
+
+        jdbc.update("UPDATE handover_patient_snapshots SET inclusion_reason = 'PPR' WHERE handover_id = ?", current.id());
+        failure(422, () -> clinical.putCard(outgoing, current.id(), new HandoverClinicalService.CardInput(
+                mutation(), episode, "Ручне включення для синтетичної перевірки", complete())));
+        current = clinical.putCard(outgoing, current.id(), new HandoverClinicalService.CardInput(
+                mutation(), episode, "PPR", complete()));
+        assertEquals("PPR", jdbc.queryForObject("SELECT inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ?",
+                String.class, current.id()));
+    }
+
+    @Test
+    void cardCannotUseIdentityReturnedForAnotherEpisode() {
+        edit(false);
+        UUID actual = episode();
+        UUID requested = UUID.randomUUID();
+        var substitutedReader = (HandoverEpisodeReader) id -> Optional.of(episodes.get(actual));
+        var unsafeInput = new HandoverClinicalService.CardInput(mutation(), requested,
+                "Ручна картка", complete());
+        var scopedClinical = new HandoverClinicalService(core, jdbc, clock, () -> substitutedReader);
+        failure(404, () -> scopedClinical.putCard(outgoing, current.id(), unsafeInput));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
+                Integer.class, current.id()));
+    }
+
     private UUID episode() {
         UUID id = UUID.randomUUID();
         episodes.put(id, new HandoverEpisodeReader.Episode(id, 900001, department, UUID.randomUUID(), 1, "ACTIVE", "Demo", "1"));

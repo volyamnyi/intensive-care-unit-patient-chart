@@ -76,6 +76,9 @@ public final class HandoverService {
                     + "incoming_doctor_id, revision, status, created_at) VALUES (?, ?, ?, ?, ?, 1, 'DRAFT', ?)",
                     id, department, date, outgoing, incoming, Timestamp.from(clock.instant()));
             jdbc.update("INSERT INTO handover_revisions (handover_id, revision) VALUES (?, 1)", id);
+            if (includeActivePpr(id, 1, department) > 0) {
+                touchContent(id);
+            }
             event(actor, id, 1, "CREATE", null);
             return new Result(id, 0, 1, "DRAFT");
         });
@@ -130,6 +133,16 @@ public final class HandoverService {
                             card.get("department_id"), card.get("hospitalization_id"), card.get("episode_version"),
                             card.get("episode_status"), card.get("ward"), card.get("bed"),
                             card.get("inclusion_reason"), card.get("content"));
+                }
+                includeActivePpr(id, revision, row.department());
+                var pendingChanges = jdbc.queryForList("SELECT source_event_id, episode_id, change_type, created_at "
+                        + "FROM handover_source_changes WHERE handover_id = ? AND revision = ? AND status = 'PENDING'",
+                        id, row.revision());
+                for (var change : pendingChanges) {
+                    jdbc.update("INSERT INTO handover_source_changes (id, handover_id, revision, source_event_id, "
+                                    + "episode_id, change_type, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)",
+                            UUID.randomUUID(), id, revision, change.get("source_event_id"), change.get("episode_id"),
+                            change.get("change_type"), change.get("created_at"));
                 }
                 touchContent(id);
             }
@@ -199,6 +212,7 @@ public final class HandoverService {
             case "SUBMIT":
                 state(row, "READY_TO_SUBMIT");
                 completeness(row);
+                requireNoPendingSourceChanges(row);
                 sources.verify(row.id(), row.revision(), action, actor.id());
                 jdbc.update("UPDATE handover_revisions SET frozen_at = ?, source_attestation_id = "
                         + "(SELECT source_attestation_id FROM handovers WHERE id = ?) "
@@ -220,6 +234,7 @@ public final class HandoverService {
                 if (!command.checklist()) {
                     throw failure(422, "BUSINESS_RULE", "Підтвердьте контрольний перелік.");
                 }
+                requireNoPendingSourceChanges(row);
                 sources.verify(row.id(), row.revision(), action, actor.id());
                 // Required patient-card review verification belongs to the source adapter contract.
                 confirm(actor, row, command, assigned, "INCOMING");
@@ -297,6 +312,15 @@ public final class HandoverService {
         return rows.getFirst();
     }
 
+    private void requireNoPendingSourceChanges(Row row) {
+        Integer pending = jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes "
+                + "WHERE handover_id = ? AND revision = ? AND status = 'PENDING'", Integer.class, row.id(), row.revision());
+        if (pending != null && pending > 0) {
+            throw failure(409, "HANDOVER_SOURCE_CHANGED",
+                    "Є неопрацьовані зміни джерела. Застосуйте або явно відхиліть їх перед здачею/прийняттям.");
+        }
+    }
+
     private void completeness(Row row) {
         Boolean complete = jdbc.queryForObject("SELECT LENGTH(TRIM(summary)) > 0 AND (no_issues = TRUE OR EXISTS "
                 + "(SELECT 1 FROM handover_patient_snapshots p WHERE p.handover_id = handover_revisions.handover_id "
@@ -313,6 +337,15 @@ public final class HandoverService {
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", eventId, id, revision, actor.id(), actor.role(),
                 action, reason, Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_notifications (event_id) VALUES (?)", eventId);
+        return eventId;
+    }
+
+    /** Local read/print evidence that must not create a delivery notification. */
+    UUID auditOnly(Actor actor, UUID id, int revision, String action) {
+        UUID eventId = UUID.randomUUID();
+        jdbc.update("INSERT INTO handover_events (id, handover_id, revision, actor_id, actor_role, action, reason, occurred_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, NULL, ?)", eventId, id, revision, actor.id(), actor.role(),
+                action, Timestamp.from(clock.instant()));
         return eventId;
     }
 
@@ -341,6 +374,21 @@ public final class HandoverService {
 
     void touchContent(UUID id) {
         jdbc.update("UPDATE handovers SET content_version = content_version + 1, source_attestation_id = NULL WHERE id = ?", id);
+    }
+
+    private int includeActivePpr(UUID id, int revision, UUID department) {
+        var flags = jdbc.queryForList("SELECT f.* FROM handover_ppr_flags f WHERE f.department_id = ? AND f.active = TRUE "
+                + "AND NOT EXISTS (SELECT 1 FROM handover_patient_snapshots p WHERE p.handover_id = ? "
+                + "AND p.revision = ? AND p.episode_id = f.episode_id)", department, id, revision);
+        for (var flag : flags) {
+            jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
+                            + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PPR', '{}')",
+                    UUID.randomUUID(), id, revision, flag.get("episode_id"), flag.get("patient_id"), department,
+                    flag.get("hospitalization_id"), flag.get("episode_version"), flag.get("episode_status"),
+                    flag.get("ward"), flag.get("bed"));
+        }
+        return flags.size();
     }
 
     Result contentCommand(Actor actor, UUID id, UUID key, int expectedVersion, int revision, String hash,

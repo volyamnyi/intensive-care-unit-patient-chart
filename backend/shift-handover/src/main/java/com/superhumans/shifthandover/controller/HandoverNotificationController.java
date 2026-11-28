@@ -28,7 +28,9 @@ public class HandoverNotificationController {
     }
 
     @PostMapping("/{eventId}/retry")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
     public void retry(Authentication auth, @PathVariable UUID id, @PathVariable UUID eventId) {
         service.retry(users.actor(auth), id, eventId);
     }
+
 }

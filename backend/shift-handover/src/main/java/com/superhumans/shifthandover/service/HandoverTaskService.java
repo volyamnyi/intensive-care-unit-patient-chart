@@ -1,11 +1,13 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.handovercontract.HandoverEpisodeReader;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,12 +27,19 @@ public final class HandoverTaskService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final Supplier<HandoverEpisodeReader> episodes;
 
     public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
+        this(core, jdbc, tx, clock, () -> null);
+    }
+
+    public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            Supplier<HandoverEpisodeReader> episodes) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
+        this.episodes = episodes;
     }
 
     public TaskView create(HandoverService.Actor actor, UUID handoverId, int revision, TaskCreate input) {
@@ -42,12 +51,33 @@ public final class HandoverTaskService {
                 throw failure(422, "DOCUMENT_LOCKED", "Tasks editable only by outgoing before submit.");
             }
             UUID taskId = input.taskId() == null ? UUID.randomUUID() : input.taskId();
+            var existing = jdbc.query("SELECT task_id FROM handover_tasks WHERE task_id = ?",
+                    (rs, index) -> rs.getObject(1, UUID.class), taskId);
+            if (!existing.isEmpty()) {
+                var previous = task(taskId);
+                if (!previous.handoverId().equals(handoverId) || previous.version() != 0
+                        || !Objects.equals(previous.episodeId(), input.episodeId())
+                        || !Objects.equals(previous.patientId(), input.patientId())
+                        || !Objects.equals(previous.source(), input.source().trim())
+                        || !Objects.equals(previous.action(), input.action().trim())
+                        || !Objects.equals(previous.responsible(), input.responsible())
+                        || !Objects.equals(previous.dueAt(), input.dueAt())
+                        || !Objects.equals(previous.dueCondition(), input.dueCondition())
+                        || !Objects.equals(previous.reason(), input.reason())
+                        || !Objects.equals(previous.sourceEventId(), input.sourceEventId())
+                        || !Objects.equals(previous.status(), taskStatus(input.status()))) {
+                    throw failure(409, "IDEMPOTENCY_CONFLICT", "Task identity already used with different content.");
+                }
+                return previous;
+            }
             Timestamp now = Timestamp.from(clock.instant());
             jdbc.update("INSERT INTO handover_tasks (task_id, handover_id, episode_id, patient_id, source, action, due_at, "
                             + "due_condition, responsible, status, reason, source_event_id, version, created_at, updated_at) "
                             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)", taskId, handoverId, input.episodeId(),
                     input.patientId(), input.source().trim(), input.action().trim(), timestamp(input.dueAt()), input.dueCondition(),
                     input.responsible(), taskStatus(input.status()), input.reason(), input.sourceEventId(), now, now);
+            includePatientCard(row, input);
+            changed(actor, row, "TASK_CREATED", input.reason());
             return task(taskId);
         });
     }
@@ -72,6 +102,7 @@ public final class HandoverTaskService {
             if (updated != 1) {
                 throw failure(409, "VERSION_CONFLICT", "Task changed.");
             }
+            changed(actor, row, "TASK_CHANGED", input.reason());
             return task(taskId);
         });
     }
@@ -85,8 +116,17 @@ public final class HandoverTaskService {
     }
 
     public List<TaskView> openTasks(HandoverService.Actor actor, UUID handoverId, int revision) {
-        // Current live tasks are separate from snapshot; accepted handover never auto-completes them.
-        return list(actor, handoverId).stream().filter(value -> !"COMPLETED".equals(value.status()) && !"CANCELLED".equals(value.status())).toList();
+        // Current live tasks are separate from the immutable submit snapshot; acceptance never auto-completes them.
+        return tx.execute(status -> {
+            var row = core.row(handoverId, false);
+            core.access(actor, row);
+            if (revision != row.revision()) {
+                throw failure(409, "HANDOVER_REVISION_CHANGED", "Редакція змінилася. Оновіть дані.");
+            }
+            return jdbc.query("SELECT task_id FROM handover_tasks WHERE handover_id = ? "
+                            + "AND status NOT IN ('COMPLETED','CANCELLED') ORDER BY due_at NULLS LAST, task_id",
+                    (rs, index) -> rs.getObject(1, UUID.class), handoverId).stream().map(this::task).toList();
+        });
     }
 
     public List<TaskSnapshot> snapshots(HandoverService.Actor actor, UUID handoverId, int revision) {
@@ -99,6 +139,45 @@ public final class HandoverTaskService {
                             rs.getString("due_condition"), rs.getString("responsible"), rs.getString("status"), rs.getString("reason"),
                             rs.getLong("task_version"), rs.getString("snapshot_json")), handoverId, revision);
         });
+    }
+
+    /**
+     * An episode-scoped open task is an explicit non-PPR inclusion reason. It never
+     * changes the PPR flag and it never completes or creates a clinical prescription.
+     */
+    private void includePatientCard(HandoverService.Row row, TaskCreate input) {
+        if (input.episodeId() == null) {
+            return;
+        }
+        HandoverEpisodeReader reader = episodes.get();
+        if (reader == null) {
+            throw failure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів недоступне.");
+        }
+        var episode = ManualHandoverSourceGuard.read(reader, input.episodeId());
+        if (episode == null || !input.episodeId().equals(episode.id())
+                || !row.department().equals(episode.departmentId())
+                || input.patientId() != null && input.patientId() != episode.patientId()) {
+            throw failure(404, "NOT_FOUND", "Епізод не знайдено у відділенні передачі.");
+        }
+        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots "
+                + "WHERE handover_id = ? AND revision = ? AND episode_id = ?", Integer.class,
+                row.id(), row.revision(), episode.id());
+        if (exists != null && exists > 0) {
+            return;
+        }
+        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
+                        + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'TASK', ?)",
+                UUID.randomUUID(), row.id(), row.revision(), episode.id(), episode.patientId(), episode.departmentId(),
+                episode.hospitalizationId(), episode.version(), episode.status(), episode.ward(), episode.bed(),
+                HandoverClinicalContent.encode(java.util.Map.of()));
+    }
+
+    private void changed(HandoverService.Actor actor, HandoverService.Row row, String action, String reason) {
+        core.touchContent(row.id());
+        jdbc.update("UPDATE handovers SET version = version + 1, status = CASE WHEN status = 'READY_TO_SUBMIT' "
+                + "THEN 'DRAFT' ELSE status END WHERE id = ?", row.id());
+        core.event(actor, row.id(), row.revision(), action, reason);
     }
 
     private TaskView task(UUID taskId) {

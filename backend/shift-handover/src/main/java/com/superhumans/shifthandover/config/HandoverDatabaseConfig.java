@@ -11,10 +11,16 @@ import com.superhumans.shifthandover.service.HandoverAmendmentService;
 import com.superhumans.shifthandover.service.HandoverRecipientService;
 import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverReportService;
+import com.superhumans.shifthandover.service.HandoverSourceChangeService;
+import com.superhumans.shifthandover.service.HandoverMaterialityService;
+import com.superhumans.shifthandover.service.HandoverPprService;
 import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
+import com.superhumans.shifthandover.service.HandoverStatisticsService;
 import com.superhumans.shifthandover.service.HandoverNotificationService;
+import com.superhumans.shifthandover.service.HandoverNotificationTransport;
+import com.superhumans.shifthandover.service.UnconfiguredHandoverNotificationTransport;
 import com.superhumans.handovercontract.HandoverEpisodeReader;
 import org.springframework.beans.factory.ObjectProvider;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
@@ -144,17 +150,50 @@ public class HandoverDatabaseConfig {
     }
 
     @Bean
-    public HandoverSourceEventService handoverSourceEventService(HandoverService core,
+    public HandoverSourceChangeService handoverSourceChangeService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverSourceEventService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+        return new HandoverSourceChangeService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+
+    @Bean
+    public HandoverStatisticsService handoverStatisticsService(HandoverService core,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
+        return new HandoverStatisticsService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+
+    @Bean
+    public HandoverMaterialityService handoverMaterialityService(HandoverService core,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
+        return new HandoverMaterialityService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+
+    @Bean
+    public HandoverSourceEventService handoverSourceEventService(HandoverService core,
+            HandoverSourceChangeService changes, HandoverMaterialityService materiality,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            ObjectProvider<HandoverEpisodeReader> readers) {
+        return new HandoverSourceEventService(core, changes, jdbc, new TransactionTemplate(manager),
+                Clock.systemUTC(), readers::getIfAvailable, materiality);
+    }
+
+    @Bean
+    public HandoverPprService handoverPprService(HandoverService core, HandoverSourceEventService sources,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            ObjectProvider<HandoverEpisodeReader> readers) {
+        return new HandoverPprService(core, sources, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), readers::getIfAvailable);
     }
 
     @Bean
     public HandoverTaskService handoverTaskService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverTaskService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            ObjectProvider<HandoverEpisodeReader> readers) {
+        return new HandoverTaskService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), readers::getIfAvailable);
     }
 
     @Bean
@@ -165,9 +204,16 @@ public class HandoverDatabaseConfig {
     }
 
     @Bean
+    @ConditionalOnMissingBean(HandoverNotificationTransport.class)
+    public UnconfiguredHandoverNotificationTransport handoverNotificationTransport() {
+        return new UnconfiguredHandoverNotificationTransport();
+    }
+
+    @Bean
     public HandoverNotificationService handoverNotificationService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverNotificationService(core, jdbc, new TransactionTemplate(manager));
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            HandoverNotificationTransport transport) {
+        return new HandoverNotificationService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), transport);
     }
 }

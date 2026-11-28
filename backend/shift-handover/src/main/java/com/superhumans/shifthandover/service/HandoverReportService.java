@@ -1,6 +1,7 @@
 package com.superhumans.shifthandover.service;
 
 import com.itextpdf.io.font.PdfEncodings;
+import com.itextpdf.kernel.colors.DeviceRgb;
 import com.itextpdf.kernel.font.PdfFont;
 import com.itextpdf.kernel.font.PdfFontFactory;
 import com.itextpdf.kernel.geom.PageSize;
@@ -10,7 +11,9 @@ import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Cell;
 import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
+import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
+import com.itextpdf.layout.properties.VerticalAlignment;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -99,7 +102,7 @@ public final class HandoverReportService {
             Instant printedAt = clock.instant();
             UUID reportId = UUID.randomUUID();
             String fileName = "handover-" + handoverId + "-revision-" + request.revision() + ".pdf";
-            byte[] pdf = render(actor, row, source, selected, reportId, printedAt, fileName);
+            byte[] pdf = render(actor, row, request.revision(), source, selected, reportId, printedAt, fileName, false);
             String digest = sha256(pdf);
             UUID eventId = core.event(actor, handoverId, request.revision(), "REPORT_GENERATED", null);
             jdbc.update("INSERT INTO handover_reports (id, handover_id, revision, original_revision, actor_id, actor_role, "
@@ -149,6 +152,32 @@ public final class HandoverReportService {
         });
     }
 
+    /**
+     * Explicit draft print before acceptance. It is not a report artifact, is not persisted,
+     * and states the revision status and actual confirmation count instead of inventing confirmation.
+     */
+    public ReportDownload draftPrint(HandoverService.Actor actor, UUID handoverId, int revision) {
+        if (revision < 1) {
+            throw failure(400, "VALIDATION_ERROR", "Некоректна редакція.");
+        }
+        return tx.execute(status -> {
+            var row = core.row(handoverId, false);
+            core.access(actor, row);
+            var source = revision(handoverId, revision);
+            Integer confirmations = jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations "
+                    + "WHERE handover_id = ? AND revision = ?", Integer.class, handoverId, revision);
+            if (source.frozenAt() != null && confirmations != null && confirmations >= 2) {
+                throw failure(409, "HANDOVER_ALREADY_CONFIRMED",
+                        "Редакція вже підтверджена; використайте звіт підтвердженої редакції.");
+            }
+            Instant printedAt = clock.instant();
+            String fileName = "handover-" + handoverId + "-revision-" + revision + "-DRAFT.pdf";
+            byte[] pdf = render(actor, row, revision, source, List.of(), UUID.randomUUID(), printedAt, fileName, true);
+            core.auditOnly(actor, handoverId, revision, "REPORT_DRAFT_PRINTED");
+            return new ReportDownload(pdf, fileName, CONTENT_TYPE, sha256(pdf));
+        });
+    }
+
     private ReportView view(UUID handoverId, UUID reportId) {
         var rows = jdbc.query("SELECT id, handover_id, revision, original_revision, actor_id, actor_role, created_at, "
                         + "file_name, content_type, pdf_length, sha256, event_id, request_key FROM handover_reports "
@@ -179,22 +208,36 @@ public final class HandoverReportService {
         return rows.getFirst();
     }
 
-    private byte[] render(HandoverService.Actor actor, HandoverService.Row row, RevisionSource source,
-            List<Amendment> amendments, UUID reportId, Instant printedAt, String fileName) {
+    private byte[] render(HandoverService.Actor actor, HandoverService.Row row, int reportRevision, RevisionSource source,
+            List<Amendment> amendments, UUID reportId, Instant printedAt, String fileName, boolean draft) {
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             PdfFont font = PdfFontFactory.createFont(fontBytes(), PdfEncodings.IDENTITY_H,
                     PdfFontFactory.EmbeddingStrategy.FORCE_EMBEDDED);
             try (PdfDocument pdf = new PdfDocument(new PdfWriter(output)); Document document = new Document(pdf, PageSize.A4, false)) {
-                pdf.getDocumentInfo().setTitle("Supercare Shift Handover — confirmed revision");
+                pdf.getDocumentInfo().setTitle(draft
+                        ? "Supercare Shift Handover — DRAFT, not accepted"
+                        : "Supercare Shift Handover — confirmed revision");
                 pdf.getDocumentInfo().setAuthor("Supercare Shift Handover");
-                pdf.getDocumentInfo().setSubject("Immutable clinical handover report; manual source; no unconfirmed data");
+                pdf.getDocumentInfo().setSubject(draft
+                        ? "Draft print; not a confirmed report; no confirmation is invented"
+                        : "Immutable clinical handover report; manual source; no unconfirmed data");
                 document.setFont(font).setFontSize(9).setMargins(36, 36, 36, 36);
-                document.add(new Paragraph("SUPERCARE — ПЕРЕДАЧА ЗМІНИ").setBold().setFontSize(16));
-                document.add(new Paragraph("Незмінний звіт за підтвердженою редакцією. Непідтверджені чернетки не включаються."));
-                document.add(new Paragraph("Report ID: " + reportId + "\nFile: " + fileName + "\nPrinted at: " + printedAt
+                if (draft) {
+                    int present = jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations "
+                            + "WHERE handover_id = ? AND revision = ?", Integer.class, row.id(), reportRevision);
+                    document.add(new Paragraph("ЧЕРНЕТКА — НЕ ПРИЙНЯТО · DRAFT — NOT ACCEPTED")
+                            .setBold().setFontSize(16).setFontColor(new DeviceRgb(0.65f, 0.05f, 0.05f)));
+                    document.add(new Paragraph("Це чернетковий друк. Він НЕ є підтвердженим звітом і не засвідчує прийняття. "
+                            + "Фактичних особистих підтверджень: " + present + " з 2. Статус передачі: " + row.status() + ".").setBold());
+                } else {
+                    document.add(new Paragraph("SUPERCARE — ПЕРЕДАЧА ЗМІНИ").setBold().setFontSize(16));
+                    document.add(new Paragraph("Незмінний звіт за підтвердженою редакцією. Непідтверджені чернетки не включаються."));
+                }
+                document.add(new Paragraph((draft ? "Draft print ID (not a report): " : "Report ID: ") + reportId
+                        + "\nFile: " + fileName + "\nPrinted at: " + printedAt
                         + "\nPrinted by actual user ID: " + actor.id() + "; role: " + actor.role()));
                 document.add(new Paragraph("Handover ID: " + row.id() + "\nDepartment ID: " + row.department()
-                        + "\nIncoming shift date: " + row.date() + "\nRevision: " + row.revision() + "\nVersion at printing: "
+                        + "\nIncoming shift date: " + row.date() + "\nRevision: " + reportRevision + "\nVersion at printing: "
                         + row.version() + "\nAssignment epoch: " + row.assignmentEpoch()));
                 document.add(new Paragraph("Outgoing doctor ID: " + row.outgoing() + "\nOriginal incoming doctor ID: "
                         + row.originalIncoming() + "\nCurrent incoming doctor ID: " + row.incoming() + "\nOriginal scheduled "
@@ -205,21 +248,22 @@ public final class HandoverReportService {
                 document.add(new Paragraph("Explicit no issues: " + source.noIssues()));
                 document.add(new Paragraph("Frozen at: " + source.frozenAt() + "\nRevision source attestation ID: "
                         + source.sourceAttestationId()));
-                sourceAttestation(document, row.id(), row.revision(), source.sourceAttestationId());
+                sourceAttestation(document, row.id(), reportRevision, source.sourceAttestationId());
                 document.add(new Paragraph("Manual source status: MANUAL_FALLBACK. Automatic complete source coverage and live "
                         + "freshness are UNAVAILABLE unless explicitly verified. No numeric statistic is invented; missing values "
                         + "are not shown as zero. Original memo is a separate read-only resource and is not rewritten by this report."));
 
-                document.add(new Paragraph("2. КОНТРОЛЬНЕ ОЗНАЙОМЛЕННЯ").setBold().setFontSize(13));
-                confirmations(document, row.id(), row.revision());
+                document.add(new Paragraph(draft ? "2. КОНТРОЛЬНЕ ОЗНАЙОМЛЕННЯ — ЧЕРНЕТКА, НЕ ПІДТВЕРДЖЕНО"
+                        : "2. КОНТРОЛЬНЕ ОЗНАЙОМЛЕННЯ").setBold().setFontSize(13));
+                confirmations(document, row.id(), reportRevision);
                 document.add(new Paragraph("Administrative confirmations, where present, retain actual administrator identity/role, "
                         + "replaced doctor, reason and are distinguished from personal doctor confirmations."));
 
                 document.add(new Paragraph("3. КАРТКИ ПАЦІЄНТІВ / ПОВНІ КЛІНІЧНІ ТЕКСТИ").setBold().setFontSize(13));
-                patients(document, row.id(), row.revision());
+                patients(document, row.id(), reportRevision);
 
                 document.add(new Paragraph("4. НЕПРИБУТТЯ ТА ОПЕРАЦІЙНІ ВИНЯТКИ").setBold().setFontSize(13));
-                operationalHistory(document, row.id(), row.revision());
+                operationalHistory(document, row.id(), reportRevision);
 
                 document.add(new Paragraph("5. ЯВНО ВКЛЮЧЕНІ ПІДТВЕРДЖЕНІ ДОПОВНЕННЯ").setBold().setFontSize(13));
                 if (amendments.isEmpty()) {
@@ -236,10 +280,35 @@ public final class HandoverReportService {
                 }
 
                 document.add(new Paragraph("6. ІСТОРІЯ ПОДІЙ РЕДАКЦІЇ").setBold().setFontSize(13));
-                history(document, row.id(), row.revision());
-                document.add(new Paragraph("Print history: this immutable generated artifact itself is recorded as REPORT_GENERATED. "
-                        + "No update/delete API exists. No unconfirmed task, source or memo content is synthesized. "
-                        + "No external MIS write or network fetch is performed by PDF generation.").setKeepTogether(false));
+                history(document, row.id(), reportRevision);
+                document.add(new Paragraph(draft
+                        ? "Print history: this draft print is recorded as REPORT_DRAFT_PRINTED and is not a report artifact. "
+                                + "It does not create or imply any confirmation. No unconfirmed task, source or memo content is "
+                                + "synthesized. No external MIS write or network fetch is performed by PDF generation."
+                        : "Print history: this immutable generated artifact itself is recorded as REPORT_GENERATED. "
+                                + "No update/delete API exists. No unconfirmed task, source or memo content is synthesized. "
+                                + "No external MIS write or network fetch is performed by PDF generation.").setKeepTogether(false));
+
+                document.add(new Paragraph("7. ЗАВДАННЯ НА НАСТУПНУ ЗМІНУ (ЗАФІКСОВАНИЙ СТАН НА МОМЕНТ ЗДАЧІ)")
+                        .setBold().setFontSize(13));
+                tasks(document, row.id(), reportRevision);
+
+                document.add(new Paragraph("8. ПОХОДЖЕННЯ, ЗМІНИ ДЖЕРЕЛА ТА ФАКТИЧНА ПОВНОТА").setBold().setFontSize(13));
+                provenance(document, row.id(), reportRevision, amendments.size());
+
+                int pages = pdf.getNumberOfPages();
+                if (draft) {
+                    for (int page = 1; page <= pages; page++) {
+                        document.showTextAligned(new Paragraph("ЧЕРНЕТКА · НЕ ПРИЙНЯТО")
+                                        .setFontColor(new DeviceRgb(0.86f, 0.62f, 0.62f)).setFontSize(44),
+                                297, 421, page, TextAlignment.CENTER, VerticalAlignment.MIDDLE, 45);
+                    }
+                }
+                for (int page = 1; page <= pages; page++) {
+                    document.showTextAligned(new Paragraph((draft ? "ЧЕРНЕТКА · НЕ ПІДТВЕРДЖЕНО · " : "")
+                                    + "Стор. " + page + " з " + pages + " · Report ID: " + reportId),
+                            297, 20, page, TextAlignment.CENTER, VerticalAlignment.BOTTOM, 0);
+                }
             }
             return output.toByteArray();
         } catch (IOException error) {
@@ -295,7 +364,27 @@ public final class HandoverReportService {
             var fields = HandoverClinicalContent.decode(card.content());
             for (String key : CARD_FIELDS) {
                 table.addCell(cell(key));
-                table.addCell(cell(text(fields.get(key))));
+                table.addCell(cell("NOT_APPLICABLE".equals(fields.get(key + "Applicability"))
+                        ? "Not applicable (explicit decision)" : text(fields.get(key))));
+            }
+            if ("APPLICABLE".equals(fields.get("evacuationApplicability"))) {
+                for (String key : List.of("evacuationPlanStatus", "evacuationDate", "evacuationEtaStatus",
+                        "evacuationEta", "evacuationPreparation", "evacuationEscort",
+                        "evacuationUnresolved", "evacuationResponsible")) {
+                    table.addCell(cell(key));
+                    table.addCell(cell(text(fields.get(key))));
+                }
+            }
+            if ("APPLICABLE".equals(fields.get("reconstructionApplicability"))) {
+                for (String key : List.of("reconstructionFlap", "reconstructionLocation", "reconstructionBorders",
+                        "reconstructionMonitoringMethod", "reconstructionMonitoringSigns", "reconstructionLastResult",
+                        "reconstructionLastResultAt", "reconstructionShiftChanges", "reconstructionFrequency",
+                        "reconstructionOrders", "reconstructionJointReviewStatus", "reconstructionJointReviewAt",
+                        "reconstructionJointReviewParticipants", "reconstructionJointReviewResult",
+                        "reconstructionJointReviewReason")) {
+                    table.addCell(cell(key));
+                    table.addCell(cell(text(fields.get(key))));
+                }
             }
             document.add(table);
         }
@@ -334,7 +423,70 @@ public final class HandoverReportService {
         events.forEach(value -> document.add(new Paragraph(value).setKeepTogether(false)));
     }
 
-     private static Cell cell(String value) {
+     private void tasks(Document document, UUID id, int revision) {
+        var rows = jdbc.query("SELECT task_id, patient_id, episode_id, source, action, due_at, due_condition, responsible, "
+                        + "status, reason, task_version FROM handover_task_snapshots WHERE handover_id = ? AND revision = ? "
+                        + "ORDER BY due_at NULLS LAST, task_id",
+                (rs, index) -> new TaskSnapshotRow(rs.getObject(1, UUID.class), rs.getObject(2, Long.class),
+                        rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), rs.getTimestamp(6) == null ? null
+                                : rs.getTimestamp(6).toInstant(), rs.getString(7), rs.getString(8), rs.getString(9),
+                        rs.getString(10), rs.getLong(11)), id, revision);
+        if (rows.isEmpty()) {
+            document.add(new Paragraph("Жодного завдання не було зафіксовано в цій редакції. Це не означає, що клінічних "
+                    + "завдань не існує: автоматичне джерело завдань UNAVAILABLE."));
+            return;
+        }
+        for (TaskSnapshotRow task : rows) {
+            document.add(new Paragraph("Task ID: " + task.taskId() + "\nPatient ID: " + value(task.patientId())
+                    + "\nEpisode ID: " + value(task.episodeId()) + "\nSource: " + text(task.source())
+                    + "\nAction: " + text(task.action()) + "\nDue at: " + value(task.dueAt())
+                    + "\nDue condition: " + text(task.dueCondition()) + "\nResponsible: " + text(task.responsible())
+                    + "\nStatus at submit: " + text(task.status()) + "\nReason: " + text(task.reason())
+                    + "\nTask version: " + task.taskVersion()
+                    + "\nNote: submit freezes this snapshot; later live task changes never rewrite it and never "
+                    + "auto-complete a clinical task.").setKeepTogether(false));
+        }
+    }
+
+    private void provenance(Document document, UUID id, int revision, int includedAmendments) {
+        int cards = jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? AND revision = ?",
+                Integer.class, id, revision);
+        int tasks = jdbc.queryForObject("SELECT COUNT(*) FROM handover_task_snapshots WHERE handover_id = ? AND revision = ?",
+                Integer.class, id, revision);
+        int events = jdbc.queryForObject("SELECT COUNT(*) FROM handover_events WHERE handover_id = ? AND revision = ?",
+                Integer.class, id, revision);
+        int confirmations = jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ? AND revision = ?",
+                Integer.class, id, revision);
+        document.add(new Paragraph("Factual counts derived only from this frozen revision: patient cards=" + cards
+                + "; frozen task snapshots=" + tasks + "; revision events=" + events + "; confirmations=" + confirmations
+                + "; explicitly included amendments=" + includedAmendments
+                + ".\nNo other numeric statistic (coverage, timeliness, completeness percentage) is computed: the required "
+                + "source population is UNAVAILABLE, so percentages would be invented. Absent values are printed as UNAVAILABLE, "
+                + "never as zero."));
+
+        var changes = jdbc.query("SELECT id, source_event_id, episode_id, change_type, status, created_at, resolved_at, "
+                        + "resolved_by, reason FROM handover_source_changes WHERE handover_id = ? AND revision = ? "
+                        + "ORDER BY created_at, id", (rs, index) -> "Source change " + rs.getObject(1, UUID.class)
+                        + "; sourceEvent=" + rs.getObject(2, UUID.class) + "; episode=" + value(rs.getObject(3, UUID.class))
+                        + "; type=" + rs.getString(4) + "; status=" + rs.getString(5) + "; recordedAt=" + rs.getTimestamp(6)
+                        + "; resolvedAt=" + value(rs.getTimestamp(7)) + "; resolvedByActualUser=" + value(rs.getObject(8, Long.class))
+                        + "; reason=" + text(rs.getString(9)), id, revision);
+        if (changes.isEmpty()) {
+            document.add(new Paragraph("No known material source change was recorded against this revision before freezing. "
+                    + "This is not proof that the external source never changed: continuous source monitoring is UNAVAILABLE."));
+        } else {
+            changes.forEach(value -> document.add(new Paragraph(value).setKeepTogether(false)));
+        }
+        document.add(new Paragraph("Provenance: MANUAL_FALLBACK with explicit doctor attestation. Automatic PPR/source ingestion, "
+                + "live watermarks and delivery confirmation are NOT_CERTIFIED in this environment. Original memo, audit events and "
+                + "this report remain separate append-only resources.").setKeepTogether(false));
+    }
+
+    private static String value(Object value) {
+        return value == null ? "UNAVAILABLE" : value.toString();
+    }
+
+    private static Cell cell(String value) {
         return new Cell().add(new Paragraph(text(value))).setKeepTogether(false).setPadding(3);
     }
 
@@ -383,4 +535,6 @@ public final class HandoverReportService {
     private record Amendment(UUID id, int originalRevision, long authorId, String authorRole, long responsibleDoctorId,
             String reason, String content, Instant createdAt, Instant submittedAt, long acknowledgedBy,
             String acknowledgedRole, Instant acknowledgedAt) {}
+    private record TaskSnapshotRow(UUID taskId, Long patientId, UUID episodeId, String source, String action, Instant dueAt,
+            String dueCondition, String responsible, String status, String reason, long taskVersion) {}
 }

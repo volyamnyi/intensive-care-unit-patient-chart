@@ -147,6 +147,66 @@ class HandoverReportServiceTest {
                 new HandoverReportService.ReportRequest(UUID.randomUUID(), 1, List.of()))).status());
     }
 
+    @Test
+    void draftPrintIsExplicitlyUnconfirmedAndNeverPersistsAConfirmedReport() throws Exception {
+        UUID pending = UUID.randomUUID();
+        Timestamp timestamp = Timestamp.from(NOW);
+        jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
+                        + "revision, version, status, created_at) VALUES (?, ?, ?, 1, 2, 1, 3, 'AWAITING_ACCEPTANCE', ?)",
+                pending, department, LocalDate.of(2026, 11, 28), timestamp);
+        jdbc.update("INSERT INTO handover_revisions (handover_id, revision, summary, no_issues, frozen_at) "
+                + "VALUES (?, 1, 'Synthetic draft summary', TRUE, ?)", pending, timestamp);
+        jdbc.update("INSERT INTO handover_confirmations (id, handover_id, revision, side, actor_id, actor_role, "
+                        + "replaced_doctor_id, administrative, confirmed_at) VALUES (?, ?, 1, 'OUTGOING', 1, 'DOCTOR', 1, FALSE, ?)",
+                UUID.randomUUID(), pending, timestamp);
+        var draft = service.draftPrint(actor, pending, 1);
+        assertTrue(draft.fileName().endsWith("-DRAFT.pdf"));
+        assertEquals("application/pdf", draft.contentType());
+        assertTrue(draft.pdf().length > 100);
+        String extracted;
+        try (var document = new com.itextpdf.kernel.pdf.PdfDocument(new com.itextpdf.kernel.pdf.PdfReader(
+                new java.io.ByteArrayInputStream(draft.pdf())))) {
+            extracted = com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor.getTextFromPage(document.getPage(1));
+        }
+        assertTrue(extracted.contains("ЧЕРНЕТКА"), "Draft print must carry a visible draft label");
+        assertTrue(extracted.contains("НЕ ПРИЙНЯТО"));
+        assertTrue(extracted.contains("НЕ ПІДТВЕРДЖЕНО"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_reports WHERE handover_id = ?",
+                Integer.class, pending));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_events WHERE handover_id = ? "
+                + "AND action = 'REPORT_DRAFT_PRINTED'", Integer.class, pending));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_notifications n JOIN handover_events e "
+                + "ON e.id = n.event_id WHERE e.handover_id = ?", Integer.class, pending));
+        assertEquals(409, assertThrows(HandoverFailure.class,
+                () -> service.draftPrint(actor, handover, 1)).status());
+        assertEquals(404, assertThrows(HandoverFailure.class,
+                () -> service.draftPrint(new HandoverService.Actor(99, "DOCTOR"), pending, 1)).status());
+        assertEquals(400, assertThrows(HandoverFailure.class,
+                () -> service.draftPrint(actor, pending, 0)).status());
+    }
+
+    @Test
+    void longConfirmedReportPaginatesWithoutEmptyPagesOrTruncatedText() throws Exception {
+        var created = service.create(actor, handover,
+                new HandoverReportService.ReportRequest(UUID.randomUUID(), 1, List.of()));
+        byte[] pdf = service.download(actor, handover, created.id()).pdf();
+        try (var document = new com.itextpdf.kernel.pdf.PdfDocument(new com.itextpdf.kernel.pdf.PdfReader(
+                new java.io.ByteArrayInputStream(pdf)))) {
+            int pages = document.getNumberOfPages();
+            assertTrue(pages >= 2, "A long confirmed report must paginate");
+            StringBuilder text = new StringBuilder();
+            for (int page = 1; page <= pages; page++) {
+                String pageText = com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor
+                        .getTextFromPage(document.getPage(page));
+                assertFalse(pageText.isBlank(), "Page " + page + " must not be empty");
+                text.append(pageText);
+            }
+            int occurrences = text.toString().split("Довгий текст", -1).length - 1;
+            assertTrue(occurrences >= 50, "Long text must not be truncated; occurrences=" + occurrences);
+            assertTrue(text.toString().contains("Стор. 1 з " + pages));
+        }
+    }
+
     private UUID acknowledgedAmendment(String content, String status) {
         UUID id = UUID.randomUUID();
         Timestamp timestamp = Timestamp.from(NOW);

@@ -49,6 +49,21 @@ public class HandoverReportController {
         return service.get(users.actor(auth), id, reportId);
     }
 
+    @PostMapping("/draft-preview")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
+    public ResponseEntity<byte[]> draft(Authentication auth, @PathVariable UUID id,
+            @RequestParam int revision) {
+        HandoverReportService.ReportDownload draft = service.draftPrint(users.actor(auth), id, revision);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(draft.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(draft.fileName()).build().toString())
+                .header("X-Handover-Document-Status", "DRAFT_NOT_ACCEPTED")
+                .header(HttpHeaders.ETAG, "\"" + draft.sha256() + "\"")
+                .contentLength(draft.pdf().length)
+                .body(draft.pdf());
+    }
+
     @GetMapping("/{reportId}/pdf")
     public ResponseEntity<byte[]> pdf(Authentication auth, @PathVariable UUID id, @PathVariable UUID reportId) {
         HandoverReportService.ReportDownload download = service.download(users.actor(auth), id, reportId);

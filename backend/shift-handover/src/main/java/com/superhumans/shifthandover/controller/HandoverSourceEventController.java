@@ -23,6 +23,7 @@ public class HandoverSourceEventController {
     }
 
     @PostMapping("/source-events")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
     public HandoverSourceEventService.SourceEventView ingest(Authentication auth, @RequestBody HandoverSourceEventService.SourceEvent input) {
         return service.ingest(users.actor(auth), input);
     }

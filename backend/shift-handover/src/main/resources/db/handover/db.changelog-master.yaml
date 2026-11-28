@@ -26,3 +26,18 @@ databaseChangeLog:
   - include:
       file: 009-task-source-extensions.sql
       relativeToChangelogFile: true
+  - include:
+      file: 010-source-changes-notifications.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 011-next-shift-replay.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 012-episode-ppr.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 013-source-materiality.sql
+      relativeToChangelogFile: true
+  - include:
+      file: 014-statistic-attestations.sql
+      relativeToChangelogFile: true

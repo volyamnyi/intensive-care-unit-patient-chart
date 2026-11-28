@@ -19,13 +19,17 @@ public final class HandoverQueryService {
     public record DataFreshness(String status, boolean manual, String sourceType, int contentVersion,
             Integer sourceRevision, UUID sourceAttestationId, Instant attestedAt, Instant frozenAt, String note) {}
     public record Progress(List<String> allowedActions, List<BlockingReason> blockingReasons,
-            ReviewProgress reviewProgress, DataFreshness dataFreshness) {}
+            ReviewProgress reviewProgress, DataFreshness dataFreshness, int pendingSourceChanges) {}
     public record CurrentHandover(HandoverService.View handover, String role, Progress progress,
             DailyShift shift, boolean noImplicitCreation) {}
     public record ListPage(List<HandoverService.Result> items, long total, int page, int size) {}
     public record HistoryEvent(UUID id, UUID handoverId, int revision, long actorId, String actorRole,
             String action, String reason, Instant occurredAt) {}
     public record HistoryPage(List<HistoryEvent> items, long total, int page, int size) {}
+    public record Operations(UUID departmentId, Instant measuredAt, long handovers, long incomplete,
+            long pendingSourceChanges, long openTasks, long pendingNotifications, long failedNotifications,
+            String clinicalCoverage, String overdueRule) {}
+    public record Capabilities(UUID departmentId, boolean canCreate, boolean canChangePpr) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
@@ -63,10 +67,22 @@ public final class HandoverQueryService {
         });
     }
 
+    /** Backward-compatible page-only overload; no patient/doctor narrowing. */
     public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
             String status, int page, int size) {
+        return list(actor, departmentId, from, to, status, null, null, null, null, page, size);
+    }
+
+    public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
+            String status, Long outgoingDoctorId, Long incomingDoctorId, Long patientId, UUID episodeId,
+            int page, int size) {
         if (departmentId == null || page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE
-                || from != null && to != null && to.isBefore(from)) {
+                || from != null && to != null && to.isBefore(from)
+                || outgoingDoctorId != null && outgoingDoctorId <= 0
+                || incomingDoctorId != null && incomingDoctorId <= 0
+                || patientId != null && patientId <= 0
+                || status != null && !List.of("DRAFT", "READY_TO_SUBMIT", "AWAITING_ACCEPTANCE", "RETURNED", "COMPLETED")
+                        .contains(status)) {
             throw failure(400, "VALIDATION_ERROR", "Некоректні фільтри або параметри сторінки.");
         }
         return tx.execute(txStatus -> {
@@ -75,11 +91,23 @@ public final class HandoverQueryService {
             }
             String filters = "department_id = ? AND (CAST(? AS DATE) IS NULL OR incoming_date >= CAST(? AS DATE)) "
                     + "AND (CAST(? AS DATE) IS NULL OR incoming_date <= CAST(? AS DATE)) "
-                    + "AND (CAST(? AS VARCHAR) IS NULL OR status = CAST(? AS VARCHAR))";
+                    + "AND (CAST(? AS VARCHAR) IS NULL OR status = CAST(? AS VARCHAR)) "
+                    + "AND (CAST(? AS BIGINT) IS NULL OR outgoing_doctor_id = CAST(? AS BIGINT)) "
+                    + "AND (CAST(? AS BIGINT) IS NULL OR COALESCE(current_incoming_doctor_id, incoming_doctor_id) = CAST(? AS BIGINT)) "
+                    + "AND (CAST(? AS BIGINT) IS NULL OR EXISTS (SELECT 1 FROM handover_patient_snapshots p "
+                    + "WHERE p.handover_id = handovers.id AND p.revision = handovers.revision "
+                    + "AND p.patient_id = CAST(? AS BIGINT))) "
+                    + "AND (CAST(? AS UUID) IS NULL OR EXISTS (SELECT 1 FROM handover_patient_snapshots p "
+                    + "WHERE p.handover_id = handovers.id AND p.revision = handovers.revision "
+                    + "AND p.episode_id = CAST(? AS UUID)))";
             var params = new ArrayList<Object>();
             params.add(departmentId);
             params.add(from); params.add(from); params.add(to); params.add(to);
             params.add(status); params.add(status);
+            params.add(outgoingDoctorId); params.add(outgoingDoctorId);
+            params.add(incomingDoctorId); params.add(incomingDoctorId);
+            params.add(patientId); params.add(patientId);
+            params.add(episodeId); params.add(episodeId);
             // Scope was checked explicitly above; no caller-controlled SQL is accepted.
             long total = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE " + filters, Long.class, params.toArray());
             var queryParams = new ArrayList<>(params);
@@ -98,6 +126,44 @@ public final class HandoverQueryService {
             core.access(actor, row);
             return buildProgress(actor, id);
         });
+    }
+
+    public Capabilities capabilities(HandoverService.Actor actor, UUID departmentId) {
+        return tx.execute(status -> {
+            if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
+                throw notFound();
+            }
+            return new Capabilities(departmentId, core.member(actor.id(), departmentId, true),
+                    List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role()));
+        });
+    }
+
+    /** Local evidence counts only; no clinical source population or timing threshold is invented. */
+    public Operations operations(HandoverService.Actor actor, UUID departmentId) {
+        return tx.execute(status -> {
+            if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
+                throw notFound();
+            }
+            long total = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE department_id = ?",
+                    Long.class, departmentId);
+            long incomplete = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE department_id = ? "
+                    + "AND status <> 'COMPLETED'", Long.class, departmentId);
+            long pending = jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes c JOIN handovers h "
+                    + "ON h.id = c.handover_id AND h.revision = c.revision WHERE h.department_id = ? AND c.status = 'PENDING'",
+                    Long.class, departmentId);
+            long tasks = jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks t JOIN handovers h ON h.id = t.handover_id "
+                    + "WHERE h.department_id = ? AND t.status NOT IN ('COMPLETED','CANCELLED')", Long.class, departmentId);
+            long pendingNotifications = notificationCount(departmentId, "PENDING");
+            long failedNotifications = notificationCount(departmentId, "FAILED");
+            return new Operations(departmentId, clock.instant(), total, incomplete, pending, tasks,
+                    pendingNotifications, failedNotifications, "UNAVAILABLE", "RULE_NOT_CONFIGURED");
+        });
+    }
+
+    private long notificationCount(UUID departmentId, String status) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM handover_notifications n JOIN handover_events e ON e.id = n.event_id "
+                + "JOIN handovers h ON h.id = e.handover_id WHERE h.department_id = ? AND n.status = ?",
+                Long.class, departmentId, status);
     }
 
     public HistoryPage history(HandoverService.Actor actor, UUID id, int page, int size) {
@@ -154,6 +220,11 @@ public final class HandoverQueryService {
         boolean completeness = completeness(row);
         boolean administrative = core.administrative(actor, row, false);
         boolean awaiting = "AWAITING_ACCEPTANCE".equals(row.status());
+        if ("COMPLETED".equals(row.status()) && assignmentAdmin) {
+            allowed.add("NEXT_SHIFT");
+        }
+        int pendingSourceChanges = jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes "
+                + "WHERE handover_id = ? AND revision = ? AND status = 'PENDING'", Integer.class, id, row.revision());
 
         if (row.noShow()) {
             issues.add(new BlockingReason("HANDOVER_RECIPIENT_UNRESOLVED",
@@ -161,6 +232,14 @@ public final class HandoverQueryService {
         }
         if (!completeness && editable) {
             issues.add(new BlockingReason("HANDOVER_COMPLETENESS_REQUIRED", "Потрібні підсумок і погоджений склад карток."));
+        }
+        if (pendingSourceChanges > 0) {
+            issues.add(new BlockingReason("HANDOVER_SOURCE_CHANGED",
+                    "Є неопрацьовані зміни джерела (" + pendingSourceChanges
+                            + "). Застосуйте або явно відхиліть їх перед здачею/прийняттям."));
+        }
+        if (editable && pendingSourceChanges > 0 && (clinical && outgoing || administrative)) {
+            allowed.add("SOURCE_CHANGE_RESOLVE");
         }
 
         if (clinical && outgoing && editable) {
@@ -172,7 +251,7 @@ public final class HandoverQueryService {
         if ("READY_TO_SUBMIT".equals(row.status()) && ((clinical && outgoing) || administrative)) {
             int before = issues.size();
             checkSources(actor, row, "SUBMIT", issues);
-            if (checkCompleteness(row, issues) && issues.size() == before) {
+            if (checkCompleteness(row, issues) && issues.size() == before && pendingSourceChanges == 0) {
                 allowed.add("SUBMIT");
             }
         }
@@ -181,7 +260,7 @@ public final class HandoverQueryService {
                 var acceptIssues = new ArrayList<BlockingReason>();
                 checkSources(actor, row, "ACCEPT", acceptIssues);
                 issues.addAll(acceptIssues);
-                if (acceptIssues.isEmpty()) {
+                if (acceptIssues.isEmpty() && pendingSourceChanges == 0) {
                     allowed.add("ACCEPT");
                 }
             }
@@ -208,10 +287,15 @@ public final class HandoverQueryService {
         if ("COMPLETED".equals(row.status()) && clinical && outgoing) {
             allowed.add("AMEND");
         }
+        if ("COMPLETED".equals(row.status()) && clinical && incoming) {
+            allowed.add("AMEND_ACK");
+        }
 
         // Read-only query never emits a fake source refresh.
         String freshness;
-        if (currentAttestation == null) {
+        if (pendingSourceChanges > 0) {
+            freshness = "PENDING_SOURCE_CHANGE";
+        } else if (currentAttestation == null) {
             freshness = "UNVERIFIED";
         } else if (revision.frozenAt() != null) {
             freshness = "MANUAL_FROZEN";
@@ -227,7 +311,7 @@ public final class HandoverQueryService {
                 "Лише явно поданий ручний резерв; автоматичне повне покриття й свіжість зовнішніх джерел не гарантуються. "
                         + "CURRENT не використовується без верифікованого джерела; блокування джерел у blockingReasons.");
         return new Progress(allowed.stream().distinct().toList(),
-                issues.stream().distinct().toList(), progress, data);
+                issues.stream().distinct().toList(), progress, data, pendingSourceChanges);
     }
 
     private boolean checkReady(HandoverService.Actor actor, HandoverService.Row row, List<BlockingReason> issues) {

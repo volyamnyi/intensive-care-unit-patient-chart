@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Manual clinical capture, attestation and actual-actor review; every mutation is audited/idempotent. */
 public final class HandoverClinicalService {
+    private record ExistingCard(UUID id, String inclusionReason) {}
     public record Mutation(UUID requestKey, int expectedVersion, int revision) {}
     public record CardInput(Mutation mutation, UUID episodeId, String inclusionReason, Map<String, String> content) {}
     public record Attest(Mutation mutation, String reason, String provenance, boolean complete) {}
@@ -54,23 +55,34 @@ public final class HandoverClinicalService {
                         throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів недоступне.");
                     }
                     var episode = ManualHandoverSourceGuard.read(port, input.episodeId());
-                    if (episode == null || !row.department().equals(episode.departmentId())) {
+                    if (episode == null || !input.episodeId().equals(episode.id())
+                            || !row.department().equals(episode.departmentId())) {
                         throw new HandoverFailure(404, "NOT_FOUND", "Епізод не знайдено у відділенні.");
                     }
-                    var existing = jdbc.query("SELECT id FROM handover_patient_snapshots WHERE handover_id = ? "
-                            + "AND revision = ? AND episode_id = ?", (rs, index) -> rs.getObject(1, UUID.class),
+                    var existing = jdbc.query("SELECT id, inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ? "
+                            + "AND revision = ? AND episode_id = ?", (rs, index) ->
+                                    new ExistingCard(rs.getObject(1, UUID.class), rs.getString(2)),
                             id, row.revision(), episode.id());
                     if (existing.isEmpty()) {
+                        if ("PPR".equalsIgnoreCase(input.inclusionReason().trim())
+                                || "TASK".equalsIgnoreCase(input.inclusionReason().trim())) {
+                            throw new HandoverFailure(422, "BUSINESS_RULE",
+                                    "Причини PPR і TASK встановлюються лише сервером відповідного джерела.");
+                        }
                         jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
                                 + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
                                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), id, row.revision(),
                                 episode.id(), episode.patientId(), episode.departmentId(), episode.hospitalizationId(),
                                 episode.version(), episode.status(), episode.ward(), episode.bed(), input.inclusionReason(), content);
                     } else {
+                        if (!existing.getFirst().inclusionReason().equals(input.inclusionReason())) {
+                            throw new HandoverFailure(422, "BUSINESS_RULE",
+                                    "Причину включення не можна змінити редагуванням картки.");
+                        }
                         jdbc.update("UPDATE handover_patient_snapshots SET episode_version = ?, episode_status = ?, "
-                                + "patient_id = ?, hospitalization_id = ?, ward = ?, bed = ?, inclusion_reason = ?, content = ? WHERE id = ?",
+                                + "patient_id = ?, hospitalization_id = ?, ward = ?, bed = ?, content = ? WHERE id = ?",
                                 episode.version(), episode.status(), episode.patientId(), episode.hospitalizationId(), episode.ward(),
-                                episode.bed(), input.inclusionReason(), content, existing.getFirst());
+                                episode.bed(), content, existing.getFirst().id());
                     }
                     core.touchContent(id);
                     return true;

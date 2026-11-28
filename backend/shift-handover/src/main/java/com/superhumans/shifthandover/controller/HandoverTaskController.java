@@ -23,6 +23,7 @@ public class HandoverTaskController {
     }
 
     @PostMapping("/{id}/tasks")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
     public HandoverTaskService.TaskView create(Authentication auth, @PathVariable UUID id,
             @RequestParam int revision, @RequestBody HandoverTaskService.TaskCreate input) {
         return service.create(users.actor(auth), id, revision, input);
@@ -39,6 +40,7 @@ public class HandoverTaskController {
     }
 
     @PatchMapping("/tasks/{taskId}")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
     public HandoverTaskService.TaskView update(Authentication auth, @PathVariable UUID taskId,
             @RequestBody HandoverTaskService.TaskUpdate input) {
         return service.update(users.actor(auth), taskId, input);

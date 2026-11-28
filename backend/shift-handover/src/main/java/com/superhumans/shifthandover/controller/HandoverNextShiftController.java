@@ -22,8 +22,15 @@ public class HandoverNextShiftController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
     public HandoverNextShiftService.NextShiftView create(Authentication auth, @PathVariable UUID id,
             @RequestBody HandoverNextShiftService.NextShiftRequest input) {
+        if (input == null) {
+            throw new com.superhumans.shifthandover.service.HandoverFailure(400, "VALIDATION_ERROR",
+                    "Потрібні параметри наступної зміни.");
+        }
+        users.requireDoctor(input.outgoingDoctorId());
+        users.requireDoctor(input.incomingDoctorId());
         return service.createNext(users.actor(auth), id, input);
     }
 }

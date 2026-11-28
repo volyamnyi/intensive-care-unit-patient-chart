@@ -38,20 +38,35 @@ public final class HandoverNextShiftService {
         return tx.execute(status -> {
             var original = core.row(originalId, true);
             core.access(actor, original);
+            if (!core.member(actor.id(), original.department(), true)) {
+                throw new HandoverFailure(403, "FORBIDDEN", "Assignment authority required.");
+            }
+            String hash = hash(input);
+            var previous = jdbc.query("SELECT payload_hash, next_link_id FROM handover_next_requests "
+                            + "WHERE original_handover_id = ? AND actor_id = ? AND request_key = ?",
+                    (rs, index) -> {
+                        if (!hash.equals(rs.getString(1))) {
+                            throw new HandoverFailure(409, "IDEMPOTENCY_CONFLICT", "Request key already used with different content.");
+                        }
+                        return rs.getObject(2, UUID.class);
+                    }, originalId, actor.id(), input.requestKey());
+            if (!previous.isEmpty()) {
+                return replay(previous.getFirst());
+            }
             if (!"COMPLETED".equals(original.status()) || original.revision() != input.originalRevision()
                     || original.assignmentEpoch() != input.assignmentEpoch()) {
                 throw new HandoverFailure(422, "DOCUMENT_LOCKED", "Next shift requires completed exact original.");
             }
-            if (!core.member(actor.id(), original.department(), true)) {
-                throw new HandoverFailure(403, "FORBIDDEN", "Assignment authority required.");
+            if (!input.incomingDate().isAfter(original.date())) {
+                throw new HandoverFailure(422, "BUSINESS_RULE", "Next shift must follow original shift.");
             }
-            // Idempotent requestKey represented by original+next date uniqueness inside transaction; no duplicate handover/tasks.
             UUID next = UUID.randomUUID();
             HandoverService.Result result = core.create(actor, original.department(), input.incomingDate(),
                     input.outgoingDoctorId(), input.incomingDoctorId());
             next = result.id();
             for (UUID task : input.taskIds()) {
-                if (jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks WHERE task_id = ? AND handover_id = ?",
+                if (jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks WHERE task_id = ? AND handover_id = ? "
+                                + "AND status NOT IN ('COMPLETED','CANCELLED')",
                         Integer.class, task, originalId) != 1) {
                     throw new HandoverFailure(422, "BUSINESS_RULE", "Task must belong to original.");
                 }
@@ -64,9 +79,67 @@ public final class HandoverNextShiftService {
                 jdbc.update("INSERT INTO handover_next_tasks (next_link_id, task_id) VALUES (?, ?)", link, task);
                 jdbc.update("UPDATE handover_tasks SET handover_id = ?, updated_at = ?, version = version + 1 WHERE task_id = ?",
                         next, Timestamp.from(clock.instant()), task);
+                includeTaskPatient(next, originalId, task);
             }
+            jdbc.update("INSERT INTO handover_next_requests (original_handover_id, actor_id, request_key, payload_hash, next_link_id) "
+                    + "VALUES (?, ?, ?, ?, ?)", originalId, actor.id(), input.requestKey(), hash, link);
             return new NextShiftView(link, originalId, original.revision(), next, original.assignmentEpoch(), input.reason(),
-                    List.copyOf(input.taskIds()));
+                    input.taskIds().stream().sorted().toList());
         });
+    }
+
+    /**
+     * Carries the patient inclusion reason, not stale clinical prose. The next
+     * outgoing doctor must fill and attest the new revision before it can be submitted.
+     */
+    private void includeTaskPatient(UUID nextHandover, UUID originalHandover, UUID taskId) {
+        var tasks = jdbc.query("SELECT episode_id FROM handover_tasks WHERE task_id = ?", (rs, index) ->
+                rs.getObject(1, UUID.class), taskId);
+        if (tasks.isEmpty() || tasks.getFirst() == null) {
+            return;
+        }
+        UUID episodeId = tasks.getFirst();
+        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots "
+                + "WHERE handover_id = ? AND revision = 1 AND episode_id = ?", Integer.class, nextHandover, episodeId);
+        if (exists != null && exists > 0) {
+            return;
+        }
+        var cards = jdbc.query("SELECT patient_id, department_id, hospitalization_id, episode_version, episode_status, "
+                        + "ward, bed FROM handover_patient_snapshots WHERE handover_id = ? AND revision = 1 AND episode_id = ?",
+                (rs, index) -> new TaskPatient(rs.getLong(1), rs.getObject(2, UUID.class),
+                        rs.getObject(3, UUID.class), rs.getInt(4), rs.getString(5), rs.getString(6), rs.getString(7)),
+                originalHandover, episodeId);
+        if (cards.isEmpty()) {
+            throw new HandoverFailure(422, "BUSINESS_RULE", "Картка пацієнта для завдання не знайдена у вихідній передачі.");
+        }
+        TaskPatient patient = cards.getFirst();
+        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
+                        + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
+                        + "VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 'TASK', ?)",
+                UUID.randomUUID(), nextHandover, episodeId, patient.patientId(), patient.departmentId(),
+                patient.hospitalizationId(), patient.episodeVersion(), patient.episodeStatus(), patient.ward(), patient.bed(),
+                HandoverClinicalContent.encode(java.util.Map.of()));
+        core.touchContent(nextHandover);
+    }
+
+    private NextShiftView replay(UUID link) {
+        var tasks = jdbc.query("SELECT task_id FROM handover_next_tasks WHERE next_link_id = ? ORDER BY task_id",
+                (rs, index) -> rs.getObject(1, UUID.class), link);
+        return jdbc.query("SELECT original_handover_id, original_revision, next_handover_id, assignment_epoch, reason "
+                        + "FROM handover_next_links WHERE id = ?",
+                (rs, index) -> new NextShiftView(link, rs.getObject(1, UUID.class), rs.getInt(2),
+                        rs.getObject(3, UUID.class), rs.getInt(4), rs.getString(5), tasks), link).getFirst();
+    }
+
+    private record TaskPatient(long patientId, UUID departmentId, UUID hospitalizationId, int episodeVersion,
+            String episodeStatus, String ward, String bed) {}
+
+    private static String hash(NextShiftRequest input) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(input.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 }

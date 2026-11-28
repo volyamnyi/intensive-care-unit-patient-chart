@@ -104,6 +104,25 @@ class HandoverQueryServiceTest {
     }
 
     @Test
+    void unfinishedPastHandoverStaysVisibleWithItsTrueStatusAndIsNeverAutoCompleted() {
+        UUID past = UUID.randomUUID();
+        Timestamp timestamp = Timestamp.from(NOW);
+        jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
+                        + "revision, version, status, created_at) VALUES (?, ?, ?, 1, 2, 1, 4, 'RETURNED', ?)",
+                past, department, date.minusDays(1), timestamp);
+        jdbc.update("INSERT INTO handover_revisions (handover_id, revision, summary, no_issues) "
+                + "VALUES (?, 1, 'Synthetic unfinished previous shift', FALSE)", past);
+        var page = service.list(incoming, department, date.minusDays(2), date, "RETURNED", 0, 20);
+        assertEquals(1, page.total());
+        assertEquals(past, page.items().getFirst().id());
+        assertEquals("RETURNED", page.items().getFirst().status());
+        assertEquals("RETURNED", jdbc.queryForObject("SELECT status FROM handovers WHERE id = ?", String.class, past));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?",
+                Integer.class, past));
+        assertEquals(handover, service.current(incoming, department).orElseThrow().handover().handover().id());
+    }
+
+    @Test
     void progressIsPersonalConservativeAndReportsManualFrozenSource() {
         var progress = service.progress(incoming, handover);
         assertEquals(0, progress.reviewProgress().totalCards());

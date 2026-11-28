@@ -3,6 +3,7 @@ package com.superhumans.shifthandover.service;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -42,5 +43,81 @@ class HandoverClinicalContentTest {
         all.put("next", " ");
         assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
                 HandoverClinicalContent.encode(all))).getMessage().contains("next"));
+    }
+
+    @Test
+    void conditionalSectionsNeedExplicitApplicabilityAndCannotHideExistingText() {
+        var content = new java.util.HashMap<String, String>();
+        HandoverClinicalContent.BASE.forEach(key -> content.put(key, "Перевірено (синтетичний тест)"));
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(content))).getMessage().contains("evacuation"));
+
+        HandoverClinicalContent.CONDITIONAL.forEach(key -> content.put(key + "Applicability", "NOT_APPLICABLE"));
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(content));
+        content.put("evacuationApplicability", "UNKNOWN");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(content))).getMessage().contains("evacuation"));
+        content.put("evacuationApplicability", "APPLICABLE");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(content))).getMessage().contains("evacuation"));
+        content.put("evacuation", "Очікує підтвердження (синтетичний тест)");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(content))).getMessage().contains("evacuationPlanStatus"));
+        content.put("evacuationPlanStatus", "PLANNED");
+        content.put("evacuationDate", "2026-11-29");
+        content.put("evacuationEtaStatus", "UNKNOWN");
+        content.put("evacuationPreparation", "Підготовка (синтетичний тест)");
+        content.put("evacuationEscort", "Супровід (синтетичний тест)");
+        content.put("evacuationUnresolved", "Невирішено (синтетичний тест)");
+        content.put("evacuationResponsible", "Лікар (синтетичний тест)");
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(content));
+        content.put("evacuationEtaStatus", "KNOWN");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(content))).getMessage().contains("evacuationEta"));
+        content.put("evacuationEta", "10:30 (синтетичний тест)");
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(content));
+        content.put("evacuationApplicability", "NOT_APPLICABLE");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(content))).getMessage().contains("evacuation"));
+        content.remove("evacuation");
+        content.keySet().removeAll(HandoverClinicalContent.EVACUATION_FIELDS);
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.encode(
+                Map.of("evacuationApplicability", "maybe"))).status());
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.encode(
+                Map.of("evacuationDate", "not-a-date"))).status());
+    }
+
+    @Test
+    void reconstructionRequiresActualMonitoringAndExplicitJointReviewOutcome() {
+        var fields = new java.util.HashMap<String, String>();
+        HandoverClinicalContent.BASE.forEach(key -> fields.put(key, "Перевірено (синтетичний тест)"));
+        HandoverClinicalContent.CONDITIONAL.forEach(key -> fields.put(key + "Applicability", "NOT_APPLICABLE"));
+        fields.put("reconstructionApplicability", "APPLICABLE");
+        fields.put("reconstruction", "Реконструктивний пацієнт (синтетичний тест)");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(fields))).getMessage().contains("reconstructionJointReviewStatus"));
+        for (String key : HandoverClinicalContent.RECONSTRUCTION_FIELDS) {
+            if (!key.startsWith("reconstructionJointReview")) {
+                fields.put(key, "Значення (синтетичний тест)");
+            }
+        }
+        fields.put("reconstructionLastResultAt", "2026-11-28T10:30:00");
+        fields.put("reconstructionJointReviewStatus", "NOT_PERFORMED");
+        assertTrue(assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.requireComplete(
+                HandoverClinicalContent.encode(fields))).getMessage().contains("reconstructionJointReviewReason"));
+        fields.put("reconstructionJointReviewReason", "Очікує огляду (синтетичний тест)");
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(fields));
+        fields.remove("reconstructionJointReviewReason");
+        fields.put("reconstructionJointReviewStatus", "PERFORMED");
+        for (String key : List.of("reconstructionJointReviewAt", "reconstructionJointReviewParticipants",
+                "reconstructionJointReviewResult")) {
+            fields.put(key, "Значення (синтетичний тест)");
+        }
+        fields.put("reconstructionJointReviewAt", "2026-11-28T11:00:00");
+        HandoverClinicalContent.requireComplete(HandoverClinicalContent.encode(fields));
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.encode(
+                Map.of("reconstructionJointReviewStatus", "MAYBE"))).status());
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> HandoverClinicalContent.encode(
+                Map.of("reconstructionJointReviewAt", "yesterday"))).status());
     }
 }
