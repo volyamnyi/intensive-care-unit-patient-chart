@@ -61,7 +61,8 @@ public class HandoverDatabaseConfig {
         if (config.getJdbcUrl() == null || !config.getJdbcUrl().startsWith("jdbc:postgresql:")
                 || config.getUsername() == null || config.getUsername().isBlank()
                 || config.getPassword() == null || config.getPassword().isBlank()) {
-            throw new IllegalStateException("Explicit handover PostgreSQL connection settings required");
+            throw new IllegalStateException("Explicit handover PostgreSQL settings required: "
+                    + "app.handover.datasource.jdbc-url, username and a non-blank password");
         }
         return new HikariDataSource(config);
     }

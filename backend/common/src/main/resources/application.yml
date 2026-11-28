@@ -100,7 +100,8 @@ app:
     # Opt-in: production must set APP_HANDOVER_ENABLED explicitly.
     enabled: ${APP_HANDOVER_ENABLED:false}
     datasource:
-      url: ${APP_HANDOVER_DATASOURCE_URL:jdbc:postgresql://localhost:5432/my_fullstack_handover}
+      # HikariConfig binds jdbcUrl from kebab-case jdbc-url, not url.
+      jdbc-url: ${APP_HANDOVER_DATASOURCE_URL:jdbc:postgresql://localhost:5432/my_fullstack_handover}
       username: ${APP_HANDOVER_DATASOURCE_USERNAME:postgres}
       password: ${APP_HANDOVER_DATASOURCE_PASSWORD:}
       driver-class-name: org.postgresql.Driver

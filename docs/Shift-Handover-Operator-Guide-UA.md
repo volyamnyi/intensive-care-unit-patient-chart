@@ -18,7 +18,7 @@
    - `APP_HANDOVER_ENABLED=true`
    - `APP_HANDOVER_DATASOURCE_URL=jdbc:postgresql://localhost:5432/my_fullstack_handover`
    - `APP_HANDOVER_DATASOURCE_USERNAME=postgres`
-   - `APP_HANDOVER_DATASOURCE_PASSWORD=` (порожній для локального trust-auth)
+   - `APP_HANDOVER_DATASOURCE_PASSWORD=handover-local` — **непорожній**; локальний trust-auth ігнорує значення, але guard не приймає порожній пароль
 3. Перезапустити backend — Liquibase створить 45 changesets у цій БД.
 4. Відкрити `http://localhost:5173/shift-handover`.
 
