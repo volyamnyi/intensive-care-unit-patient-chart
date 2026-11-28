@@ -137,6 +137,10 @@ export interface HandoverStatistics {
   departmentId: string; measuredAt: string; outgoingStart: string; outgoingEnd: string;
   metrics: HandoverMetric[];
 }
+export interface HandoverDepartmentOption {
+  id: string; member: boolean; managesAssignments: boolean;
+  activeEpisodes: number | null; lastHandoverDate: string | null;
+}
 export interface HandoverMutation { requestKey: string; expectedVersion: number; revision: number }
 export interface HandoverAmendment {
   id: string;
@@ -205,6 +209,9 @@ export const shiftHandoverApi = {
   },
   async statistics(id: string): Promise<HandoverStatistics> {
     return (await client.get<HandoverStatistics>(`/handovers/${id}/statistics`)).data;
+  },
+  async departments(): Promise<HandoverDepartmentOption[]> {
+    return (await client.get<HandoverDepartmentOption[]>('/handovers/departments')).data;
   },
   async attestStatistic(id: string, request: {
     requestKey: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;

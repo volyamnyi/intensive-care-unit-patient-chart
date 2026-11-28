@@ -10,7 +10,7 @@ vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
     current: vi.fn(), list: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
-     draftReportPdf: vi.fn(),
+     draftReportPdf: vi.fn(), departments: vi.fn(),
   },
 }));
 
@@ -40,6 +40,8 @@ beforeEach(() => {
   api.reports.mockResolvedValue({ items: [], total: 0, page: 0, size: 20 });
   api.noShow.mockResolvedValue({ id, version: 6, revision: 2, status: 'AWAITING_ACCEPTANCE' });
   api.draftReportPdf.mockResolvedValue(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
+  api.departments.mockResolvedValue([{ id: departmentId, member: true, managesAssignments: true,
+    activeEpisodes: 3, lastHandoverDate: null }]);
   vi.stubGlobal('crypto', { randomUUID: () => '33333333-3333-4333-8333-333333333333' });
 });
 
@@ -48,7 +50,7 @@ describe('ShiftHandoverPage', () => {
     api.current.mockResolvedValue(null);
     render(<ShiftHandoverPage />);
     expect(api.current).not.toHaveBeenCalled();
-    await userEvent.type(screen.getByLabelText(/Department ID/), departmentId);
+    await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText('Немає поточної передачі')).toBeInTheDocument();
     expect(api.current).toHaveBeenCalledWith(departmentId);
@@ -59,7 +61,7 @@ describe('ShiftHandoverPage', () => {
   it('renders server progress and manual unavailable source honestly', async () => {
     api.current.mockResolvedValue(current());
     render(<ShiftHandoverPage />);
-    await userEvent.type(screen.getByLabelText(/Department ID/), departmentId);
+    await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText('Synthetic confirmed summary')).toBeInTheDocument();
     expect(screen.getByText(/MANUAL_FALLBACK/)).toBeInTheDocument();
@@ -70,7 +72,7 @@ describe('ShiftHandoverPage', () => {
   it('submits NO_SHOW with actual server version/revision and a nonblank reason, then reloads', async () => {
     api.current.mockResolvedValue(current());
     render(<ShiftHandoverPage />);
-    await userEvent.type(screen.getByLabelText(/Department ID/), departmentId);
+    await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     await screen.findByRole('button', { name: 'Зафіксувати NO_SHOW' });
     await userEvent.type(screen.getByLabelText('Причина неприбуття'), 'Synthetic no-show');
@@ -84,7 +86,7 @@ describe('ShiftHandoverPage', () => {
   it('prints a draft before acceptance with an explicit not-accepted notice', async () => {
     api.current.mockResolvedValue(current());
     render(<ShiftHandoverPage />);
-    await userEvent.type(screen.getByLabelText(/Department ID/), departmentId);
+    await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     const draft = await screen.findByRole('button', { name: 'Друкувати чернетку (не прийнято)' });
     expect(screen.queryByRole('button', { name: 'Створити незмінний PDF' })).toBeDisabled();
@@ -94,10 +96,34 @@ describe('ShiftHandoverPage', () => {
     expect(api.createReport).not.toHaveBeenCalled();
   });
 
+  it('lists server departments and requires an explicit choice when several exist', async () => {
+    const other = '44444444-4444-4444-8444-444444444444';
+    api.departments.mockResolvedValue([
+      { id: departmentId, member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
+      { id: other, member: true, managesAssignments: false, activeEpisodes: null, lastHandoverDate: '2026-11-26' },
+    ]);
+    api.current.mockResolvedValue(current());
+    render(<ShiftHandoverPage />);
+    const select = await screen.findByLabelText('Відділення');
+    await waitFor(() => expect(select).toHaveValue(''));
+    expect(screen.getByRole('button', { name: 'Завантажити' })).toBeDisabled();
+    await userEvent.selectOptions(select, departmentId);
+    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
+    expect(api.current).toHaveBeenCalledWith(departmentId);
+  });
+
+  it('does not offer a manual UUID field when no departments are available', async () => {
+    api.departments.mockResolvedValue([]);
+    render(<ShiftHandoverPage />);
+    expect(await screen.findByText(/Немає відділень, доступних цьому користувачу/)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('00000000-0000-0000-0000-000000000000')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Завантажити' })).toBeDisabled();
+  });
+
   it('keeps server errors visible instead of rendering a false empty success', async () => {
     api.current.mockRejectedValue(new Error('synthetic backend failure'));
     render(<ShiftHandoverPage />);
-    await userEvent.type(screen.getByLabelText(/Department ID/), departmentId);
+    await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText(/synthetic backend failure/)).toBeInTheDocument();
   });

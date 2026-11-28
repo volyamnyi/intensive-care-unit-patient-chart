@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   shiftHandoverApi,
   type HandoverAmendment,
+  type HandoverDepartmentOption,
   type HandoverMutation,
   type HandoverPage,
   type HandoverReport,
@@ -32,6 +33,9 @@ import { HandoverNotifications } from '@/components/handover/HandoverNotificatio
 
 export default function ShiftHandoverPage() {
   const [department, setDepartment] = useState('');
+  const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([]);
+  const [loadingDepartments, setLoadingDepartments] = useState(true);
+  const [departmentsError, setDepartmentsError] = useState<string | null>(null);
   const [current, setCurrent] = useState<Awaited<ReturnType<typeof shiftHandoverApi.current>>>(null);
   const [archive, setArchive] = useState<HandoverPage<HandoverResult> | null>(null);
   const [loadedDepartment, setLoadedDepartment] = useState('');
@@ -48,6 +52,22 @@ export default function ShiftHandoverPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const requestKeys = useRef(new Map<string, string>());
   const loadSequence = useRef(0);
+
+  const loadDepartments = useCallback(async () => {
+    setLoadingDepartments(true);
+    setDepartmentsError(null);
+    try {
+      const options = await shiftHandoverApi.departments();
+      setDepartments(options);
+      setDepartment(previous => previous || (options.length === 1 ? options[0].id : ''));
+    } catch {
+      setDepartments([]);
+      setDepartmentsError('Список відділень недоступний. Введення UUID вручну вимкнено; зверніться до адміністратора.');
+    } finally {
+      setLoadingDepartments(false);
+    }
+  }, []);
+  useEffect(() => { void loadDepartments(); }, [loadDepartments]);
 
   const load = useCallback(async (departmentId: string) => {
     const id = departmentId.trim();
@@ -250,12 +270,25 @@ export default function ShiftHandoverPage() {
             void load(department);
           }}>
             <div className="flex-1">
-              <Label htmlFor="handover-department">Department ID (UUID)</Label>
-              <Input id="handover-department" value={department} onChange={event => setDepartment(event.target.value)}
-                placeholder="00000000-0000-0000-0000-000000000000" autoComplete="off" />
+              <Label htmlFor="handover-department">Відділення</Label>
+              <select id="handover-department" value={department} disabled={loadingDepartments}
+                onChange={event => setDepartment(event.target.value)}
+                className="min-h-11 w-full rounded border bg-background p-2">
+                <option value="">{loadingDepartments ? 'Завантаження відділень…' : 'Оберіть відділення'}</option>
+                {departments.map(option => <option key={option.id} value={option.id}>
+                  {`Відділення ${option.id.slice(0, 8)}…`}
+                  {option.activeEpisodes != null ? ` · активних епізодів: ${option.activeEpisodes}` : ''}
+                  {option.member ? ' · ви член' : ''}
+                </option>)}
+              </select>
             </div>
-            <Button type="submit" disabled={!department.trim() || loading}>Завантажити</Button>
+            <Button type="submit" disabled={!department.trim() || loading || loadingDepartments}>Завантажити</Button>
           </form>
+          {departmentsError && <Alert variant="destructive" className="mt-3"><AlertDescription>{departmentsError}</AlertDescription></Alert>}
+          {!loadingDepartments && !departmentsError && departments.length === 0 && <Alert className="mt-3">
+            <AlertDescription>Немає відділень, доступних цьому користувачу. Адміністратор має призначити лікарів
+              у відділенні, а епізоди — мати призначений department_id. UUID вручну не вводиться.</AlertDescription>
+          </Alert>}
           <a className="mt-3 inline-block text-sm underline" href="/handover/algorithm.png" target="_blank" rel="noreferrer"
             aria-label="Відкрити оригінальну пам’ятку окремо, лише для читання">Оригінальна пам’ятка окремо</a>
         </CardContent>

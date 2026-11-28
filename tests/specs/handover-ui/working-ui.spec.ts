@@ -28,6 +28,8 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
       email: '', specialityCode: '', specialityName: '', phone: '',
     });
     if (path === '/api/users/me/permissions') return json(['MODULE_ICU_ACCESS', 'PATIENT_VIEW']);
+    if (path === '/api/handovers/departments') return json([{ id: department, member: true,
+      managesAssignments: mode === 'incoming', activeEpisodes: 1, lastHandoverDate: null }]);
     if (path === '/api/handovers/current') {
       if (mode === 'offline') return json({ code: 'HANDOVER_SOURCES_UNAVAILABLE', message: 'Synthetic outage' }, 503);
       return json({
@@ -66,7 +68,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
 test('personal review is explicit, exact-versioned and independent of opening/filtering', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page);
   expect(mutations).toHaveLength(0);
-  await page.getByLabel(/Department ID/).fill(department);
+  await page.getByLabel('Відділення').selectOption(department);
   await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Зміну прийняв', exact: true })).toHaveCount(0);
@@ -84,7 +86,7 @@ test('personal review is explicit, exact-versioned and independent of opening/fi
 
 test('unavailable backend is not rendered as clinical all-clear', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page, 'offline');
-  await page.getByLabel(/Department ID/).fill(department);
+  await page.getByLabel('Відділення').selectOption(department);
   await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByText('Synthetic outage', { exact: true })).toBeVisible();
   await expect(page.getByText('Стан передачі недоступний', { exact: true })).toBeVisible();
@@ -95,8 +97,9 @@ test('unavailable backend is not rendered as clinical all-clear', async ({ page 
 
 test('keyboard-only load opens a card and can start an explicit personal review', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page);
-  await page.getByLabel(/Department ID/).focus();
-  await page.keyboard.type(department);
+  await page.getByLabel('Відділення').focus();
+  await expect(page.getByLabel('Відділення')).toHaveValue(department);
+  await page.getByRole('button', { name: 'Завантажити', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
   const cards = page.getByRole('button', { name: 'Завантажити картки', exact: true });
@@ -115,19 +118,19 @@ test('keyboard-only load opens a card and can start an explicit personal review'
 
 test('load errors are announced in an alert and the user can retry', async ({ page }) => {
   const { unexpected } = await isolated(page, 'offline');
-  await page.getByLabel(/Department ID/).fill(department);
-  await page.keyboard.press('Enter');
+  await page.getByLabel('Відділення').selectOption(department);
+  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   const alert = page.getByRole('alert').filter({ hasText: 'Synthetic outage' });
   await expect(alert).toBeVisible();
   await expect(page.getByRole('button', { name: 'Завантажити', exact: true })).toBeEnabled();
   await expect(page.getByText('Стан передачі недоступний', { exact: true })).toBeVisible();
-  expect(unexpected).toEqual([]);
+  expect(unexpected, JSON.stringify(unexpected)).toEqual([]);
 });
 
 test('zoom-equivalent 640px viewport keeps controls reachable without overflow', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 720 });
   const { unexpected } = await isolated(page);
-  await page.getByLabel(/Department ID/).fill(department);
+  await page.getByLabel('Відділення').selectOption(department);
   await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Завантажити картки', exact: true })).toBeVisible();
   const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
@@ -138,7 +141,7 @@ test('zoom-equivalent 640px viewport keeps controls reachable without overflow',
 test('mobile view preserves read controls and has no document-level overflow', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const { unexpected } = await isolated(page, 'outgoing');
-  await page.getByLabel(/Department ID/).fill(department);
+  await page.getByLabel('Відділення').selectOption(department);
   await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Зафіксувати NO_SHOW' })).toBeVisible();
   const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));

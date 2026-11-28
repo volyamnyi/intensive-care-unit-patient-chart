@@ -62,8 +62,8 @@ Endpoint count (code): **153**
 
 | Module | Java sources | Endpoints |
 |---|---|---|
-| `common` | 178 | 24 |
-| `icu-chart` | 85 | 54 |
+| `common` | 179 | 24 |
+| `icu-chart` | 86 | 54 |
 | `medication-sheet` | 72 | 32 |
 | `prosthesis-manufacturing` | 101 | 43 |
 

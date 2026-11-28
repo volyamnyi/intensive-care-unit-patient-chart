@@ -25,4 +25,15 @@ public interface EpisodeRepository extends JpaRepository<Episode, UUID> {
 
     @Query("SELECT e FROM Episode e WHERE e.departmentId = :departmentId AND e.status = 'ACTIVE' ORDER BY e.createdAt DESC, e.id ASC")
     List<Episode> findAllActiveByDepartmentId(@Param("departmentId") UUID departmentId);
+
+    /** Distinct department ids that are actually present on episodes; no registry is invented. */
+    @Query("SELECT e.departmentId AS departmentId, COUNT(e) AS activeEpisodes FROM Episode e "
+            + "WHERE e.departmentId IS NOT NULL AND e.status = :status GROUP BY e.departmentId")
+    List<DepartmentCount> countActiveByDepartment(@Param("status") EpisodeStatus status);
+
+    interface DepartmentCount {
+        UUID getDepartmentId();
+
+        long getActiveEpisodes();
+    }
 }

@@ -20,7 +20,7 @@ test('incoming doctor acknowledges the manual source and accepts through the rea
   await page.waitForURL(url => !url.pathname.startsWith('/login'), { timeout: 45000 });
 
   await page.goto(`${base}/shift-handover`);
-  await page.getByLabel(/Department ID/).fill(department);
+  await page.getByLabel('Відділення').selectOption(department);
   await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByText('Synthetic full-stack browser handover', { exact: false }).first()).toBeVisible();
 

@@ -18,10 +18,12 @@ import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
 import com.superhumans.shifthandover.service.HandoverStatisticsService;
+import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverNotificationService;
 import com.superhumans.shifthandover.service.HandoverNotificationTransport;
 import com.superhumans.shifthandover.service.UnconfiguredHandoverNotificationTransport;
 import com.superhumans.handovercontract.HandoverEpisodeReader;
+import com.superhumans.handovercontract.HandoverDepartmentReader;
 import org.springframework.beans.factory.ObjectProvider;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
@@ -154,6 +156,13 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
         return new HandoverSourceChangeService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+
+    @Bean
+    public HandoverDepartmentService handoverDepartmentService(
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            ObjectProvider<HandoverDepartmentReader> departments) {
+        return new HandoverDepartmentService(jdbc, departments::getIfAvailable);
     }
 
     @Bean
