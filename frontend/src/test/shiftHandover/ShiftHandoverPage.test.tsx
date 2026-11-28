@@ -4,10 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { shiftHandoverApi, type CurrentHandover } from '@/api/shiftHandover';
 import ShiftHandoverPage from '@/pages/shiftHandover/ShiftHandoverPage';
 
+vi.mock('@/lib/printPdf', () => ({ printPdfBlob: vi.fn().mockResolvedValue(undefined) }));
+
 vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
     current: vi.fn(), list: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
+     draftReportPdf: vi.fn(),
   },
 }));
 
@@ -36,6 +39,7 @@ beforeEach(() => {
   api.amendments.mockResolvedValue({ items: [], total: 0, page: 0, size: 100 });
   api.reports.mockResolvedValue({ items: [], total: 0, page: 0, size: 20 });
   api.noShow.mockResolvedValue({ id, version: 6, revision: 2, status: 'AWAITING_ACCEPTANCE' });
+  api.draftReportPdf.mockResolvedValue(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
   vi.stubGlobal('crypto', { randomUUID: () => '33333333-3333-4333-8333-333333333333' });
 });
 
@@ -75,6 +79,19 @@ describe('ShiftHandoverPage', () => {
       requestKey: '33333333-3333-4333-8333-333333333333', expectedVersion: 5, revision: 2,
     }, 'Synthetic no-show'));
     expect(await screen.findByText(/Прийняття заблоковано/)).toBeInTheDocument();
+  });
+
+  it('prints a draft before acceptance with an explicit not-accepted notice', async () => {
+    api.current.mockResolvedValue(current());
+    render(<ShiftHandoverPage />);
+    await userEvent.type(screen.getByLabelText(/Department ID/), departmentId);
+    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
+    const draft = await screen.findByRole('button', { name: 'Друкувати чернетку (не прийнято)' });
+    expect(screen.queryByRole('button', { name: 'Створити незмінний PDF' })).toBeDisabled();
+    await userEvent.click(draft);
+    await waitFor(() => expect(api.draftReportPdf).toHaveBeenCalledWith(id, 2));
+    expect(await screen.findByText(/Чернетку передано діалогу друку.*НЕ ПРИЙНЯТО/)).toBeInTheDocument();
+    expect(api.createReport).not.toHaveBeenCalled();
   });
 
   it('keeps server errors visible instead of rendering a false empty success', async () => {

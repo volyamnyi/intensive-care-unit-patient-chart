@@ -43,6 +43,63 @@ export interface HandoverProgress {
   blockingReasons: BlockingReason[];
   reviewProgress: ReviewProgress;
   dataFreshness: DataFreshness;
+  pendingSourceChanges?: number;
+}
+export interface HandoverSourceChange {
+  id: string;
+  handoverId: string;
+  revision: number;
+  sourceEventId: string;
+  episodeId: string | null;
+  changeType: string;
+  status: 'PENDING' | 'APPLIED' | 'DISMISSED';
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedBy: number | null;
+  reason: string | null;
+}
+export interface HandoverTask {
+  taskId: string;
+  handoverId: string;
+  episodeId: string | null;
+  patientId: number | null;
+  source: string;
+  action: string;
+  dueAt: string | null;
+  dueCondition: string | null;
+  responsible: string | null;
+  status: string;
+  overdue: boolean;
+  reason: string | null;
+  version: number;
+}
+export interface HandoverTaskSnapshot {
+  taskId: string;
+  revision: number;
+  action: string;
+  status: string;
+  responsible: string | null;
+  dueAt: string | null;
+  dueCondition: string | null;
+  taskVersion: number;
+}
+export interface HandoverPatientCard {
+  id: string; episodeId: string; patientId: number; hospitalizationId: string | null;
+  ward: string | null; bed: string | null; inclusionReason: string;
+  content: Record<string, string>; reviewed: boolean;
+}
+export interface HandoverSource {
+  id: string | null; mode: string; actorId: number; attestedAt: string | null;
+  reason: string | null; provenance: string | null; statisticsStatus: string; warning: string;
+}
+export interface HandoverRevision {
+  revision: number; summary: string; noIssues: boolean; frozenAt: string | null;
+  confirmations: { side: string; actorId: number; actorRole: string; replacedDoctorId: number;
+    administrative: boolean; reason: string | null; confirmedAt: string }[];
+}
+export interface HandoverPprEvent {
+  id: string; episodeId: string; departmentId: string; sourceVersion: number; active: boolean;
+  reason: string; actorId: number; recordedAt: string;
 }
 export interface CurrentHandover {
   handover: HandoverView;
@@ -52,6 +109,34 @@ export interface CurrentHandover {
   noImplicitCreation: boolean;
 }
 export interface HandoverPage<T> { items: T[]; total: number; page: number; size: number }
+export interface HandoverArchiveFilters {
+  from?: string;
+  to?: string;
+  status?: string;
+  outgoingDoctorId?: number;
+  incomingDoctorId?: number;
+  patientId?: number;
+  episodeId?: string;
+}
+export interface HandoverOperations {
+  departmentId: string; measuredAt: string; handovers: number; incomplete: number;
+  pendingSourceChanges: number; openTasks: number; pendingNotifications: number; failedNotifications: number;
+  clinicalCoverage: string; overdueRule: string;
+}
+export interface HandoverMetric {
+  code: string; label: string; value: number | null; unit: string;
+  status: 'LOCAL_MEASURED' | 'MANUAL_ATTESTED' | 'UNAVAILABLE' | 'RULE_NOT_CONFIGURED';
+  source: string; asOf: string; note: string;
+  authorId?: number | null; provenance?: string | null;
+}
+export interface HandoverStatisticAttestationView {
+  id: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;
+  authorId: number; authorRole: string; recordedAt: string;
+}
+export interface HandoverStatistics {
+  departmentId: string; measuredAt: string; outgoingStart: string; outgoingEnd: string;
+  metrics: HandoverMetric[];
+}
 export interface HandoverMutation { requestKey: string; expectedVersion: number; revision: number }
 export interface HandoverAmendment {
   id: string;
@@ -87,15 +172,133 @@ export interface HandoverReport {
   eventId: string;
   requestKey: string;
 }
+export interface HandoverNotification {
+  eventId: string;
+  handoverId: string;
+  status: 'PENDING' | 'FAILED' | 'DELIVERED';
+  action: string;
+  reason: string | null;
+  attempts: number;
+  lastAttemptAt: string | null;
+  lastError: string | null;
+  deliveredAt: string | null;
+}
 
 export const shiftHandoverApi = {
+  async pprHistory(departmentId: string, episodeId: string): Promise<HandoverPprEvent[]> {
+    return (await client.get<HandoverPprEvent[]>(`/handovers/ppr/${episodeId}/history`, { params: { departmentId } })).data;
+  },
+  async changePpr(episodeId: string, input: { departmentId: string; requestKey: string; expectedSourceVersion: number; active: boolean; reason: string }): Promise<HandoverPprEvent> {
+    return (await client.put<HandoverPprEvent>(`/handovers/ppr/${episodeId}`, input)).data;
+  },
+  async capabilities(departmentId: string): Promise<{ departmentId: string; canCreate: boolean; canChangePpr?: boolean }> {
+    return (await client.get<{ departmentId: string; canCreate: boolean; canChangePpr?: boolean }>('/handovers/capabilities', { params: { departmentId } })).data;
+  },
+  async create(departmentId: string, incomingDate: string, outgoingDoctorId: number, incomingDoctorId: number): Promise<HandoverResult> {
+    return (await client.post<HandoverResult>('/handovers', { departmentId, incomingDate, outgoingDoctorId, incomingDoctorId })).data;
+  },
+  async revision(id: string, revision: number): Promise<HandoverRevision> {
+    return (await client.get<HandoverRevision>(`/handovers/${id}/revisions/${revision}`)).data;
+  },
+  async operations(departmentId: string): Promise<HandoverOperations> {
+    return (await client.get<HandoverOperations>('/handovers/operations', { params: { departmentId } })).data;
+  },
+  async statistics(id: string): Promise<HandoverStatistics> {
+    return (await client.get<HandoverStatistics>(`/handovers/${id}/statistics`)).data;
+  },
+  async attestStatistic(id: string, request: {
+    requestKey: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;
+  }): Promise<HandoverStatisticAttestationView> {
+    return (await client.post<HandoverStatisticAttestationView>(
+      `/handovers/${id}/statistics/attestations`, request)).data;
+  },
+  async get(id: string): Promise<HandoverView> {
+    return (await client.get<HandoverView>(`/handovers/${id}`)).data;
+  },
+  async createAmendment(id: string, request: {
+    requestKey: string; expectedHandoverVersion: number; originalRevision: number; content: string; reason: string;
+  }): Promise<{ id: string; version: number; status: string }> {
+    return (await client.post<{ id: string; version: number; status: string }>(`/handovers/${id}/amendments`, request)).data;
+  },
+  async amendmentAction(id: string, amendment: HandoverAmendment, action: 'submit' | 'acknowledge',
+    requestKey: string): Promise<{ id: string; version: number; status: string }> {
+    return (await client.post<{ id: string; version: number; status: string }>(
+      `/handovers/${id}/amendments/${amendment.id}/${action}`, { requestKey, expectedVersion: amendment.version })).data;
+  },
+  async nextShift(id: string, request: {
+    requestKey: string; originalRevision: number; assignmentEpoch: number; incomingDate: string;
+    outgoingDoctorId: number; incomingDoctorId: number; reason: string; taskIds: string[];
+  }): Promise<{ nextHandoverId: string; originalHandoverId: string; taskIds: string[] }> {
+    return (await client.post<{ nextHandoverId: string; originalHandoverId: string; taskIds: string[] }>(
+      `/handovers/${id}/next-shift`, request)).data;
+  },
+  async source(id: string, revision: number): Promise<HandoverSource> {
+    return (await client.get<HandoverSource>(`/handovers/${id}/revisions/${revision}/source`)).data;
+  },
+  async attestSource(id: string, mutation: HandoverMutation, reason: string, provenance: string): Promise<HandoverResult> {
+    return (await client.post<HandoverResult>(`/handovers/${id}/source/manual`, {
+      mutation, reason, provenance, complete: true,
+    })).data;
+  },
+  async acknowledgeSource(id: string, mutation: HandoverMutation): Promise<HandoverResult> {
+    return (await client.post<HandoverResult>(`/handovers/${id}/source/acknowledge`, mutation)).data;
+  },
+  async patientCards(id: string, revision: number): Promise<HandoverPatientCard[]> {
+    return (await client.get<HandoverPatientCard[]>(`/handovers/${id}/revisions/${revision}/patients`)).data;
+  },
+  async savePatientCard(id: string, mutation: HandoverMutation, episodeId: string, inclusionReason: string,
+    content: Record<string, string>): Promise<HandoverResult> {
+    return (await client.put<HandoverResult>(`/handovers/${id}/draft/patients`, {
+      mutation, episodeId, inclusionReason, content,
+    })).data;
+  },
+  async reviewCard(id: string, snapshot: string, mutation: HandoverMutation, reviewed: boolean): Promise<HandoverResult> {
+    return (reviewed
+      ? await client.put<HandoverResult>(`/handovers/${id}/reviews/${snapshot}`, mutation)
+      : await client.delete<HandoverResult>(`/handovers/${id}/reviews/${snapshot}`, { data: mutation })).data;
+  },
+  async command(id: string, mutation: HandoverMutation, action: 'EDIT' | 'READY' | 'SUBMIT' | 'ACCEPT' | 'RETURN' | 'WITHDRAW',
+    input: { summary: string; noIssues: boolean; checklist: boolean; administrative: boolean; reason: string }): Promise<HandoverResult> {
+    const body = { ...mutation, ...input, action };
+    return (action === 'EDIT'
+      ? await client.patch<HandoverResult>(`/handovers/${id}/draft`, body)
+      : await client.post<HandoverResult>(`/handovers/${id}/${action.toLowerCase()}`, body)).data;
+  },
+  async tasks(id: string): Promise<HandoverTask[]> {
+    return (await client.get<HandoverTask[]>(`/handovers/${id}/tasks`)).data;
+  },
+  async createTask(id: string, revision: number, taskId: string, action: string, responsible: string,
+    dueCondition: string, reason: string, episodeId?: string): Promise<HandoverTask> {
+    return (await client.post<HandoverTask>(`/handovers/${id}/tasks`, {
+      taskId, source: 'MANUAL', action, responsible, dueCondition, reason, status: 'SCHEDULED',
+      episodeId: episodeId?.trim() || null,
+    }, { params: { revision } })).data;
+  },
+  async taskSnapshots(id: string, revision: number): Promise<HandoverTaskSnapshot[]> {
+    return (await client.get<HandoverTaskSnapshot[]>(`/handovers/${id}/tasks/snapshots/${revision}`)).data;
+  },
+  async updateTask(task: HandoverTask, status: string, reason: string): Promise<HandoverTask> {
+    return (await client.patch<HandoverTask>(`/handovers/tasks/${task.taskId}`, {
+      expectedVersion: task.version, status, reason, responsible: task.responsible,
+      dueAt: task.dueAt, dueCondition: task.dueCondition,
+    })).data;
+  },
+  async sourceChanges(id: string, revision: number): Promise<HandoverSourceChange[]> {
+    return (await client.get<HandoverSourceChange[]>(`/handovers/${id}/source-changes`, { params: { revision } })).data;
+  },
+  async resolveSourceChange(id: string, changeId: string, mutation: HandoverMutation,
+    status: 'APPLIED' | 'DISMISSED', reason: string): Promise<HandoverResult> {
+    return (await client.post<HandoverResult>(`/handovers/${id}/source-changes/${changeId}/resolve`, {
+      ...mutation, status, reason,
+    })).data;
+  },
   async current(departmentId: string): Promise<CurrentHandover | null> {
     const response = await client.get<CurrentHandover | null>('/handovers/current', { params: { departmentId } });
     return response.data;
   },
-  async list(departmentId: string, page = 0, size = 20): Promise<HandoverPage<HandoverResult>> {
+  async list(departmentId: string, page = 0, size = 20, filters: HandoverArchiveFilters = {}): Promise<HandoverPage<HandoverResult>> {
     const response = await client.get<HandoverPage<HandoverResult>>('/handovers', {
-      params: { departmentId, page, size },
+      params: { departmentId, page, size, ...filters },
     });
     return response.data;
   },
@@ -131,8 +334,20 @@ export const shiftHandoverApi = {
     const response = await client.get<Blob>(`/handovers/${id}/reports/${reportId}/pdf`, { responseType: 'blob' });
     return response.data;
   },
+  async draftReportPdf(id: string, revision: number): Promise<Blob> {
+    const response = await client.post<Blob>(`/handovers/${id}/reports/draft-preview`,
+      undefined, { params: { revision }, responseType: 'blob' });
+    return response.data;
+  },
   async reports(id: string, page = 0, size = 20): Promise<HandoverPage<HandoverReport>> {
     const response = await client.get<HandoverPage<HandoverReport>>(`/handovers/${id}/reports`, { params: { page, size } });
     return response.data;
+  },
+  async notifications(id: string): Promise<HandoverNotification[]> {
+    const response = await client.get<HandoverNotification[]>(`/handovers/${id}/notifications`);
+    return response.data;
+  },
+  async retryNotification(id: string, eventId: string): Promise<void> {
+    await client.post(`/handovers/${id}/notifications/${eventId}/retry`);
   },
 };

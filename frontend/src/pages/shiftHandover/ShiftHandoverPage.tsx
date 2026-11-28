@@ -14,11 +14,28 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageContainer } from '@/layouts/PageContainer';
+import { HandoverSourceChanges } from '@/components/handover/HandoverSourceChanges';
+import { HandoverTasks } from '@/components/handover/HandoverTasks';
+import { HandoverArchive } from '@/components/handover/HandoverArchive';
+import { HandoverActions } from '@/components/handover/HandoverActions';
+import { HandoverPatients } from '@/components/handover/HandoverPatients';
+import { HandoverSourcePanel } from '@/components/handover/HandoverSourcePanel';
+import { HandoverNextShift } from '@/components/handover/HandoverNextShift';
+import { HandoverAmendments } from '@/components/handover/HandoverAmendments';
+import { HandoverOperations } from '@/components/handover/HandoverOperations';
+import { HandoverMeetingSummary } from '@/components/handover/HandoverMeetingSummary';
+import { printPdfBlob } from '@/lib/printPdf';
+import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
+import { HandoverCreate } from '@/components/handover/HandoverCreate';
+import { HandoverPpr } from '@/components/handover/HandoverPpr';
+import { HandoverNotifications } from '@/components/handover/HandoverNotifications';
 
 export default function ShiftHandoverPage() {
   const [department, setDepartment] = useState('');
   const [current, setCurrent] = useState<Awaited<ReturnType<typeof shiftHandoverApi.current>>>(null);
   const [archive, setArchive] = useState<HandoverPage<HandoverResult> | null>(null);
+  const [loadedDepartment, setLoadedDepartment] = useState('');
+  const [archiveSelection, setArchiveSelection] = useState<string | null>(null);
   const [amendments, setAmendments] = useState<HandoverAmendment[]>([]);
   const [reports, setReports] = useState<HandoverReport[]>([]);
   const [includedAmendments, setIncludedAmendments] = useState<Set<string>>(new Set());
@@ -30,10 +47,12 @@ export default function ShiftHandoverPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const requestKeys = useRef(new Map<string, string>());
+  const loadSequence = useRef(0);
 
   const load = useCallback(async (departmentId: string) => {
     const id = departmentId.trim();
     if (!id) return;
+    const request = ++loadSequence.current;
     setLoading(true);
     setError(null);
     try {
@@ -41,8 +60,11 @@ export default function ShiftHandoverPage() {
         shiftHandoverApi.current(id),
         shiftHandoverApi.list(id, 0, 20),
       ]);
+      if (request !== loadSequence.current) return;
       setCurrent(nextCurrent);
+      setArchiveSelection(null);
       setArchive(nextArchive);
+      setLoadedDepartment(id);
       setIncludedAmendments(new Set());
       if (nextCurrent) {
         const handoverId = nextCurrent.handover.handover.id;
@@ -50,6 +72,7 @@ export default function ShiftHandoverPage() {
           shiftHandoverApi.amendments(handoverId, 0, 100),
           shiftHandoverApi.reports(handoverId, 0, 20),
         ]);
+        if (request !== loadSequence.current) return;
         setAmendments(nextAmendments.items);
         setReports(nextReports.items);
       } else {
@@ -57,16 +80,42 @@ export default function ShiftHandoverPage() {
         setReports([]);
       }
     } catch (reason) {
+      if (request !== loadSequence.current) return;
       setCurrent(null);
       setArchive(null);
       setError(message(reason, 'Не вдалося завантажити передачу. Дані не вигадуються.'));
     } finally {
-      setLoading(false);
+      if (request === loadSequence.current) setLoading(false);
     }
   }, []);
 
    async function refresh() {
-    await load(department);
+    if (archiveSelection) await openArchive(archiveSelection);
+    else await load(loadedDepartment);
+  }
+
+  async function openArchive(id: string) {
+    const request = ++loadSequence.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const [view, nextProgress, nextAmendments, nextReports] = await Promise.all([
+        shiftHandoverApi.get(id), shiftHandoverApi.progress(id),
+        shiftHandoverApi.amendments(id, 0, 100), shiftHandoverApi.reports(id, 0, 20),
+      ]);
+      if (request !== loadSequence.current) return;
+      setCurrent({ handover: view, role: current?.role ?? 'UNKNOWN', progress: nextProgress,
+        shift: { date: view.incomingDate }, noImplicitCreation: true });
+      setArchiveSelection(id);
+      setAmendments(nextAmendments.items);
+      setReports(nextReports.items);
+      setIncludedAmendments(new Set());
+    } catch {
+      if (request === loadSequence.current) {
+        setCurrent(null);
+        setError('Архівну передачу не вдалося відкрити. Перевірте доступ та оновіть архів.');
+      }
+    } finally { if (request === loadSequence.current) setLoading(false); }
   }
 
   const handover = current?.handover;
@@ -123,11 +172,12 @@ export default function ShiftHandoverPage() {
     setBusy(true);
     setError(null);
     try {
+      const operation = `report:${result.id}:${result.revision}:${[...includedAmendments].sort().join(',')}`;
       const report = await shiftHandoverApi.createReport(
         result.id,
         result.revision,
         [...includedAmendments],
-        requestKeys.current.get('report') ?? newRequestKey('report', requestKeys.current),
+        requestKeys.current.get(operation) ?? newRequestKey(operation, requestKeys.current),
       );
       const pdf = await shiftHandoverApi.reportPdf(result.id, report.id);
       const url = URL.createObjectURL(pdf);
@@ -138,7 +188,7 @@ export default function ShiftHandoverPage() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      requestKeys.current.delete('report');
+      requestKeys.current.delete(operation);
       setNotice(`Створено незмінний PDF ${report.fileName}; SHA-256 ${report.pdfSha256}.`);
       await refresh();
     } catch (reason) {
@@ -146,6 +196,41 @@ export default function ShiftHandoverPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function draftPrint() {
+    if (!result || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const pdf = await shiftHandoverApi.draftReportPdf(result.id, result.revision);
+      await printPdfBlob(pdf);
+      setNotice('Чернетку передано діалогу друку. Вона позначена як НЕ ПРИЙНЯТО і не є підтвердженим звітом.');
+    } catch (reason) {
+      setError(message(reason, 'Не вдалося підготувати чернетку. Підтверджений звіт не створено.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function existingReport(report: HandoverReport, print: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const pdf = await shiftHandoverApi.reportPdf(report.handoverId, report.id);
+      if (print) {
+        await printPdfBlob(pdf);
+        setNotice('PDF передано діалогу друку. Фізичний друк застосунок не підтверджує.');
+      } else {
+        const url = URL.createObjectURL(pdf);
+        const link = document.createElement('a');
+        link.href = url; link.download = report.fileName;
+        document.body.appendChild(link); link.click(); link.remove();
+        URL.revokeObjectURL(url);
+      }
+    } catch (failure) { setError(message(failure, 'Не вдалося відкрити збережений PDF. Новий артефакт не створено.')); }
+    finally { setBusy(false); }
   }
 
   return (
@@ -162,7 +247,7 @@ export default function ShiftHandoverPage() {
         <CardContent>
           <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
             event.preventDefault();
-            void refresh();
+            void load(department);
           }}>
             <div className="flex-1">
               <Label htmlFor="handover-department">Department ID (UUID)</Label>
@@ -178,12 +263,16 @@ export default function ShiftHandoverPage() {
 
       {error && <Alert variant="destructive" className="mb-5"><AlertTitle>Помилка</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <Alert className="mb-5" role="status"><AlertTitle>Збережено</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert>}
+      {archiveSelection && <Alert className="mb-5"><AlertTitle>Відкрита архівна передача</AlertTitle>
+        <AlertDescription>Це вибраний запис архіву, а не автоматично визначена поточна зміна.
+          <Button type="button" variant="outline" disabled={loading || busy} onClick={() => void load(loadedDepartment)}>Повернутися до поточної зміни</Button>
+        </AlertDescription></Alert>}
       <p className="sr-only" role="status" aria-live="polite">{loading ? 'Завантаження передачі' : 'Готово'}</p>
 
       {loading ? <p role="status">Завантаження…</p> : !current ? (
         <Alert>
-          <AlertTitle>Немає поточної передачі</AlertTitle>
-          <AlertDescription>Поточна зміна не створюється автоматично. Архів не підміняє поточний стан. Немає даних ≠ нуль клінічних подій.</AlertDescription>
+          <AlertTitle>{error ? 'Стан передачі недоступний' : !loadedDepartment ? 'Оберіть відділення та завантажте передачу' : 'Немає поточної передачі'}</AlertTitle>
+          <AlertDescription>{error ? 'Відсутність передачі не підтверджено. ' : ''}Поточна зміна не створюється автоматично. Архів не підміняє поточний стан. Немає даних ≠ нуль клінічних подій.</AlertDescription>
         </Alert>
       ) : handover && result && progress ? (
         <div className="space-y-5">
@@ -222,6 +311,24 @@ export default function ShiftHandoverPage() {
               <Button type="button" variant="outline" onClick={() => void refresh()} disabled={busy}>Оновити серверний стан</Button>
             </CardContent>
           </Card>
+
+          <HandoverSourceChanges key={`${result.id}:${result.revision}:${result.version}`} handover={result}
+            canResolve={progress.allowedActions.includes('SOURCE_CHANGE_RESOLVE')} onResolved={refresh} />
+          <HandoverActions key={`actions:${result.id}:${result.version}`} view={handover}
+            allowed={progress.allowedActions} onChanged={refresh} />
+          <HandoverPatients key={`patients:${result.id}:${result.version}`} handover={result}
+            canReview={progress.allowedActions.includes('REVIEW')} canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
+          <HandoverSourcePanel key={`source:${result.id}:${result.version}`} handover={result}
+            allowed={progress.allowedActions} onChanged={refresh} />
+          {progress.allowedActions.includes('NEXT_SHIFT') && <HandoverNextShift key={`next:${result.id}`}
+            view={handover} onChanged={refresh} />}
+          <HandoverAmendments key={`amendments:${result.id}:${result.version}`} handover={result}
+            amendments={amendments} allowed={progress.allowedActions} onChanged={refresh} />
+          <HandoverRevisionHistory key={`history:${result.id}:${result.revision}`} id={result.id} latest={result.revision} />
+          <HandoverTasks key={`tasks:${result.id}:${result.revision}:${result.version}`} id={result.id}
+            revision={result.revision} canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
+          <HandoverNotifications key={`notifications:${result.id}:${result.version}`} handoverId={result.id}
+            onChanged={refresh} />
 
           {progress.allowedActions.includes('NO_SHOW') && (
             <Card>
@@ -272,20 +379,28 @@ export default function ShiftHandoverPage() {
             <CardHeader><CardTitle>PDF та історія друку</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               <Button type="button" onClick={() => void printPdf()} disabled={busy || result.status !== 'COMPLETED'}>Створити незмінний PDF</Button>
+              <Button type="button" variant="outline" onClick={() => void draftPrint()} disabled={busy || result.status === 'COMPLETED'}>Друкувати чернетку (не прийнято)</Button>
               <p className="text-sm text-muted-foreground">PDF доступний лише за підтвердженою revision; непідтверджені дані не додаються.</p>
-              {reports.length === 0 ? <p>Немає створених PDF.</p> : <ul className="space-y-1">{reports.map(report => <li key={report.id} className="break-words">{report.fileName}; revision {report.revision}; {report.printedAt}; SHA-256 {report.pdfSha256}</li>)}</ul>}
+              <p className="text-sm text-muted-foreground">Чернетка до прийняття має явне маркування «НЕ ПРИЙНЯТО» і не створює артефакт звіту.</p>
+              {reports.length === 0 ? <p>Немає створених PDF.</p> : <ul className="space-y-3">{reports.map(report => <li key={report.id} className="break-words">
+                {report.fileName}; revision {report.revision}; {report.printedAt}; SHA-256 {report.pdfSha256}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void existingReport(report, false)}>Завантажити PDF {report.id}</Button>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void existingReport(report, true)}>Друкувати PDF {report.id}</Button>
+                </div>
+              </li>)}</ul>}
             </CardContent>
           </Card>
         </div>
       ) : null}
 
-      <Card className="mt-5">
-        <CardHeader><CardTitle>Архів відділення</CardTitle></CardHeader>
-        <CardContent>
-          {archive?.items.length ? <ul className="space-y-1">{archive.items.map(item => <li key={item.id}>{item.id}; revision {item.revision}; {item.status}; version {item.version}</li>)}</ul> : <p>Архів порожній. Відсутність запису не означає відсутність подій.</p>}
-          {archive && <p className="mt-2 text-sm text-muted-foreground">Усього: {archive.total}</p>}
-        </CardContent>
-      </Card>
+      {archive && <HandoverArchive key={`${loadedDepartment}:${archive.total}:${result?.version ?? ''}`}
+        departmentId={loadedDepartment} initial={archive} onOpen={openArchive} />}
+      {loadedDepartment && <HandoverOperations key={loadedDepartment} departmentId={loadedDepartment} />}
+      {handover && <HandoverMeetingSummary key={`summary:${handover.handover.id}`} handoverId={handover.handover.id}
+        canAttest={current?.role === 'DOCTOR' || current?.role === 'HEAD_OF_DEPARTMENT'} />}
+      {loadedDepartment && <HandoverCreate key={`create:${loadedDepartment}`} departmentId={loadedDepartment} onCreated={openArchive} />}
+      {loadedDepartment && <HandoverPpr key={`ppr:${loadedDepartment}`} departmentId={loadedDepartment} onChanged={refresh} />}
     </PageContainer>
   );
 }

@@ -1,0 +1,92 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { shiftHandoverApi, type HandoverArchiveFilters, type HandoverPage, type HandoverResult } from '@/api/shiftHandover';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+/** Filtering is server-side and department-scoped; missing records are not clinical zeroes. */
+export function HandoverArchive({ departmentId, initial, onOpen }: {
+  departmentId: string; initial: HandoverPage<HandoverResult>; onOpen?: (id: string) => Promise<void>;
+}) {
+  const [page, setPage] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filters, setFilters] = useState<HandoverArchiveFilters>({});
+  const sequence = useRef(0);
+
+  async function load(nextPage: number, nextFilters: HandoverArchiveFilters) {
+    const request = ++sequence.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await shiftHandoverApi.list(departmentId, nextPage, initial.size, nextFilters);
+      if (request === sequence.current) {
+        setPage(result);
+        setFilters(nextFilters);
+      }
+    } catch {
+      if (request === sequence.current) setError('Архів недоступний. Показано попередній результат, не результат нових фільтрів.');
+    } finally { if (request === sequence.current) setBusy(false); }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const next: HandoverArchiveFilters = {};
+    for (const field of ['from', 'to', 'status', 'episodeId'] as const) {
+      const value = String(data.get(field) ?? '').trim();
+      if (value) next[field] = value;
+    }
+    for (const field of ['outgoingDoctorId', 'incomingDoctorId', 'patientId'] as const) {
+      const value = String(data.get(field) ?? '').trim();
+      if (value) {
+        const number = Number(value);
+        if (!Number.isSafeInteger(number) || number <= 0) {
+          setError('Ідентифікатори лікарів і пацієнта мають бути додатними цілими числами.');
+          return;
+        }
+        next[field] = number;
+      }
+    }
+    if (next.from && next.to && next.from > next.to) {
+      setError('Кінцева дата не може передувати початковій.');
+      return;
+    }
+    void load(0, next);
+  }
+
+  return <Card className="mt-5">
+    <CardHeader><CardTitle>Архів відділення</CardTitle></CardHeader>
+    <CardContent className="space-y-3" aria-busy={busy}>
+      <p className="[overflow-wrap:anywhere]">Відділення: {departmentId}. Незавершені минулі передачі не закриваються автоматично.</p>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div><Label htmlFor="archive-from">Дата зміни від</Label><Input id="archive-from" name="from" type="date" /></div>
+        <div><Label htmlFor="archive-to">Дата зміни до</Label><Input id="archive-to" name="to" type="date" /></div>
+        <div><Label htmlFor="archive-status">Статус передачі</Label>
+          <select id="archive-status" name="status" className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Усі статуси</option>
+            {['DRAFT', 'READY_TO_SUBMIT', 'AWAITING_ACCEPTANCE', 'RETURNED', 'COMPLETED'].map(status => <option key={status}>{status}</option>)}
+          </select>
+        </div>
+        <div><Label htmlFor="archive-outgoing">ID здаючого лікаря</Label><Input id="archive-outgoing" name="outgoingDoctorId" inputMode="numeric" /></div>
+        <div><Label htmlFor="archive-incoming">ID приймача</Label><Input id="archive-incoming" name="incomingDoctorId" inputMode="numeric" /></div>
+        <div><Label htmlFor="archive-patient">ID пацієнта</Label><Input id="archive-patient" name="patientId" inputMode="numeric" /></div>
+        <div><Label htmlFor="archive-episode">UUID епізоду</Label><Input id="archive-episode" name="episodeId" /></div>
+        <Button type="submit" disabled={busy}>Застосувати фільтри архіву</Button>
+      </form>
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <div role="status">{busy ? 'Завантаження архіву…' : `Усього записів: ${page.total}. Сторінка ${page.page + 1}.`}</div>
+      {page.items.length ? <ul className="space-y-2">{page.items.map(item => <li key={item.id} className="[overflow-wrap:anywhere]">
+        {item.id}; revision {item.revision}; {item.status}; version {item.version}
+        {onOpen && <Button className="ml-2" type="button" variant="outline" disabled={busy}
+          onClick={() => void onOpen(item.id)}>Відкрити передачу {item.id}</Button>}
+      </li>)}</ul> : <p>Архів порожній для застосованих фільтрів. Це не означає відсутність клінічних подій.</p>}
+      <nav aria-label="Сторінки архіву" className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={busy || page.page === 0} onClick={() => void load(page.page - 1, filters)}>Попередня сторінка</Button>
+        <Button type="button" variant="outline" disabled={busy || (page.page + 1) * page.size >= page.total} onClick={() => void load(page.page + 1, filters)}>Наступна сторінка</Button>
+      </nav>
+    </CardContent>
+  </Card>;
+}
