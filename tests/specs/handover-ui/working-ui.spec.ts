@@ -30,6 +30,14 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
     if (path === '/api/users/me/permissions') return json(['MODULE_ICU_ACCESS', 'PATIENT_VIEW']);
     if (path === '/api/handovers/departments') return json([{ id: department, member: true,
       managesAssignments: mode === 'incoming', activeEpisodes: 1, lastHandoverDate: null }]);
+    if (path === `/api/handovers/departments/${department}/doctors`) return json([{
+      userId: mode === 'outgoing' ? 1 : 2, login: 'synthetic', fullName: 'Synthetic test doctor',
+      managesAssignments: mode === 'outgoing',
+    }]);
+    if (path === `/api/handovers/departments/${department}/episodes`) return json([{
+      episodeId: '40000000-0000-4000-8000-000000000001', patientId: 900001, ward: null, bed: null,
+      status: 'ACTIVE', version: 1,
+    }]);
     if (path === '/api/handovers/current') {
       if (mode === 'offline') return json({ code: 'HANDOVER_SOURCES_UNAVAILABLE', message: 'Synthetic outage' }, 503);
       return json({

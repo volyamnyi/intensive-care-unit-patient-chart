@@ -4,8 +4,9 @@ import { shiftHandoverApi } from '@/api/shiftHandover';
 import { HandoverTasks } from './HandoverTasks';
 
 vi.mock('@/api/shiftHandover', () => ({
-  shiftHandoverApi: { tasks: vi.fn(), taskSnapshots: vi.fn(), updateTask: vi.fn() },
+  shiftHandoverApi: { tasks: vi.fn(), taskSnapshots: vi.fn(), updateTask: vi.fn(), departmentEpisodes: vi.fn() },
 }));
+vi.mocked(shiftHandoverApi.departmentEpisodes).mockResolvedValue([]);
 const task = { taskId: 't1', handoverId: 'h1', episodeId: null, patientId: null, source: 'MANUAL',
   action: 'Перевірити результат', dueAt: null, dueCondition: null, responsible: 'DOCTOR',
   status: 'SCHEDULED', overdue: false, reason: null, version: 3 };
@@ -19,7 +20,7 @@ it('keeps live and frozen task states distinct and requires explicit reason', as
   }]);
   vi.mocked(shiftHandoverApi.updateTask).mockResolvedValue({ ...task, status: 'COMPLETED', version: 4 });
   const onChanged = vi.fn().mockResolvedValue(undefined);
-  render(<HandoverTasks id="h1" revision={2} canEdit onChanged={onChanged} />);
+  render(<HandoverTasks id="h1" revision={2} departmentId="d1" canEdit onChanged={onChanged} />);
   fireEvent.click(screen.getByRole('button', { name: 'Завантажити завдання' }));
   const complete = await screen.findByRole('button', { name: 'Підтвердити виконання' });
   expect(complete).toBeDisabled();
@@ -34,7 +35,7 @@ it('keeps live and frozen task states distinct and requires explicit reason', as
 it('does not offer writes without server permission', async () => {
   vi.mocked(shiftHandoverApi.tasks).mockResolvedValue([task]);
   vi.mocked(shiftHandoverApi.taskSnapshots).mockResolvedValue([]);
-  render(<HandoverTasks id="h1" revision={2} canEdit={false} onChanged={vi.fn()} />);
+  render(<HandoverTasks id="h1" revision={2} departmentId="d1" canEdit={false} onChanged={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Завантажити завдання' }));
   await screen.findByText('Перевірити результат');
   expect(screen.queryByRole('button', { name: 'Підтвердити виконання' })).not.toBeInTheDocument();

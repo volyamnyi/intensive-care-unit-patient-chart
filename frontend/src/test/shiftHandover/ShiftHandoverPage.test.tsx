@@ -10,7 +10,7 @@ vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
     current: vi.fn(), list: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
-     draftReportPdf: vi.fn(), departments: vi.fn(),
+     draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentEpisodes: vi.fn(),
   },
 }));
 
@@ -42,6 +42,9 @@ beforeEach(() => {
   api.draftReportPdf.mockResolvedValue(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
   api.departments.mockResolvedValue([{ id: departmentId, member: true, managesAssignments: true,
     activeEpisodes: 3, lastHandoverDate: null }]);
+  api.departmentDoctors.mockResolvedValue([{ userId: 2, login: 'incoming', fullName: 'Incoming Doctor',
+    managesAssignments: false }]);
+  api.departmentEpisodes.mockResolvedValue([]);
   vi.stubGlobal('crypto', { randomUUID: () => '33333333-3333-4333-8333-333333333333' });
 });
 

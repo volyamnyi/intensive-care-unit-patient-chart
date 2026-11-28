@@ -2,7 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { shiftHandoverApi } from '@/api/shiftHandover';
 import { HandoverPatients } from './HandoverPatients';
-vi.mock('@/api/shiftHandover', () => ({ shiftHandoverApi: { patientCards: vi.fn(), reviewCard: vi.fn(), savePatientCard: vi.fn() } }));
+vi.mock('@/api/shiftHandover', () => ({ shiftHandoverApi: {
+  patientCards: vi.fn(), reviewCard: vi.fn(), savePatientCard: vi.fn(), departmentEpisodes: vi.fn(),
+} }));
+vi.mocked(shiftHandoverApi.departmentEpisodes).mockResolvedValue([{
+  episodeId: 'episode-1', patientId: 900001, ward: null, bed: null, status: 'ACTIVE', version: 1,
+}]);
 
 it('opening and filtering cards do not create personal reviews', async () => {
   vi.mocked(shiftHandoverApi.patientCards).mockResolvedValue([{
@@ -10,7 +15,7 @@ it('opening and filtering cards do not create personal reviews', async () => {
     inclusionReason: 'MANUAL', content: { state: 'Синтетичний стан' }, reviewed: false,
   }]);
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'AWAITING_ACCEPTANCE' }}
-    canReview onChanged={vi.fn()} />);
+    departmentId="dept-1" canReview onChanged={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Завантажити картки' }));
   fireEvent.click(await screen.findByText(/Пацієнт ID 123/));
   expect(screen.getByText('Синтетичний стан')).toBeInTheDocument();
@@ -29,7 +34,7 @@ it('separates PPR cards from other significant questions without creating review
       inclusionReason: 'TASK', content: {}, reviewed: false },
   ]);
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'AWAITING_ACCEPTANCE' }}
-    canReview onChanged={vi.fn()} />);
+    departmentId="dept-1" canReview onChanged={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Завантажити картки' }));
   await screen.findByText(/Пацієнт ID 201/);
   fireEvent.change(screen.getByLabelText('Фільтр карток'), { target: { value: 'PPR' } });
@@ -48,9 +53,10 @@ it('keeps conditional sections unknown until an explicit applicability decision'
     id: 'h1', version: 2, revision: 1, status: 'DRAFT',
   });
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'DRAFT' }}
-    canReview={false} canEdit onChanged={vi.fn().mockResolvedValue(undefined)} />);
+    departmentId="dept-1" canReview={false} canEdit onChanged={vi.fn().mockResolvedValue(undefined)} />);
   fireEvent.click(screen.getByText('Додати або редагувати ручну картку'));
-  fireEvent.change(screen.getByLabelText('UUID епізоду для картки'), { target: { value: 'episode-1' } });
+  await screen.findByRole('option', { name: /Пацієнт 900001/ });
+  fireEvent.change(screen.getByLabelText('Епізод для картки'), { target: { value: 'episode-1' } });
   fireEvent.change(screen.getByLabelText('Причина включення картки'), { target: { value: 'Ручне включення' } });
   expect(screen.getByLabelText('Евакуація: застосовність')).toHaveValue('UNKNOWN');
   fireEvent.change(screen.getByLabelText('Евакуація: застосовність'), { target: { value: 'NOT_APPLICABLE' } });
@@ -68,9 +74,10 @@ it('exposes evacuation details only when the clinician marks the section applica
     id: 'h1', version: 2, revision: 1, status: 'DRAFT',
   });
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'DRAFT' }}
-    canReview={false} canEdit onChanged={vi.fn().mockResolvedValue(undefined)} />);
+    departmentId="dept-1" canReview={false} canEdit onChanged={vi.fn().mockResolvedValue(undefined)} />);
   fireEvent.click(screen.getByText('Додати або редагувати ручну картку'));
-  fireEvent.change(screen.getByLabelText('UUID епізоду для картки'), { target: { value: 'episode-1' } });
+  await screen.findByRole('option', { name: /Пацієнт 900001/ });
+  fireEvent.change(screen.getByLabelText('Епізод для картки'), { target: { value: 'episode-1' } });
   fireEvent.change(screen.getByLabelText('Причина включення картки'), { target: { value: 'Ручне включення' } });
   expect(screen.queryByText('Деталі евакуації (вносить лікар)')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Евакуація: застосовність'), { target: { value: 'APPLICABLE' } });
@@ -91,9 +98,10 @@ it('records an explicit unresolved reason when joint reconstruction review did n
     id: 'h1', version: 2, revision: 1, status: 'DRAFT',
   });
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'DRAFT' }}
-    canReview={false} canEdit onChanged={vi.fn().mockResolvedValue(undefined)} />);
+    departmentId="dept-1" canReview={false} canEdit onChanged={vi.fn().mockResolvedValue(undefined)} />);
   fireEvent.click(screen.getByText('Додати або редагувати ручну картку'));
-  fireEvent.change(screen.getByLabelText('UUID епізоду для картки'), { target: { value: 'episode-1' } });
+  await screen.findByRole('option', { name: /Пацієнт 900001/ });
+  fireEvent.change(screen.getByLabelText('Епізод для картки'), { target: { value: 'episode-1' } });
   fireEvent.change(screen.getByLabelText('Причина включення картки'), { target: { value: 'Ручне включення' } });
   fireEvent.change(screen.getByLabelText('Реконструктивні втручання: застосовність'),
     { target: { value: 'APPLICABLE' } });

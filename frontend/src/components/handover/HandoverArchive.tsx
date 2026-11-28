@@ -1,5 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { shiftHandoverApi, type HandoverArchiveFilters, type HandoverPage, type HandoverResult } from '@/api/shiftHandover';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { shiftHandoverApi, type HandoverArchiveFilters, type HandoverDoctorOption,
+  type HandoverEpisodeOption, type HandoverPage, type HandoverResult } from '@/api/shiftHandover';
+import { handoverStatusLabel, HANDOVER_STATUS_LABELS } from '@/lib/handoverStatus';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,7 +16,26 @@ export function HandoverArchive({ departmentId, initial, onOpen }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<HandoverArchiveFilters>({});
+  const [doctors, setDoctors] = useState<HandoverDoctorOption[]>([]);
+  const [episodes, setEpisodes] = useState<HandoverEpisodeOption[]>([]);
   const sequence = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      shiftHandoverApi.departmentDoctors(departmentId),
+      shiftHandoverApi.departmentEpisodes(departmentId),
+    ]).then(([doctorOptions, episodeOptions]) => {
+      if (!active) return;
+      setDoctors(doctorOptions);
+      setEpisodes(episodeOptions);
+    }).catch(() => {
+      if (active) { setDoctors([]); setEpisodes([]); }
+    });
+    return () => { active = false; };
+  }, [departmentId]);
+  const patients = [...new Map(episodes.map(item => [item.patientId, item])).values()]
+    .sort((left, right) => left.patientId - right.patientId);
 
   async function load(nextPage: number, nextFilters: HandoverArchiveFilters) {
     const request = ++sequence.current;
@@ -67,19 +88,43 @@ export function HandoverArchive({ departmentId, initial, onOpen }: {
         <div><Label htmlFor="archive-status">Статус передачі</Label>
           <select id="archive-status" name="status" className="min-h-11 w-full rounded border bg-background p-2">
             <option value="">Усі статуси</option>
-            {['DRAFT', 'READY_TO_SUBMIT', 'AWAITING_ACCEPTANCE', 'RETURNED', 'COMPLETED'].map(status => <option key={status}>{status}</option>)}
+            {Object.entries(HANDOVER_STATUS_LABELS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select>
         </div>
-        <div><Label htmlFor="archive-outgoing">ID здаючого лікаря</Label><Input id="archive-outgoing" name="outgoingDoctorId" inputMode="numeric" /></div>
-        <div><Label htmlFor="archive-incoming">ID приймача</Label><Input id="archive-incoming" name="incomingDoctorId" inputMode="numeric" /></div>
-        <div><Label htmlFor="archive-patient">ID пацієнта</Label><Input id="archive-patient" name="patientId" inputMode="numeric" /></div>
-        <div><Label htmlFor="archive-episode">UUID епізоду</Label><Input id="archive-episode" name="episodeId" /></div>
+        <div><Label htmlFor="archive-outgoing">Здаючий лікар</Label>
+          <select id="archive-outgoing" name="outgoingDoctorId" className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Усі лікарі</option>
+            {doctors.map(doctor => <option key={doctor.userId} value={doctor.userId}>
+              {doctor.fullName} ({doctor.login})
+            </option>)}
+          </select></div>
+        <div><Label htmlFor="archive-incoming">Приймач</Label>
+          <select id="archive-incoming" name="incomingDoctorId" className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Усі лікарі</option>
+            {doctors.map(doctor => <option key={doctor.userId} value={doctor.userId}>
+              {doctor.fullName} ({doctor.login})
+            </option>)}
+          </select></div>
+        <div><Label htmlFor="archive-patient">Пацієнт</Label>
+          <select id="archive-patient" name="patientId" className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Усі пацієнти</option>
+            {patients.map(patient => <option key={patient.patientId} value={patient.patientId}>
+              Пацієнт {patient.patientId}
+            </option>)}
+          </select></div>
+        <div><Label htmlFor="archive-episode">Епізод</Label>
+          <select id="archive-episode" name="episodeId" className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Усі епізоди</option>
+            {episodes.map(episode => <option key={episode.episodeId} value={episode.episodeId}>
+              {`Пацієнт ${episode.patientId} · палата ${episode.ward ?? '—'} · ліжко ${episode.bed ?? '—'}`}
+            </option>)}
+          </select></div>
         <Button type="submit" disabled={busy}>Застосувати фільтри архіву</Button>
       </form>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       <div role="status">{busy ? 'Завантаження архіву…' : `Усього записів: ${page.total}. Сторінка ${page.page + 1}.`}</div>
       {page.items.length ? <ul className="space-y-2">{page.items.map(item => <li key={item.id} className="[overflow-wrap:anywhere]">
-        {item.id}; revision {item.revision}; {item.status}; version {item.version}
+        {item.id}; revision {item.revision}; {handoverStatusLabel(item.status)}; version {item.version}
         {onOpen && <Button className="ml-2" type="button" variant="outline" disabled={busy}
           onClick={() => void onOpen(item.id)}>Відкрити передачу {item.id}</Button>}
       </li>)}</ul> : <p>Архів порожній для застосованих фільтрів. Це не означає відсутність клінічних подій.</p>}

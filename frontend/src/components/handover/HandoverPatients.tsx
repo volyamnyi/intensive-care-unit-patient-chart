@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { shiftHandoverApi, type HandoverPatientCard, type HandoverResult } from '@/api/shiftHandover';
+import { useEffect, useRef, useState } from 'react';
+import { shiftHandoverApi, type HandoverEpisodeOption, type HandoverPatientCard, type HandoverResult } from '@/api/shiftHandover';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,10 +15,11 @@ const fields: Record<string, string> = {
 };
 const conditional = new Set(['attention', 'unscheduled', 'consultations', 'procedures',
   'evacuation', 'reconstruction', 'tasks']);
-export function HandoverPatients({ handover, canReview, canEdit = false, onChanged }: {
-  handover: HandoverResult; canReview: boolean; canEdit?: boolean; onChanged: () => Promise<void>;
+export function HandoverPatients({ handover, departmentId, canReview, canEdit = false, onChanged }: {
+  handover: HandoverResult; departmentId: string; canReview: boolean; canEdit?: boolean; onChanged: () => Promise<void>;
 }) {
   const [cards, setCards] = useState<HandoverPatientCard[] | null>(null);
+  const [episodes, setEpisodes] = useState<HandoverEpisodeOption[]>([]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [busy, setBusy] = useState(false);
@@ -27,6 +28,17 @@ export function HandoverPatients({ handover, canReview, canEdit = false, onChang
   const [inclusion, setInclusion] = useState('');
   const [content, setContent] = useState<Record<string, string>>({});
   const keys = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    let active = true;
+    shiftHandoverApi.departmentEpisodes(departmentId)
+      .then(options => { if (active) setEpisodes(options); })
+      .catch(() => { if (active) setEpisodes([]); });
+    return () => { active = false; };
+  }, [departmentId]);
+  const episodeOptions = episodes.some(option => option.episodeId === episode) || !episode
+    ? episodes
+    : [{ episodeId: episode, patientId: 0, ward: null, bed: null, status: 'UNKNOWN', version: 0 }, ...episodes];
 
   async function load() {
     setBusy(true);
@@ -94,8 +106,17 @@ export function HandoverPatients({ handover, canReview, canEdit = false, onChang
         <summary className="min-h-11 cursor-pointer">Додати або редагувати ручну картку</summary>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
           <p>Використовуйте чинний епізод цього відділення. Пацієнта й госпіталізацію визначає сервер. Це не виставляє ознаку ППР.</p>
-          <Label htmlFor="handover-card-episode">UUID епізоду для картки</Label>
-          <Input id="handover-card-episode" required disabled={busy} value={episode} onChange={event => setEpisode(event.target.value)} />
+          <Label htmlFor="handover-card-episode">Епізод для картки</Label>
+          <select id="handover-card-episode" required disabled={busy} value={episode}
+            onChange={event => setEpisode(event.target.value)}
+            className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Оберіть епізод</option>
+            {episodeOptions.map(option => <option key={option.episodeId} value={option.episodeId}>
+              {option.patientId > 0
+                ? `Пацієнт ${option.patientId} · палата ${option.ward ?? '—'} · ліжко ${option.bed ?? '—'}`
+                : 'Поточний епізод картки'}
+            </option>)}
+          </select>
           <Label htmlFor="handover-card-inclusion">Причина включення картки</Label>
           <Input id="handover-card-inclusion" required maxLength={500} disabled={busy} value={inclusion} onChange={event => setInclusion(event.target.value)} />
            {Object.entries(fields).map(([key, label]) => <div key={key} className="space-y-2">

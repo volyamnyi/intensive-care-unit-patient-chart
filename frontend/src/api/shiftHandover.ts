@@ -141,6 +141,13 @@ export interface HandoverDepartmentOption {
   id: string; member: boolean; managesAssignments: boolean;
   activeEpisodes: number | null; lastHandoverDate: string | null;
 }
+export interface HandoverDoctorOption {
+  userId: number; login: string; fullName: string; managesAssignments: boolean;
+}
+export interface HandoverEpisodeOption {
+  episodeId: string; patientId: number; ward: string | null; bed: string | null;
+  status: string; version: number;
+}
 export interface HandoverMutation { requestKey: string; expectedVersion: number; revision: number }
 export interface HandoverAmendment {
   id: string;
@@ -212,6 +219,14 @@ export const shiftHandoverApi = {
   },
   async departments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments')).data;
+  },
+  async departmentDoctors(departmentId: string): Promise<HandoverDoctorOption[]> {
+    return (await client.get<HandoverDoctorOption[]>(
+      `/handovers/departments/${departmentId}/doctors`)).data;
+  },
+  async departmentEpisodes(departmentId: string): Promise<HandoverEpisodeOption[]> {
+    return (await client.get<HandoverEpisodeOption[]>(
+      `/handovers/departments/${departmentId}/episodes`)).data;
   },
   async attestStatistic(id: string, request: {
     requestKey: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;

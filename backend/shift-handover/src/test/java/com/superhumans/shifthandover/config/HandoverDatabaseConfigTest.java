@@ -23,7 +23,8 @@ class HandoverDatabaseConfigTest {
         runner.withPropertyValues("app.handover.enabled=true").run(context -> {
             assertThat(context).hasFailed();
             assertThat(context.getStartupFailure()).hasRootCauseMessage(
-                    "Explicit handover PostgreSQL connection settings required");
+                    "Explicit handover PostgreSQL settings required: "
+                            + "app.handover.datasource.jdbc-url, username and a non-blank password");
         });
     }
 }

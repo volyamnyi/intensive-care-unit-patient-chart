@@ -140,6 +140,17 @@ async function main() {
     `/handovers/authority/departments/${departmentId}/members/${user.id}`,
     { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === outgoing,
       reason: 'Synthetic HTTP test assignment' });
+  const doctorOptions = await ok(outgoing.cookie, 'GET',
+    `/handovers/departments/${departmentId}/doctors`);
+  assert.deepEqual(doctorOptions.map(option => option.userId).sort((a, b) => a - b),
+    [outgoing.id, incoming.id].sort((a, b) => a - b));
+  assert.ok(doctorOptions.every(option => option.fullName && option.login));
+  const episodeOptions = await ok(outgoing.cookie, 'GET',
+    `/handovers/departments/${departmentId}/episodes`);
+  assert.ok(episodeOptions.some(option => option.episodeId === episodeId),
+    'Directory must list the scoped active episode');
+  await ok(hod.cookie, 'GET', `/handovers/departments/${departmentId}/doctors`, undefined, 404);
+  await ok(admin.cookie, 'GET', `/handovers/departments/${departmentId}/doctors`);
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   let state = await ok(outgoing.cookie, 'POST', '/handovers', {
     departmentId, incomingDate: date, outgoingDoctorId: outgoing.id, incomingDoctorId: incoming.id,

@@ -171,6 +171,7 @@ class HandoverReportServiceTest {
         assertTrue(extracted.contains("ЧЕРНЕТКА"), "Draft print must carry a visible draft label");
         assertTrue(extracted.contains("НЕ ПРИЙНЯТО"));
         assertTrue(extracted.contains("НЕ ПІДТВЕРДЖЕНО"));
+        assertTrue(extracted.contains("Очікує прийняття"));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_reports WHERE handover_id = ?",
                 Integer.class, pending));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_events WHERE handover_id = ? "

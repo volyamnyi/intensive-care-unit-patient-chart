@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { shiftHandoverApi, type HandoverTask, type HandoverView } from '@/api/shiftHandover';
+import { useEffect, useRef, useState } from 'react';
+import { shiftHandoverApi, type HandoverDoctorOption, type HandoverTask, type HandoverView } from '@/api/shiftHandover';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,12 +11,24 @@ export function HandoverNextShift({ view, onChanged }: { view: HandoverView; onC
   const [outgoing, setOutgoing] = useState('');
   const [incoming, setIncoming] = useState('');
   const [reason, setReason] = useState('');
+  const [doctors, setDoctors] = useState<HandoverDoctorOption[]>([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [tasks, setTasks] = useState<HandoverTask[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const keys = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    let active = true;
+    setLoadingDoctors(true);
+    shiftHandoverApi.departmentDoctors(view.departmentId)
+      .then(options => { if (active) setDoctors(options); })
+      .catch(() => { if (active) setDoctors([]); })
+      .finally(() => { if (active) setLoadingDoctors(false); });
+    return () => { active = false; };
+  }, [view.departmentId]);
 
   async function loadTasks() {
     setBusy(true);
@@ -33,7 +45,7 @@ export function HandoverNextShift({ view, onChanged }: { view: HandoverView; onC
     if (busy || tasks === null || created) return;
     if (!date || date <= view.incomingDate || !Number.isSafeInteger(outgoingDoctorId) || outgoingDoctorId <= 0
       || !Number.isSafeInteger(incomingDoctorId) || incomingDoctorId <= 0 || outgoingDoctorId === incomingDoctorId || !reason.trim()) {
-      setError('Потрібні пізніша дата зміни, два різні додатні ID чинних лікарів і причина.');
+      setError('Потрібні пізніша дата зміни, два різні лікарі відділення і причина.');
       return;
     }
     const payload = { originalRevision: view.handover.revision, assignmentEpoch: view.assignmentEpoch,
@@ -66,8 +78,25 @@ export function HandoverNextShift({ view, onChanged }: { view: HandoverView; onC
         </label>)}
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={event => { event.preventDefault(); void create(); }}>
           <div><Label htmlFor="next-shift-date">Дата наступної зміни</Label><Input id="next-shift-date" type="date" required disabled={busy} value={date} onChange={event => setDate(event.target.value)} /></div>
-          <div><Label htmlFor="next-shift-outgoing">ID здаючого наступної зміни</Label><Input id="next-shift-outgoing" required inputMode="numeric" disabled={busy} value={outgoing} onChange={event => setOutgoing(event.target.value)} /></div>
-          <div><Label htmlFor="next-shift-incoming">ID приймача наступної зміни</Label><Input id="next-shift-incoming" required inputMode="numeric" disabled={busy} value={incoming} onChange={event => setIncoming(event.target.value)} /></div>
+          <div><Label htmlFor="next-shift-outgoing">Здаючий наступної зміни</Label>
+            <select id="next-shift-outgoing" required disabled={busy || loadingDoctors} value={outgoing}
+              onChange={event => setOutgoing(event.target.value)}
+              className="min-h-11 w-full rounded border bg-background p-2">
+              <option value="">{loadingDoctors ? 'Завантаження…' : 'Оберіть лікаря'}</option>
+              {doctors.map(doctor => <option key={doctor.userId} value={doctor.userId}>
+                {doctor.fullName} ({doctor.login})
+              </option>)}
+            </select></div>
+          <div><Label htmlFor="next-shift-incoming">Приймач наступної зміни</Label>
+            <select id="next-shift-incoming" required disabled={busy || loadingDoctors} value={incoming}
+              onChange={event => setIncoming(event.target.value)}
+              className="min-h-11 w-full rounded border bg-background p-2">
+              <option value="">{loadingDoctors ? 'Завантаження…' : 'Оберіть лікаря'}</option>
+              {doctors.filter(doctor => String(doctor.userId) !== outgoing).map(doctor =>
+                <option key={doctor.userId} value={doctor.userId}>
+                  {doctor.fullName} ({doctor.login})
+                </option>)}
+            </select></div>
           <div><Label htmlFor="next-shift-reason">Причина передачі на наступну зміну</Label><Input id="next-shift-reason" required maxLength={500} disabled={busy} value={reason} onChange={event => setReason(event.target.value)} /></div>
           <Button type="submit" disabled={busy || tasks === null}>Створити наступну зміну з обраними завданнями</Button>
         </form>

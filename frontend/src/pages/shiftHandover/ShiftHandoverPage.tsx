@@ -3,6 +3,7 @@ import {
   shiftHandoverApi,
   type HandoverAmendment,
   type HandoverDepartmentOption,
+  type HandoverDoctorOption,
   type HandoverMutation,
   type HandoverPage,
   type HandoverReport,
@@ -26,6 +27,7 @@ import { HandoverAmendments } from '@/components/handover/HandoverAmendments';
 import { HandoverOperations } from '@/components/handover/HandoverOperations';
 import { HandoverMeetingSummary } from '@/components/handover/HandoverMeetingSummary';
 import { printPdfBlob } from '@/lib/printPdf';
+import { handoverStatusLabel } from '@/lib/handoverStatus';
 import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
 import { HandoverCreate } from '@/components/handover/HandoverCreate';
 import { HandoverPpr } from '@/components/handover/HandoverPpr';
@@ -34,6 +36,8 @@ import { HandoverNotifications } from '@/components/handover/HandoverNotificatio
 export default function ShiftHandoverPage() {
   const [department, setDepartment] = useState('');
   const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([]);
+  const [doctors, setDoctors] = useState<HandoverDoctorOption[]>([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(false);
   const [loadingDepartments, setLoadingDepartments] = useState(true);
   const [departmentsError, setDepartmentsError] = useState<string | null>(null);
   const [current, setCurrent] = useState<Awaited<ReturnType<typeof shiftHandoverApi.current>>>(null);
@@ -68,6 +72,19 @@ export default function ShiftHandoverPage() {
     }
   }, []);
   useEffect(() => { void loadDepartments(); }, [loadDepartments]);
+  useEffect(() => {
+    if (!loadedDepartment) {
+      setDoctors([]);
+      return undefined;
+    }
+    let active = true;
+    setLoadingDoctors(true);
+    shiftHandoverApi.departmentDoctors(loadedDepartment)
+      .then(options => { if (active) setDoctors(options); })
+      .catch(() => { if (active) setDoctors([]); })
+      .finally(() => { if (active) setLoadingDoctors(false); });
+    return () => { active = false; };
+  }, [loadedDepartment]);
 
   const load = useCallback(async (departmentId: string) => {
     const id = departmentId.trim();
@@ -286,8 +303,7 @@ export default function ShiftHandoverPage() {
           </form>
           {departmentsError && <Alert variant="destructive" className="mt-3"><AlertDescription>{departmentsError}</AlertDescription></Alert>}
           {!loadingDepartments && !departmentsError && departments.length === 0 && <Alert className="mt-3">
-            <AlertDescription>Немає відділень, доступних цьому користувачу. Адміністратор має призначити лікарів
-              у відділенні, а епізоди — мати призначений department_id. UUID вручну не вводиться.</AlertDescription>
+            <AlertDescription>Немає відділень, доступних цьому користувачу. Зверніться до адміністратора, щоб він призначив лікарів у відділенні.</AlertDescription>
           </Alert>}
           <a className="mt-3 inline-block text-sm underline" href="/handover/algorithm.png" target="_blank" rel="noreferrer"
             aria-label="Відкрити оригінальну пам’ятку окремо, лише для читання">Оригінальна пам’ятка окремо</a>
@@ -313,7 +329,7 @@ export default function ShiftHandoverPage() {
             <CardHeader>
               <div className="flex flex-wrap items-center gap-2">
                 <CardTitle>Редакція {result.revision}</CardTitle>
-                <Badge variant="outline">{result.status}</Badge>
+                <Badge variant="outline">{handoverStatusLabel(result.status)}</Badge>
                 <Badge variant="outline">version {result.version}</Badge>
                 {handover.noShow && <Badge variant="destructive">NO_SHOW</Badge>}
               </div>
@@ -349,7 +365,7 @@ export default function ShiftHandoverPage() {
             canResolve={progress.allowedActions.includes('SOURCE_CHANGE_RESOLVE')} onResolved={refresh} />
           <HandoverActions key={`actions:${result.id}:${result.version}`} view={handover}
             allowed={progress.allowedActions} onChanged={refresh} />
-          <HandoverPatients key={`patients:${result.id}:${result.version}`} handover={result}
+          <HandoverPatients key={`patients:${result.id}:${result.version}`} handover={result} departmentId={loadedDepartment}
             canReview={progress.allowedActions.includes('REVIEW')} canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
           <HandoverSourcePanel key={`source:${result.id}:${result.version}`} handover={result}
             allowed={progress.allowedActions} onChanged={refresh} />
@@ -359,7 +375,8 @@ export default function ShiftHandoverPage() {
             amendments={amendments} allowed={progress.allowedActions} onChanged={refresh} />
           <HandoverRevisionHistory key={`history:${result.id}:${result.revision}`} id={result.id} latest={result.revision} />
           <HandoverTasks key={`tasks:${result.id}:${result.revision}:${result.version}`} id={result.id}
-            revision={result.revision} canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
+            revision={result.revision} departmentId={loadedDepartment}
+            canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
           <HandoverNotifications key={`notifications:${result.id}:${result.version}`} handoverId={result.id}
             onChanged={refresh} />
 
@@ -381,7 +398,15 @@ export default function ShiftHandoverPage() {
               <CardHeader><CardTitle>Тимчасовий приймач</CardTitle></CardHeader>
               <CardContent>
                 <form className="grid gap-3 sm:grid-cols-2" onSubmit={reassign}>
-                  <div><Label htmlFor="recipient-id">ID чинного лікаря</Label><Input id="recipient-id" inputMode="numeric" value={recipientDoctor} onChange={event => setRecipientDoctor(event.target.value)} /></div>
+                  <div><Label htmlFor="recipient-id">Новий приймач</Label>
+                    <select id="recipient-id" value={recipientDoctor} disabled={loadingDoctors}
+                      onChange={event => setRecipientDoctor(event.target.value)}
+                      className="min-h-11 w-full rounded border bg-background p-2">
+                      <option value="">{loadingDoctors ? 'Завантаження лікарів…' : 'Оберіть лікаря'}</option>
+                      {doctors.filter(doctor => doctor.userId !== handover.outgoingDoctorId
+                        && doctor.userId !== handover.incomingDoctorId).map(doctor => <option key={doctor.userId}
+                          value={doctor.userId}>{doctor.fullName} ({doctor.login})</option>)}
+                    </select></div>
                   <div><Label htmlFor="recipient-reason">Причина перепризначення</Label><Input id="recipient-reason" value={recipientReason} onChange={event => setRecipientReason(event.target.value)} maxLength={500} /></div>
                   <Button className="sm:col-span-2" type="submit" disabled={busy || !recipientDoctor.trim() || !recipientReason.trim()}>Перепризначити</Button>
                 </form>

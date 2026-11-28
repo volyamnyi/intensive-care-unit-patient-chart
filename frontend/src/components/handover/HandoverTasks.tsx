@@ -1,15 +1,16 @@
-import { useState } from 'react';
-import { shiftHandoverApi, type HandoverTask, type HandoverTaskSnapshot } from '@/api/shiftHandover';
+import { useEffect, useState } from 'react';
+import { shiftHandoverApi, type HandoverEpisodeOption, type HandoverTask, type HandoverTaskSnapshot } from '@/api/shiftHandover';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-export function HandoverTasks({ id, revision, canEdit, onChanged }: {
-  id: string; revision: number; canEdit: boolean; onChanged: () => Promise<void>;
+export function HandoverTasks({ id, revision, departmentId, canEdit, onChanged }: {
+  id: string; revision: number; departmentId: string; canEdit: boolean; onChanged: () => Promise<void>;
 }) {
   const [tasks, setTasks] = useState<HandoverTask[] | null>(null);
+  const [episodes, setEpisodes] = useState<HandoverEpisodeOption[]>([]);
   const [snapshots, setSnapshots] = useState<HandoverTaskSnapshot[] | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -20,6 +21,14 @@ export function HandoverTasks({ id, revision, canEdit, onChanged }: {
   const [createReason, setCreateReason] = useState('');
   const [taskId, setTaskId] = useState<string | null>(null);
   const [episodeId, setEpisodeId] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    shiftHandoverApi.departmentEpisodes(departmentId)
+      .then(options => { if (active) setEpisodes(options); })
+      .catch(() => { if (active) setEpisodes([]); });
+    return () => { active = false; };
+  }, [departmentId]);
 
   async function load() {
     setBusy(true);
@@ -73,9 +82,15 @@ export function HandoverTasks({ id, revision, canEdit, onChanged }: {
       {canEdit && <details className="rounded border p-3">
         <summary className="min-h-11 cursor-pointer">Додати ручне завдання</summary>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void create(); }}>
-          <Label htmlFor="handover-new-task-episode">UUID епізоду (необов’язково; для не-ППР картки)</Label>
-          <Input id="handover-new-task-episode" value={episodeId} maxLength={36} disabled={busy || taskId !== null}
-            onChange={event => setEpisodeId(event.target.value)} placeholder="00000000-0000-0000-0000-000000000000" />
+          <Label htmlFor="handover-new-task-episode">Епізод (необов’язково; для не-ППР картки)</Label>
+          <select id="handover-new-task-episode" value={episodeId} disabled={busy || taskId !== null}
+            onChange={event => setEpisodeId(event.target.value)}
+            className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Без епізоду</option>
+            {episodes.map(item => <option key={item.episodeId} value={item.episodeId}>
+              {`Пацієнт ${item.patientId} · палата ${item.ward ?? '—'} · ліжко ${item.bed ?? '—'}`}
+            </option>)}
+          </select>
           <p>Завдання з чинним епізодом додає пацієнта до «Інших питань передачі» з причиною TASK. Це не встановлює ППР.</p>
           <Label htmlFor="handover-new-task-action">Дія завдання</Label>
           <Input id="handover-new-task-action" value={action} maxLength={2000} disabled={busy || taskId !== null} onChange={event => setAction(event.target.value)} />

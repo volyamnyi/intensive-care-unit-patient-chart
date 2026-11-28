@@ -228,7 +228,8 @@ public final class HandoverReportService {
                     document.add(new Paragraph("ЧЕРНЕТКА — НЕ ПРИЙНЯТО · DRAFT — NOT ACCEPTED")
                             .setBold().setFontSize(16).setFontColor(new DeviceRgb(0.65f, 0.05f, 0.05f)));
                     document.add(new Paragraph("Це чернетковий друк. Він НЕ є підтвердженим звітом і не засвідчує прийняття. "
-                            + "Фактичних особистих підтверджень: " + present + " з 2. Статус передачі: " + row.status() + ".").setBold());
+                            + "Фактичних особистих підтверджень: " + present + " з 2. Статус передачі: "
+                            + statusLabel(row.status()) + ".").setBold());
                 } else {
                     document.add(new Paragraph("SUPERCARE — ПЕРЕДАЧА ЗМІНИ").setBold().setFontSize(16));
                     document.add(new Paragraph("Незмінний звіт за підтвердженою редакцією. Непідтверджені чернетки не включаються."));
@@ -238,7 +239,8 @@ public final class HandoverReportService {
                         + "\nPrinted by actual user ID: " + actor.id() + "; role: " + actor.role()));
                 document.add(new Paragraph("Handover ID: " + row.id() + "\nDepartment ID: " + row.department()
                         + "\nIncoming shift date: " + row.date() + "\nRevision: " + reportRevision + "\nVersion at printing: "
-                        + row.version() + "\nAssignment epoch: " + row.assignmentEpoch()));
+                        + row.version() + "\nСтатус передачі: " + statusLabel(row.status())
+                        + "\nAssignment epoch: " + row.assignmentEpoch()));
                 document.add(new Paragraph("Outgoing doctor ID: " + row.outgoing() + "\nOriginal incoming doctor ID: "
                         + row.originalIncoming() + "\nCurrent incoming doctor ID: " + row.incoming() + "\nOriginal scheduled "
                         + "recipient is not rewritten by no-show/temporary assignment.").setKeepTogether(false));
@@ -501,6 +503,18 @@ public final class HandoverReportService {
 
     private static String text(String value) {
         return value == null || value.isBlank() ? "UNAVAILABLE" : value;
+    }
+
+    /** Presentation-only localization; stored wire codes never change. */
+    private static String statusLabel(String status) {
+        return switch (status == null ? "" : status) {
+            case "DRAFT" -> "Чернетка";
+            case "READY_TO_SUBMIT" -> "Готова до здачі";
+            case "AWAITING_ACCEPTANCE" -> "Очікує прийняття";
+            case "RETURNED" -> "Повернута";
+            case "COMPLETED" -> "Прийнята";
+            default -> status == null || status.isBlank() ? "Невідомий статус" : "Невідомий статус (" + status + ")";
+        };
     }
 
     private static void validate(ReportRequest request) {

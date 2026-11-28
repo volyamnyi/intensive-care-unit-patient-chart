@@ -50,6 +50,13 @@
 | 39 | Append-only PostgreSQL triggers, canonical history, audit failure rollback; на PostgreSQL 16.16 повторне застосування міграцій і trigger-заборона update/delete пройшли; HTTP harness бачить у локальній історії `SUBMIT` і `REPORT_DRAFT_PRINTED` без вигаданого `REPORT_GENERATED`. Повний браузерний цикл аудиту ще потрібен. | PARTIAL |
 | 40 | Серверний архів із фільтрами/пагінацією і справжнім статусом без auto-close; `HandoverQueryServiceTest.unfinishedPastHandoverStaysVisibleWithItsTrueStatusAndIsNeverAutoCompleted` + HTTP harness (`status=AWAITING_ACCEPTANCE`). Браузерний архівний сценарій ще потрібен. | PARTIAL |
 
+## Додатково #485–#487 (28.11.2026)
+
+- Статуси передачі українською в UI/архіві/фільтрі/PDF; wire-коди не змінені.
+- `GET /api/handovers/departments/{id}/doctors` і `/episodes` — read-only довідники; лікар бачить лише своє відділення, адміністратор — будь-яке; чуже відділення → `404`.
+- На `/shift-handover` немає полів ручного вводу ID/UUID: створення, ППР, ручна картка, перепризначення, наступна зміна, завдання й архів використовують dropdowns.
+- Докази: `HandoverDirectoryServiceTest` 5/5, backend 131 тест, Vitest 1193, hermetic UI 6/6, full-stack browser PASS, HTTP harness PASS.
+
 ## Послідовність наступних гейтів
 
 1. Закрити решту `PARTIAL`: браузерний E2E повного циклу (return/no-show/ammendment/архів), візуальний print/PDF і контраст.
