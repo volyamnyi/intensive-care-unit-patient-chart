@@ -29,7 +29,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' = 
     });
     if (path === '/api/users/me/permissions') return json(['MODULE_ICU_ACCESS', 'PATIENT_VIEW']);
     if (path === '/api/handovers/departments') return json([{ id: department,
-      name: 'ICU (Інтенсивна терапія)', parentName: 'Хірургія', member: true,
+      name: 'ICU (інтенсивна терапія)', parentName: 'Хірургія', member: true,
       managesAssignments: mode === 'incoming', activeEpisodes: 1, lastHandoverDate: null }]);
     if (path === `/api/handovers/departments/${department}/doctors`) return json([{
       userId: mode === 'outgoing' ? 1 : 2, login: 'synthetic', fullName: 'Synthetic test doctor',
