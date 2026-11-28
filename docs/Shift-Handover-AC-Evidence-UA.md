@@ -55,7 +55,8 @@
 - Статуси передачі українською в UI/архіві/фільтрі/PDF; wire-коди не змінені.
 - `GET /api/handovers/departments/{id}/doctors` і `/episodes` — read-only довідники; лікар бачить лише своє відділення, адміністратор — будь-яке; чуже відділення → `404`.
 - На `/shift-handover` немає полів ручного вводу ID/UUID: створення, ППР, ручна картка, перепризначення, наступна зміна, завдання й архів використовують dropdowns.
-- Докази: `HandoverDirectoryServiceTest` 5/5, backend 131 тест, Vitest 1193, hermetic UI 6/6, full-stack browser PASS, HTTP harness PASS.
+- Назви відділень — з реєстру `handover_departments`; UUID у списку не показується, «ви член» прибрано. Локально: «Хірургія → ICU (Інтенсивна терапія, якої програмно немає у MIS)» і «Реабілітація».
+- Докази: `HandoverDirectoryServiceTest` 5/5, backend 132 тести, Vitest 1193, hermetic UI 6/6, full-stack browser PASS, HTTP harness PASS.
 
 ## Послідовність наступних гейтів
 

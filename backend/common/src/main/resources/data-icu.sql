@@ -21,9 +21,9 @@ TRUNCATE episodes CASCADE;
 -- Seed episodes (patient IDs reference the real-MIS patient roster)
 INSERT INTO episodes (id, patient_id, hospitalization_id, department_id, admission_date, status, created_at, created_by, updated_at, updated_by, version)
 VALUES
-('a1111111-1111-1111-1111-111111111111', 1001, NULL, NULL, NOW() - INTERVAL '2 days', 'ACTIVE', NOW(), 11, NOW(), 11, 0),
-('a2222222-2222-2222-2222-222222222222', 1002, NULL, NULL, NOW() - INTERVAL '1 day', 'ACTIVE', NOW(), 11, NOW(), 11, 0),
-('a3333333-3333-3333-3333-333333333333', 1003, NULL, NULL, NOW() - INTERVAL '3 days', 'ACTIVE', NOW(), 12, NOW(), 12, 0)
+('a1111111-1111-1111-1111-111111111111', 1001, NULL, 'd0000000-0000-4000-8000-000000000001', NOW() - INTERVAL '2 days', 'ACTIVE', NOW(), 11, NOW(), 11, 0),
+('a2222222-2222-2222-2222-222222222222', 1002, NULL, 'd0000000-0000-4000-8000-000000000001', NOW() - INTERVAL '1 day', 'ACTIVE', NOW(), 11, NOW(), 11, 0),
+('a3333333-3333-3333-3333-333333333333', 1003, NULL, 'd0000000-0000-4000-8000-000000000002', NOW() - INTERVAL '3 days', 'ACTIVE', NOW(), 12, NOW(), 12, 0)
 ON CONFLICT (id) DO NOTHING;
 
 -- Seed clinical days (open days + one nurse-signed day for doctor sign-off test)

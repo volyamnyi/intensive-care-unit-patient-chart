@@ -31,7 +31,8 @@ PostgreSQL trigger заборони update/delete історії.
 `materiality_policy` на події джерела та trigger заборони переписування рішень.
 Міграція `014-statistic-attestations.sql`, changesets 44–45: append-only ручні статистичні
 атестації з автором/походженням і PostgreSQL trigger.
-Реєстр handover має **45 changesets**; на H2 застосовуються 34, 11 — PostgreSQL-only (triggers).
+Міграція `015-department-names.sql`, changeset 46: людські назви відділень (реєстр `handover_departments`).
+Реєстр handover має **46 changesets**; на H2 застосовуються 35, 11 — PostgreSQL-only (triggers).
 
 ## Суттєвість подій джерел
 

@@ -100,6 +100,29 @@ class HandoverDepartmentServiceTest {
                 .allMatch(option -> option.activeEpisodes() == null));
     }
 
+    @Test
+    void labelsAreAdminManagedAndNeverExposeTheRawId() {
+        var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-11-28T06:00:00Z"), java.time.ZoneOffset.UTC);
+        var service = new HandoverDepartmentService(jdbc, () -> null, clock);
+        var renamed = service.rename(new HandoverService.Actor(10, "ADMINISTRATOR"), departmentA,
+                new HandoverDepartmentService.NameInput("ICU (Інтенсивна терапія)", "Хірургія"));
+        assertEquals("ICU (Інтенсивна терапія)", renamed.name());
+        assertEquals("Хірургія", renamed.parentName());
+        var option = service.list(new HandoverService.Actor(1, "DOCTOR")).getFirst();
+        assertEquals("ICU (Інтенсивна терапія)", option.name());
+        assertEquals("Хірургія", option.parentName());
+        assertNotEquals(departmentA.toString(), option.name());
+        assertEquals(403, assertThrows(HandoverFailure.class, () -> service.rename(
+                new HandoverService.Actor(1, "DOCTOR"), departmentA,
+                new HandoverDepartmentService.NameInput("Самопризначення", null))).status());
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> service.rename(
+                new HandoverService.Actor(10, "ADMINISTRATOR"), departmentA,
+                new HandoverDepartmentService.NameInput("  ", null))).status());
+        jdbc.update("DELETE FROM handover_departments WHERE department_id = ?", departmentA);
+        assertEquals(HandoverDepartmentService.UNNAMED,
+                service.list(new HandoverService.Actor(1, "DOCTOR")).getFirst().name());
+    }
+
     private HandoverDepartmentService service(List<HandoverDepartmentReader.Department> departments) {
         HandoverDepartmentReader reader = () -> departments;
         return new HandoverDepartmentService(jdbc, () -> reader);

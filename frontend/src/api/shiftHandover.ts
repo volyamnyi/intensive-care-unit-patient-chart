@@ -138,7 +138,7 @@ export interface HandoverStatistics {
   metrics: HandoverMetric[];
 }
 export interface HandoverDepartmentOption {
-  id: string; member: boolean; managesAssignments: boolean;
+  id: string; name: string; parentName: string | null; member: boolean; managesAssignments: boolean;
   activeEpisodes: number | null; lastHandoverDate: string | null;
 }
 export interface HandoverDoctorOption {

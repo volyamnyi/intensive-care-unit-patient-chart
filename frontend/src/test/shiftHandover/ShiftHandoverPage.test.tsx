@@ -40,7 +40,8 @@ beforeEach(() => {
   api.reports.mockResolvedValue({ items: [], total: 0, page: 0, size: 20 });
   api.noShow.mockResolvedValue({ id, version: 6, revision: 2, status: 'AWAITING_ACCEPTANCE' });
   api.draftReportPdf.mockResolvedValue(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
-  api.departments.mockResolvedValue([{ id: departmentId, member: true, managesAssignments: true,
+  api.departments.mockResolvedValue([{ id: departmentId, name: 'ICU (Інтенсивна терапія)',
+    parentName: 'Хірургія', member: true, managesAssignments: true,
     activeEpisodes: 3, lastHandoverDate: null }]);
   api.departmentDoctors.mockResolvedValue([{ userId: 2, login: 'incoming', fullName: 'Incoming Doctor',
     managesAssignments: false }]);
@@ -54,6 +55,8 @@ describe('ShiftHandoverPage', () => {
     render(<ShiftHandoverPage />);
     expect(api.current).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
+    expect(screen.getByRole('option', { name: /Хірургія → ICU/ })).toBeInTheDocument();
+    expect(screen.queryByText(/ви член/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText('Немає поточної передачі')).toBeInTheDocument();
     expect(api.current).toHaveBeenCalledWith(departmentId);
@@ -102,8 +105,10 @@ describe('ShiftHandoverPage', () => {
   it('lists server departments and requires an explicit choice when several exist', async () => {
     const other = '44444444-4444-4444-8444-444444444444';
     api.departments.mockResolvedValue([
-      { id: departmentId, member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
-      { id: other, member: true, managesAssignments: false, activeEpisodes: null, lastHandoverDate: '2026-11-26' },
+      { id: departmentId, name: 'ICU (Інтенсивна терапія)', parentName: 'Хірургія',
+        member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
+      { id: other, name: 'Реабілітація', parentName: null,
+        member: true, managesAssignments: false, activeEpisodes: null, lastHandoverDate: '2026-11-26' },
     ]);
     api.current.mockResolvedValue(current());
     render(<ShiftHandoverPage />);

@@ -293,9 +293,8 @@ export default function ShiftHandoverPage() {
                 className="min-h-11 w-full rounded border bg-background p-2">
                 <option value="">{loadingDepartments ? 'Завантаження відділень…' : 'Оберіть відділення'}</option>
                 {departments.map(option => <option key={option.id} value={option.id}>
-                  {`Відділення ${option.id.slice(0, 8)}…`}
+                  {option.parentName ? `${option.parentName} → ${option.name}` : option.name}
                   {option.activeEpisodes != null ? ` · активних епізодів: ${option.activeEpisodes}` : ''}
-                  {option.member ? ' · ви член' : ''}
                 </option>)}
               </select>
             </div>

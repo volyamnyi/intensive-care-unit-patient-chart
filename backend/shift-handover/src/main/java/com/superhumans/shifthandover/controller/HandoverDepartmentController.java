@@ -3,10 +3,14 @@ package com.superhumans.shifthandover.controller;
 import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,5 +31,12 @@ public class HandoverDepartmentController {
     @GetMapping
     public List<HandoverDepartmentService.Option> list(Authentication authentication) {
         return service.list(users.actor(authentication));
+    }
+
+    @PutMapping("/{departmentId}/name")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public HandoverDepartmentService.NameView rename(Authentication authentication,
+            @PathVariable UUID departmentId, @RequestBody HandoverDepartmentService.NameInput input) {
+        return service.rename(users.actor(authentication), departmentId, input);
     }
 }
