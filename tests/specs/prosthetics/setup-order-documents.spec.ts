@@ -92,6 +92,8 @@ test.describe('Prosthetics setup — step 2 MIS order documents', () => {
     const pageDocs = (await docsResponse.json()) as Array<{
       documentId: number;
       documentUrl: string;
+      productCode?: string;
+      productName?: string;
     }>;
     await expect(page).toHaveURL(/select-order/);
 
@@ -105,6 +107,14 @@ test.describe('Prosthetics setup — step 2 MIS order documents', () => {
     const misTable = page.getByTestId('mis-order-documents');
     await expect(misTable).toBeVisible({ timeout: 15000 });
     await expect(misTable.locator('tbody tr')).toHaveCount(pageDocs.length);
+
+    // «Виріб» is the MIS order-document classifier code (`productCode`), not
+    // the product name — the owner identifies orders by this code.
+    const expectedProduct =
+      pageDocs[0].productCode?.trim() || pageDocs[0].productName?.trim() || '—';
+    const productCell = misTable.locator('tbody tr').first().locator('td').nth(2);
+    await expect(productCell).toContainText(expectedProduct);
+
     await misTable.locator('tbody tr').first().getByRole('button', { name: 'Обрати' }).click();
 
     await expect(page).toHaveURL(/review-order/);

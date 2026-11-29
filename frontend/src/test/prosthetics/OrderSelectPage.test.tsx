@@ -37,13 +37,16 @@ const misDoc = {
   documentTemplateId: 121,
   documentTemplateName: 'Замовлення на протези нижніх кінцівок',
   documentUrl: 'https://mis.example/document?request=abc',
-  productName: '06.12.09 : Ортези на колінний суглоб',
+  productCode: '06 18 09',
+  productName: 'Протез передпліччя',
 };
 
 const longMisDoc = {
   ...misDoc,
   documentTemplateName:
     'Замовлення на протези нижніх кінцівок для пацієнта з дуже довгим суспільним описом виробу та додатковими умовами',
+  productCode:
+    '06.12.09.В-ТР.-32-069.03-04910-02-152 : Ортези на колінний суглоб із регулюванням шарніра',
   productName:
     '06.12.09 : Ортези на колінний суглоб із регулюванням шарніра, симетричний дизайн із зовнішнім протезуванням нижньої кінцівки',
 };
@@ -94,7 +97,21 @@ describe('OrderSelectPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Замовлення на протези нижніх кінцівок')).toBeInTheDocument();
     });
-    expect(screen.getByText('06.12.09 : Ортези на колінний суглоб')).toBeInTheDocument();
+    // «Виріб» shows the MIS order-document classifier code, not the name.
+    const product = screen.getByText('06 18 09');
+    expect(product).toBeInTheDocument();
+    expect(product).toHaveAttribute('title', 'Протез передпліччя');
+    expect(screen.queryByText('Протез передпліччя')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the product name when MIS sends no product code', async () => {
+    const { productCode: _omitted, ...withoutCode } = misDoc;
+    prostheticsOrderApiMock.listMisDocuments.mockResolvedValue({ data: [withoutCode] });
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Протез передпліччя')).toBeInTheDocument();
+    });
   });
 
   it('keeps long document and product text complete and describes the select action', async () => {
@@ -104,14 +121,14 @@ describe('OrderSelectPage', () => {
     await waitFor(() => {
       expect(screen.getByText(longMisDoc.documentTemplateName)).toBeInTheDocument();
     });
-    expect(screen.getByText(longMisDoc.productName)).toBeInTheDocument();
+    expect(screen.getByText(longMisDoc.productCode)).toBeInTheDocument();
 
     const selectButton = screen.getByRole('button', { name: 'Обрати' });
     expect(selectButton).toHaveAccessibleDescription(
       new RegExp(longMisDoc.documentTemplateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
     );
     expect(selectButton).toHaveAccessibleDescription(
-      new RegExp(longMisDoc.productName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+      new RegExp(longMisDoc.productCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
     );
   });
 

@@ -44,7 +44,14 @@ function MisOrderDocumentRow({
   const titleId = `${rowId}-title`;
   const productId = `${rowId}-product`;
   const title = doc.documentTemplateName ?? `Шаблон ${doc.documentTemplateId}`;
-  const product = doc.productName || '—';
+  // «Виріб» is the classifier code from the MIS order document (`productCode`,
+  // e.g. «06 18 09»), not the human-readable `productName` — the owner uses the
+  // code to tell orders apart. The name stays available as the cell tooltip and
+  // is the fallback when MIS sends no code.
+  const productCode = doc.productCode?.trim() ?? '';
+  const productName = doc.productName?.trim() ?? '';
+  const product = productCode || productName || '—';
+  const productHint = productCode && productName && productName !== productCode ? productName : undefined;
   const date = formatDocDate(doc.documentCreationDate ?? doc.orderDate);
   const actionLabel = provisioning ? 'Підготовка…' : selected ? 'Обрано' : 'Обрати';
 
@@ -75,7 +82,11 @@ function MisOrderDocumentRow({
         <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground lg:hidden">
           Виріб
         </span>
-        <span id={productId} className="block min-w-0 [overflow-wrap:anywhere]">
+        <span
+          id={productId}
+          className="block min-w-0 [overflow-wrap:anywhere]"
+          title={productHint}
+        >
           {product}
         </span>
       </TableCell>
