@@ -15,6 +15,7 @@ import PrescriptionGrid, { type GridProps } from '../../components/prescription/
 import VitalSignGrid from '../../components/prescription/VitalSignGrid'
 import ClosePrescriptionDialog from '../../components/prescription/ClosePrescriptionDialog'
 import ObjectHistorySection from '../../components/common/ObjectHistorySection'
+import { HandoverStrip } from '../../components/handover/HandoverStrip'
 import { getErrorMessage } from '../../utils/errorMessage'
 import type { PrescriptionList, PrescriptionItem } from '../../types/medication';
 
@@ -23,6 +24,9 @@ export default function PrescriptionDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user, hasPermission } = useAuth()
   const isNurseUser = user?.role === 'NURSE'
+  // The handover module is doctor/head-of-department/administrator only; nurses never see the strip.
+  const canSeeHandover = user?.role === 'DOCTOR' || user?.role === 'HEAD_OF_DEPARTMENT'
+    || user?.role === 'ADMINISTRATOR'
 
   const [prescription, setPrescription] = useState<PrescriptionList | null>(null)
   const [items, setItems] = useState<PrescriptionItem[]>([])
@@ -318,6 +322,8 @@ export default function PrescriptionDetailPage() {
       )}
 
       <InteractionAlert interactions={interactions} listId={id} />
+
+      {id && canSeeHandover && <HandoverStrip listId={id} />}
 
       <InteractionAlertOverlay interactions={interactions} />
 

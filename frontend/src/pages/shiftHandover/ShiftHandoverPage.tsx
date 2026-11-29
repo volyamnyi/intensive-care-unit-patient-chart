@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   shiftHandoverApi,
   type HandoverAmendment,
@@ -44,7 +45,10 @@ import { HandoverAcceptanceBrief } from '@/components/handover/HandoverAcceptanc
 import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowEscalations';
 
 export default function ShiftHandoverPage() {
-  const [department, setDepartment] = useState('');
+  const [searchParams] = useSearchParams();
+  // Deep link from the prescription list strip; loaded once the department list is available.
+  const requestedDepartment = useRef(searchParams.get('department') ?? '');
+  const [department, setDepartment] = useState(requestedDepartment.current);
   const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([]);
   const [doctors, setDoctors] = useState<HandoverDoctorOption[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(false);
@@ -136,11 +140,17 @@ export default function ShiftHandoverPage() {
     }
   }, []);
 
+  useEffect(() => {
+    const requested = requestedDepartment.current;
+    if (!requested || loadedDepartment || loadingDepartments || department !== requested) return;
+    if (!departments.some(option => option.id === requested)) return;
+    void load(requested);
+  }, [departments, department, load, loadedDepartment, loadingDepartments]);
+
    async function refresh() {
     if (archiveSelection) await openArchive(archiveSelection);
     else await load(loadedDepartment);
   }
-
   async function openArchive(id: string) {
     const request = ++loadSequence.current;
     setLoading(true);

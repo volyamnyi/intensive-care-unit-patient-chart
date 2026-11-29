@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { shiftHandoverApi, type CurrentHandover } from '@/api/shiftHandover';
 import ShiftHandoverPage from '@/pages/shiftHandover/ShiftHandoverPage';
@@ -56,10 +57,14 @@ beforeEach(() => {
   vi.stubGlobal('crypto', { randomUUID: () => '33333333-3333-4333-8333-333333333333' });
 });
 
+function renderPage(entry = '/shift-handover') {
+  return render(<MemoryRouter initialEntries={[entry]}><ShiftHandoverPage /></MemoryRouter>);
+}
+
 describe('ShiftHandoverPage', () => {
   it('does not implicitly create or fetch a handover and does not invent an empty-state zero', async () => {
     api.current.mockResolvedValue(null);
-    render(<ShiftHandoverPage />);
+    renderPage();
     expect(api.current).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     expect(screen.getByRole('option', { name: /Хірургія → ICU/ })).toBeInTheDocument();
@@ -71,9 +76,18 @@ describe('ShiftHandoverPage', () => {
     expect(api.noShow).not.toHaveBeenCalled();
   });
 
+  it('opens the department from a prescription-list deep link without an extra click', async () => {
+    api.current.mockResolvedValue(current());
+    renderPage(`/shift-handover?department=${departmentId}`);
+
+    await waitFor(() => expect(api.current).toHaveBeenCalledWith(departmentId));
+    expect(await screen.findByText('Synthetic confirmed summary')).toBeInTheDocument();
+    expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId);
+  });
+
   it('renders server progress and manual unavailable source honestly', async () => {
     api.current.mockResolvedValue(current());
-    render(<ShiftHandoverPage />);
+    renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText('Synthetic confirmed summary')).toBeInTheDocument();
@@ -84,7 +98,7 @@ describe('ShiftHandoverPage', () => {
 
   it('submits NO_SHOW with actual server version/revision and a nonblank reason, then reloads', async () => {
     api.current.mockResolvedValue(current());
-    render(<ShiftHandoverPage />);
+    renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     await screen.findByRole('button', { name: 'Зафіксувати неприбуття' });
@@ -98,7 +112,7 @@ describe('ShiftHandoverPage', () => {
 
   it('prints a draft before acceptance with an explicit not-accepted notice', async () => {
     api.current.mockResolvedValue(current());
-    render(<ShiftHandoverPage />);
+    renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     const draft = await screen.findByRole('button', { name: 'Друкувати чернетку (не прийнято)' });
@@ -118,7 +132,7 @@ describe('ShiftHandoverPage', () => {
         member: true, managesAssignments: false, activeEpisodes: null, lastHandoverDate: '2026-11-26' },
     ]);
     api.current.mockResolvedValue(current());
-    render(<ShiftHandoverPage />);
+    renderPage();
     const select = await screen.findByLabelText('Відділення');
     await waitFor(() => expect(select).toHaveValue(''));
     expect(screen.getByRole('button', { name: 'Завантажити' })).toBeDisabled();
@@ -129,7 +143,7 @@ describe('ShiftHandoverPage', () => {
 
   it('does not offer a manual UUID field when no departments are available', async () => {
     api.departments.mockResolvedValue([]);
-    render(<ShiftHandoverPage />);
+    renderPage();
     expect(await screen.findByText(/Немає відділень, доступних цьому користувачу/)).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('00000000-0000-0000-0000-000000000000')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Завантажити' })).toBeDisabled();
@@ -137,7 +151,7 @@ describe('ShiftHandoverPage', () => {
 
   it('keeps server errors visible instead of rendering a false empty success', async () => {
     api.current.mockRejectedValue(new Error('synthetic backend failure'));
-    render(<ShiftHandoverPage />);
+    renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText(/synthetic backend failure/)).toBeInTheDocument();

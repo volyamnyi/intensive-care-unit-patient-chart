@@ -1,15 +1,20 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.entity.core.User;
 import com.superhumans.handovercontract.HandoverEpisodeReader;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
+import com.superhumans.repository.core.UserRepository;
 import com.superhumans.shifthandover.domain.DailyShift;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,6 +41,15 @@ public final class HandoverQueryService {
     public record AcceptanceBrief(List<String> specialAttentionPatients, List<String> unresolvedProblems,
             List<String> incompleteOrders, List<String> nextShiftTasks, List<String> monitoringPatients,
             List<String> plannedEvacuations) {}
+    /**
+     * Reverse read for the prescription list screen: the list stays the single source of clinical work,
+     * the handover module only reports which shift handovers included it. {@code handoverId == null}
+     * means the list exists and is mapped, but no handover has included it yet.
+     */
+    public record PrescriptionListHandover(UUID prescriptionListId, Long misDepartmentId, UUID departmentId,
+            String departmentName, int handovers, UUID handoverId, String status, LocalDate incomingDate,
+            Instant submittedAt, Instant acceptedAt, String outgoingDoctor, String incomingDoctor, String role,
+            Instant measuredAt) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
@@ -43,25 +57,34 @@ public final class HandoverQueryService {
     private final Clock clock;
     private final Supplier<HandoverEpisodeReader> episodes;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
+    private final UserRepository users;
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, () -> null, () -> null);
+        this(core, jdbc, tx, clock, () -> null, () -> null, null);
     }
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
             Supplier<HandoverEpisodeReader> episodes) {
-        this(core, jdbc, tx, clock, episodes, () -> null);
+        this(core, jdbc, tx, clock, episodes, () -> null, null);
     }
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
             Supplier<HandoverEpisodeReader> episodes,
             Supplier<HandoverPrescriptionDirectory> prescriptions) {
+        this(core, jdbc, tx, clock, episodes, prescriptions, null);
+    }
+
+    public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            Supplier<HandoverEpisodeReader> episodes,
+            Supplier<HandoverPrescriptionDirectory> prescriptions,
+            UserRepository users) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.episodes = episodes;
         this.prescriptions = prescriptions;
+        this.users = users;
     }
 
     /** Empty means no handover in the current 08:00 Europe/Kyiv shift, not permission to create one. */
@@ -86,6 +109,91 @@ public final class HandoverQueryService {
             core.access(actor, row);
             return Optional.of(new CurrentHandover(view(id, row), actor.role(), buildProgress(actor, id), shift, true));
         });
+    }
+
+    /**
+     * Compact handover strip for the prescription list screen (hybrid decision: the module stays the
+     * working surface, the list only mirrors it). Empty means the caller has no handover scope for the
+     * list's mapped department, or the list's MIS department is not mapped to a handover department;
+     * it never means "no handover exists" — that case returns a strip with a null handover id.
+     */
+    public Optional<PrescriptionListHandover> forPrescriptionList(HandoverService.Actor actor, UUID listId) {
+        if (listId == null) {
+            throw failure(400, "VALIDATION_ERROR", "Вкажіть листок призначень.");
+        }
+        HandoverPrescriptionDirectory directory = prescriptions.get();
+        if (directory == null) {
+            throw failure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело листків призначень недоступне.");
+        }
+        return tx.execute(status -> {
+            var list = directory.load(listId).orElse(null);
+            if (list == null) {
+                throw failure(404, "NOT_FOUND", "Листок призначень не знайдено.");
+            }
+            Long misDepartmentId = list.departmentId();
+            UUID departmentId = misDepartmentId == null ? null : jdbc.query(
+                    "SELECT department_id FROM handover_departments WHERE mis_department_id = ?",
+                    (rs, index) -> rs.getObject(1, UUID.class), misDepartmentId).stream().findFirst().orElse(null);
+            if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
+                return Optional.<PrescriptionListHandover>empty();
+            }
+            String departmentName = jdbc.query("SELECT name FROM handover_departments WHERE department_id = ?",
+                    (rs, index) -> rs.getString(1), departmentId).stream().findFirst().orElse(null);
+            var rows = jdbc.query("SELECT h.id, h.status, h.incoming_date, h.outgoing_doctor_id, "
+                            + "COALESCE(h.current_incoming_doctor_id, h.incoming_doctor_id), h.revision, h.created_at "
+                            + "FROM handovers h JOIN handover_patient_snapshots p ON p.handover_id = h.id "
+                            + "AND p.revision = h.revision WHERE p.prescription_list_id = ? "
+                            + "ORDER BY h.incoming_date DESC, h.created_at DESC, h.id",
+                    (rs, index) -> new ListHandoverRow(rs.getObject(1, UUID.class), rs.getString(2),
+                            rs.getDate(3).toLocalDate(), rs.getLong(4), rs.getLong(5), rs.getInt(6),
+                            rs.getTimestamp(7).toInstant()), listId);
+            if (rows.isEmpty()) {
+                return Optional.of(new PrescriptionListHandover(listId, misDepartmentId, departmentId,
+                        departmentName, 0, null, null, null, null, null, null, null, null, clock.instant()));
+            }
+            ListHandoverRow latest = rows.getFirst();
+            var handoverRow = core.row(latest.id(), false);
+            String role = core.mayActAsIncoming(actor, handoverRow) ? "INCOMING"
+                    : core.mayActAsOutgoing(actor, handoverRow) ? "OUTGOING" : "OBSERVER";
+            var names = names(Set.copyOf(List.of(latest.outgoing(), latest.incoming())));
+            return Optional.of(new PrescriptionListHandover(listId, misDepartmentId, departmentId,
+                    departmentName, rows.size(), latest.id(), latest.status(), latest.date(),
+                    confirmationAt(latest.id(), latest.revision(), "OUTGOING"),
+                    confirmationAt(latest.id(), latest.revision(), "INCOMING"),
+                    names.get(latest.outgoing()), names.get(latest.incoming()), role, clock.instant()));
+        });
+    }
+
+    private record ListHandoverRow(UUID id, String status, LocalDate date, long outgoing, long incoming,
+            int revision, Instant createdAt) {}
+
+    /** The strip never invents a confirmation time; a missing confirmation stays null. */
+    private Instant confirmationAt(UUID handoverId, int revision, String side) {
+        List<Timestamp> values = jdbc.query("SELECT MAX(confirmed_at) FROM handover_confirmations "
+                        + "WHERE handover_id = ? AND revision = ? AND side = ?",
+                (rs, index) -> rs.getTimestamp(1), handoverId, revision, side);
+        if (values.isEmpty() || values.getFirst() == null) {
+            return null;
+        }
+        return values.getFirst().toInstant();
+    }
+
+    /** Names come from the local user directory only; an unavailable directory keeps ids without inventing names. */
+    private Map<Long, String> names(Set<Long> ids) {
+        Map<Long, String> found = new HashMap<>();
+        if (users == null || ids.isEmpty()) {
+            return found;
+        }
+        try {
+            for (User user : users.findAllById(ids)) {
+                if (user.getFullName() != null && !user.getFullName().isBlank()) {
+                    found.put(user.getId(), user.getFullName());
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            // Keep the ids only; never invent a name.
+        }
+        return found;
     }
 
     /** Backward-compatible page-only overload; no patient/doctor narrowing. */

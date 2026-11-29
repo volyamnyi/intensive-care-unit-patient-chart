@@ -2,12 +2,15 @@ package com.superhumans.shifthandover.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.shifthandover.domain.DailyShift;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
 import org.h2.jdbcx.JdbcDataSource;
@@ -28,6 +31,8 @@ class HandoverQueryServiceTest {
     private final HandoverService.Actor outsider = new HandoverService.Actor(99, "DOCTOR");
     private SingleConnectionDataSource ds;
     private JdbcTemplate jdbc;
+    private HandoverService core;
+    private TransactionTemplate tx;
     private HandoverQueryService service;
     private UUID handover;
     private UUID source;
@@ -43,8 +48,8 @@ class HandoverQueryServiceTest {
         migration.setChangeLog("classpath:/db/handover/db.changelog-master.yaml");
         migration.afterPropertiesSet();
         jdbc = new JdbcTemplate(ds);
-        var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        var core = new HandoverService(jdbc, tx, clock,
+        tx = new TransactionTemplate(new JdbcTransactionManager(ds));
+        core = new HandoverService(jdbc, tx, clock,
                 new ManualHandoverSourceGuard(jdbc, () -> null));
         service = new HandoverQueryService(core, jdbc, tx, clock);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments) "
@@ -185,6 +190,111 @@ class HandoverQueryServiceTest {
         assertEquals(NOW, history.items().getFirst().occurredAt());
         assertEquals(400, assertThrows(HandoverFailure.class, () -> service.history(incoming, handover, 0, 101)).status());
         assertEquals(404, assertThrows(HandoverFailure.class, () -> service.history(outsider, handover, 0, 20)).status());
+    }
+
+    @Test
+    void prescriptionListStripMirrorsTheLatestHandoverWithoutTouchingSources() {
+        UUID listId = UUID.randomUUID();
+        UUID draft = UUID.randomUUID();
+        Timestamp timestamp = Timestamp.from(NOW);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, parent_name, updated_at, updated_by, "
+                        + "mis_department_id) VALUES (?, 'Хірургія', NULL, ?, 1, 19)", department, timestamp);
+        jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
+                        + "revision, version, status, created_at) VALUES (?, ?, ?, 1, 2, 1, 1, 'DRAFT', ?)",
+                draft, department, date.minusDays(1), timestamp);
+        jdbc.update("INSERT INTO handover_revisions (handover_id, revision, summary, no_issues) "
+                + "VALUES (?, 1, 'Synthetic draft', TRUE)", draft);
+        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
+                        + "department_id, episode_version, episode_status, inclusion_reason, content, "
+                        + "prescription_list_id, prescription_snapshot, prescription_list_version) "
+                        + "VALUES (?, ?, 1, NULL, 1001, ?, 0, 'ACTIVE', 'Active prescription list', '{}', ?, '{}', 1)",
+                UUID.randomUUID(), draft, department, listId);
+        long snapshotsBefore = count("handover_patient_snapshots");
+
+        var strip = scoped(new StubDirectory(listId, 19L)).forPrescriptionList(incoming, listId).orElseThrow();
+
+        assertEquals(listId, strip.prescriptionListId());
+        assertEquals(19L, strip.misDepartmentId());
+        assertEquals(department, strip.departmentId());
+        assertEquals("Хірургія", strip.departmentName());
+        assertEquals(1, strip.handovers());
+        assertEquals(draft, strip.handoverId());
+        assertEquals("DRAFT", strip.status());
+        assertEquals(date.minusDays(1), strip.incomingDate());
+        assertEquals("INCOMING", strip.role());
+        assertNull(strip.submittedAt());
+        assertNull(strip.acceptedAt());
+        assertNull(strip.outgoingDoctor());
+        assertNull(strip.incomingDoctor());
+        assertEquals(NOW, strip.measuredAt());
+        assertEquals(snapshotsBefore, count("handover_patient_snapshots"));
+    }
+
+    @Test
+    void prescriptionListStripReportsAMappedListThatNoHandoverIncludedYet() {
+        UUID listId = UUID.randomUUID();
+        Timestamp timestamp = Timestamp.from(NOW);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, parent_name, updated_at, updated_by, "
+                        + "mis_department_id) VALUES (?, 'Реабілітація', NULL, ?, 1, 37)", department, timestamp);
+
+        var strip = scoped(new StubDirectory(listId, 37L)).forPrescriptionList(outgoing, listId).orElseThrow();
+
+        assertEquals(37L, strip.misDepartmentId());
+        assertEquals("Реабілітація", strip.departmentName());
+        assertEquals(0, strip.handovers());
+        assertNull(strip.handoverId());
+        assertNull(strip.status());
+        assertNull(strip.role());
+        assertEquals(NOW, strip.measuredAt());
+    }
+
+    @Test
+    void prescriptionListStripHidesItselfWithoutDepartmentScopeOrMappedDepartment() {
+        UUID foreignList = UUID.randomUUID();
+        UUID unmappedList = UUID.randomUUID();
+        Timestamp timestamp = Timestamp.from(NOW);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, parent_name, updated_at, updated_by, "
+                        + "mis_department_id) VALUES (?, 'Хірургія', NULL, ?, 1, 19)", department, timestamp);
+
+        assertTrue(scoped(new StubDirectory(foreignList, 19L))
+                .forPrescriptionList(outsider, foreignList).isEmpty());
+        assertTrue(scoped(new StubDirectory(unmappedList, 999L))
+                .forPrescriptionList(outgoing, unmappedList).isEmpty());
+    }
+
+    @Test
+    void prescriptionListStripRejectsUnknownListsAndAnUnavailableDirectory() {
+        UUID listId = UUID.randomUUID();
+        var failure = assertThrows(HandoverFailure.class,
+                () -> scoped(new StubDirectory(UUID.randomUUID(), 19L)).forPrescriptionList(outgoing, listId));
+        assertEquals(404, failure.status());
+        assertEquals("NOT_FOUND", failure.code());
+
+        var unavailable = assertThrows(HandoverFailure.class,
+                () -> service.forPrescriptionList(outgoing, listId));
+        assertEquals(503, unavailable.status());
+        assertEquals("HANDOVER_SOURCES_UNAVAILABLE", unavailable.code());
+    }
+
+    private HandoverQueryService scoped(HandoverPrescriptionDirectory directory) {
+        return new HandoverQueryService(core, jdbc, tx, clock, () -> null, () -> directory, null);
+    }
+
+    /** Test double for the read-only medication-sheet contract; it never writes. */
+    private record StubDirectory(UUID listId, long departmentId) implements HandoverPrescriptionDirectory {
+        @Override
+        public List<ListRef> listActiveByDepartment(long misDepartmentId) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<ListSnapshot> load(UUID requested) {
+            if (!listId.equals(requested)) {
+                return Optional.empty();
+            }
+            return Optional.of(new ListSnapshot(listId, 1001L, "Синтетичний Пацієнт", departmentId, null,
+                    "Листок призначень", "Active", 1, List.of()));
+        }
     }
 
     private long count(String table) {

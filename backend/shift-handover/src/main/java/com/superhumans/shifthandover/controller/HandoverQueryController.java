@@ -33,6 +33,13 @@ public class HandoverQueryController {
         return service.current(users.actor(auth), departmentId);
     }
 
+    /** Compact strip for the prescription list screen; empty when the caller has no handover scope. */
+    @GetMapping("/by-prescription-list/{prescriptionListId}")
+    public Optional<HandoverQueryService.PrescriptionListHandover> byPrescriptionList(Authentication auth,
+            @PathVariable UUID prescriptionListId) {
+        return service.forPrescriptionList(users.actor(auth), prescriptionListId);
+    }
+
     @GetMapping("/operations")
     public HandoverQueryService.Operations operations(Authentication auth, @RequestParam UUID departmentId) {
         return service.operations(users.actor(auth), departmentId);

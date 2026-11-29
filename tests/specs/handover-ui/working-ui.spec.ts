@@ -5,7 +5,8 @@ const department = '10000000-0000-4000-8000-000000000001';
 const handover = '20000000-0000-4000-8000-000000000001';
 const snapshot = '30000000-0000-4000-8000-000000000001';
 
-async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 'memo' = 'incoming') {
+async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 'memo' = 'incoming',
+    path = '/shift-handover') {
   const unexpected: string[] = [];
   const mutations: { path: string; body: Record<string, unknown> }[] = [];
   await page.addInitScript(() => localStorage.setItem('auth:session', '1'));
@@ -102,10 +103,18 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
     unexpected.push(method + ' ' + path);
     return json({ code: 'UNEXPECTED_SYNTHETIC_REQUEST' }, 500);
   });
-  await page.goto('/shift-handover');
+  await page.goto(path);
   await expect(page.getByRole('heading', { name: 'Передача зміни', exact: true })).toBeVisible();
   return { unexpected, mutations };
 }
+
+test('deep link from the prescription list opens the mapped department without extra clicks', async ({ page }) => {
+  const { unexpected, mutations } = await isolated(page, 'incoming', `/shift-handover?department=${department}`);
+  await expect(page.getByLabel('Відділення')).toHaveValue(department);
+  await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
+  expect(mutations).toHaveLength(0);
+  expect(unexpected).toEqual([]);
+});
 
 test('personal review is explicit, exact-versioned and independent of opening/filtering', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page);

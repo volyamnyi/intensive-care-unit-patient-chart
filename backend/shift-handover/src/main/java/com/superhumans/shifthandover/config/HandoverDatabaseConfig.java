@@ -150,9 +150,10 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
             ObjectProvider<HandoverEpisodeReader> readers,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions,
+            UserRepository users) {
         return new HandoverQueryService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
-                readers::getIfAvailable, prescriptions::getIfAvailable);
+                readers::getIfAvailable, prescriptions::getIfAvailable, users);
     }
 
     @Bean

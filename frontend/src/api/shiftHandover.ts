@@ -115,6 +115,27 @@ export interface CurrentHandover {
   shift: { date: string };
   noImplicitCreation: boolean;
 }
+
+/**
+ * Compact mirror of the handover module on the prescription list screen.
+ * `handoverId === null` means the list is mapped but no handover has included it yet.
+ */
+export interface HandoverPrescriptionListStrip {
+  prescriptionListId: string;
+  misDepartmentId: number | null;
+  departmentId: string;
+  departmentName: string;
+  handovers: number;
+  handoverId: string | null;
+  status: string | null;
+  incomingDate: string | null;
+  submittedAt: string | null;
+  acceptedAt: string | null;
+  outgoingDoctor: string | null;
+  incomingDoctor: string | null;
+  role: string | null;
+  measuredAt: string;
+}
 export interface HandoverPage<T> { items: T[]; total: number; page: number; size: number }
 export interface HandoverArchiveFilters {
   from?: string;
@@ -398,6 +419,11 @@ export const shiftHandoverApi = {
   },
   async current(departmentId: string): Promise<CurrentHandover | null> {
     const response = await client.get<CurrentHandover | null>('/handovers/current', { params: { departmentId } });
+    return response.data;
+  },
+  async prescriptionListStrip(listId: string): Promise<HandoverPrescriptionListStrip | null> {
+    const response = await client.get<HandoverPrescriptionListStrip | null>(
+      `/handovers/by-prescription-list/${listId}`);
     return response.data;
   },
   async list(departmentId: string, page = 0, size = 20, filters: HandoverArchiveFilters = {}): Promise<HandoverPage<HandoverResult>> {
