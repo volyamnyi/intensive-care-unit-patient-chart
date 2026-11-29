@@ -118,17 +118,17 @@ const FORM_2_FIELDS: MeasurementFieldDef[] = [
 
 /**
  * Right-top panel — a second interactive view of five FORM_2 keys, positioned
- * pixel-perfect to the owner's 314×231 crop: two squares + three circles.
+ * pixel-perfect to the owner's 400×310 crop: two squares + three circles.
  * Values are shared with FORM_2_FIELDS; the DOM order and accessible names
  * distinguish the two views. The two remaining FORM_2 circles stay only on the
  * bottom form (proximal/distal circumference), so no key is lost.
  */
 const STUMP_FIELDS: MeasurementFieldDef[] = [
-  { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 130, left: 30, w: 45, h: 45 },
-  { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 105, left: 245, w: 50, h: 50 },
-  { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 75, left: 170, w: 50, h: 50 },
-  { key: 'mid_forearm_circumference', label: 'Обхват середньої третини передпліччя', shape: 'circle', top: 125, left: 170, w: 50, h: 50 },
-  { key: 'distal_forearm_circumference', label: 'Дистальний обхват передпліччя', shape: 'circle', top: 175, left: 170, w: 50, h: 50 },
+  { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 170, left: 50, w: 55, h: 55 },
+  { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 110, left: 300, w: 65, h: 65 },
+  { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 95, left: 225, w: 60, h: 60 },
+  { key: 'mid_forearm_circumference', label: 'Обхват середньої третини передпліччя', shape: 'circle', top: 155, left: 225, w: 60, h: 60 },
+  { key: 'distal_forearm_circumference', label: 'Дистальний обхват передпліччя', shape: 'circle', top: 215, left: 225, w: 60, h: 60 },
 ];
 
 /** Unique keys used by the transition counter (the top view duplicates 5 of them). */
@@ -272,8 +272,8 @@ export function MeasurementForms({
             >
               {renderPanel(
                 <UpperLimbStumpDiagram className="pointer-events-none absolute inset-0 h-full w-full text-foreground/75" />,
-                314,
-                231,
+                400,
+                310,
                 STUMP_FIELDS,
                 'схема кукси',
               )}
