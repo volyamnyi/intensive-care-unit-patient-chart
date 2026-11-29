@@ -1,16 +1,27 @@
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { UpperLimbStumpDiagram } from '@/pages/prosthetics/process/UpperLimbStumpDiagram';
 
 /**
- * Measurement forms for the «Зняття мірок (з пацієнтом)» step — a pixel-perfect
- * replication of the reference forms (pixel-perfect-forms-main, served at :8080).
+ * Upper-limb measurement blank for «Зняття мірок (з пацієнтом)» — shared by
+ * TP-UL-01 (e0000002) and TP-UL-02 (e0000100), issue #489.
  *
- * Sheet 1 (295×523): full-arm diagram, 5 circumference circles + 5 length squares.
- * Sheet 2 (343×264): epicondyle-detail diagram, 2 squares + 5 circles.
+ * Layout (the reference blank):
+ *  - side selector above the blank (R / L / BILATERAL, exclusive);
+ *  - left tall panel: form1.png + 10 diagram fields;
+ *  - right top panel: new stump schematic + 5 inputs (2 squares + 3 circles),
+ *    a second view of five of the same 7 diagram keys;
+ *  - right bottom panel: form2.png + the same 7 diagram fields as before;
+ *  - four optional millimetre fields below the blank.
+ *
+ * Every graphic panel carries its own inputs. The two right-hand panels share
+ * the 5 overlapping keys, so typing in either view updates both; the
+ * accessible name of the top view carries a «схема кукси» suffix.
  *
  * Transition rule: the step completes when at least MIN_MEASUREMENT_VALUES
  * diagram fields are filled (enforced by the backend validator). The
- * amputation side and the four additional millimetre fields below the blank
- * (issue #488) are optional and never count towards that threshold.
+ * amputation side and the four additional millimetre fields are optional and
+ * never count towards that threshold.
  */
 
 export const MIN_MEASUREMENT_VALUES = 3;
@@ -57,6 +68,12 @@ export const UPPER_LIMB_EXTRA_FIELDS: UpperLimbExtraFieldDef[] = [
   },
 ];
 
+const SIDE_LABELS: Record<UpperLimbSide, string> = {
+  R: 'Права (R)',
+  L: 'Ліва (L)',
+  BILATERAL: 'Білатеральний',
+};
+
 interface MeasurementFieldDef {
   key: string;
   label: string;
@@ -67,19 +84,28 @@ interface MeasurementFieldDef {
   h: number;
 }
 
+/**
+ * Left panel fields (form1.png, 295×523). The array order is the logical
+ * reading order for Tab, not “all circles, then all squares”.
+ */
 const FORM_1_FIELDS: MeasurementFieldDef[] = [
   { key: 'chest_circumference', label: 'Обхват грудей', shape: 'circle', top: 4, left: 23, w: 51, h: 50 },
   { key: 'axilla_circumference', label: 'Обхват пахви', shape: 'circle', top: 111, left: 81, w: 52, h: 50 },
+  { key: 'acromion_to_epicondyle', label: 'Акроміон — надвиросток', shape: 'square', top: 178, left: 23, w: 50, h: 48 },
+  { key: 'axilla_to_epicondyle', label: 'Пахва — надвиросток', shape: 'square', top: 178, left: 223, w: 50, h: 48 },
   { key: 'epicondyle_circumference', label: 'Обхват надвиростків', shape: 'circle', top: 242, left: 81, w: 52, h: 50 },
   { key: 'forearm_circumference', label: 'Обхват передпліччя', shape: 'circle', top: 336, left: 81, w: 52, h: 50 },
-  { key: 'styloid_circumference', label: 'Обхват шилоподібного відростка', shape: 'circle', top: 400, left: 81, w: 52, h: 50 },
-  { key: 'acromion_to_epicondyle', label: 'Акроміон — надвиросток', shape: 'square', top: 178, left: 23, w: 50, h: 48 },
   { key: 'epicondyle_to_thumb_tip', label: 'Надвиросток — кінчик великого пальця', shape: 'square', top: 336, left: 23, w: 50, h: 48 },
-  { key: 'axilla_to_epicondyle', label: 'Пахва — надвиросток', shape: 'square', top: 178, left: 223, w: 50, h: 48 },
   { key: 'epicondyle_to_styloid', label: 'Надвиросток — шилоподібний відросток', shape: 'square', top: 336, left: 223, w: 50, h: 48 },
+  { key: 'styloid_circumference', label: 'Обхват шилоподібного відростка', shape: 'circle', top: 400, left: 81, w: 52, h: 50 },
   { key: 'styloid_to_thumb_tip', label: 'Шилоподібний відросток — кінчик великого пальця', shape: 'square', top: 437, left: 223, w: 50, h: 48 },
 ];
 
+/**
+ * Right-bottom panel fields (form2.png, 343×264) — the same 7 interactive
+ * fields as before the redesign. The top-right panel is a second interactive
+ * view of five of these keys.
+ */
 const FORM_2_FIELDS: MeasurementFieldDef[] = [
   { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 61, left: 66, w: 56, h: 56 },
   { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 61, left: 225, w: 57, h: 56 },
@@ -90,30 +116,46 @@ const FORM_2_FIELDS: MeasurementFieldDef[] = [
   { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 204, left: 125, w: 58, h: 59 },
 ];
 
+/**
+ * Right-top panel — a second interactive view of five FORM_2 keys, positioned
+ * pixel-perfect to the owner's 314×231 crop: two squares + three circles.
+ * Values are shared with FORM_2_FIELDS; the DOM order and accessible names
+ * distinguish the two views. The two remaining FORM_2 circles stay only on the
+ * bottom form (proximal/distal circumference), so no key is lost.
+ */
+const STUMP_FIELDS: MeasurementFieldDef[] = [
+  { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 130, left: 30, w: 45, h: 45 },
+  { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 105, left: 245, w: 50, h: 50 },
+  { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 75, left: 170, w: 50, h: 50 },
+  { key: 'mid_forearm_circumference', label: 'Обхват середньої третини передпліччя', shape: 'circle', top: 125, left: 170, w: 50, h: 50 },
+  { key: 'distal_forearm_circumference', label: 'Дистальний обхват передпліччя', shape: 'circle', top: 175, left: 170, w: 50, h: 50 },
+];
+
+/** Unique keys used by the transition counter (the top view duplicates 5 of them). */
 const ALL_FIELDS = [...FORM_1_FIELDS, ...FORM_2_FIELDS];
 
-const INK = 'oklch(0.32 0.008 260)';
-const ACCENT = 'oklch(0.62 0.13 55)';
+function stringValue(values: Record<string, unknown>, key: string): string {
+  const value = values[key];
+  return typeof value === 'string' ? value : '';
+}
 
-const fieldStyle = (f: MeasurementFieldDef): CSSProperties => ({
-  position: 'absolute',
-  top: f.top,
-  left: f.left,
-  width: f.w,
-  height: f.h,
-  margin: 0,
-  padding: 0,
-  background: 'oklch(1 0 0)',
-  border: `1px solid ${INK}`,
-  color: INK,
-  fontFamily: '"Segoe UI", "Helvetica Neue", Arial, sans-serif',
-  fontSize: 15,
-  lineHeight: '15px',
-  textAlign: 'center',
-  borderRadius: f.shape === 'circle' ? '50%' : 0,
-  outline: 'none',
-  boxSizing: 'border-box',
-});
+function sanitizeNumeric(value: string): string {
+  return value.replace(/[^\d.,]/g, '');
+}
+
+function fieldStyle(f: MeasurementFieldDef, panelW: number, panelH: number): CSSProperties {
+  return {
+    position: 'absolute',
+    top: `${(f.top / panelH) * 100}%`,
+    left: `${(f.left / panelW) * 100}%`,
+    width: `${(f.w / panelW) * 100}%`,
+    height: `${(f.h / panelH) * 100}%`,
+    borderRadius: f.shape === 'circle' ? '50%' : 2,
+    borderColor: 'var(--color-foreground)',
+    fontSize: 'max(11px, 4cqw)',
+    lineHeight: 1,
+  };
+}
 
 /** Number of measurement fields with a non-blank value (transition rule input). */
 export function countFilledMeasurementValues(values: Record<string, unknown>): number {
@@ -132,60 +174,149 @@ export function MeasurementForms({
   onChange: (key: string, value: string) => void;
   disabled?: boolean;
 }) {
-  const renderSheet = (
-    image: string,
-    alt: string,
-    w: number,
-    h: number,
+  const sideGroupId = useId();
+  const rawSide = values[UPPER_LIMB_SIDE_KEY];
+  const selectedSide =
+    typeof rawSide === 'string' && (UPPER_LIMB_SIDES as readonly string[]).includes(rawSide)
+      ? rawSide
+      : '';
+
+  const renderPanel = (
+    background: ReactNode,
+    panelW: number,
+    panelH: number,
     fields: MeasurementFieldDef[],
+    labelSuffix = '',
   ) => (
     <div
-      className="measure-sheet measurement-sheet"
-      style={{ position: 'relative', width: w, height: h, lineHeight: 0 }}
+      className="relative w-full"
+      style={{ containerType: 'inline-size', aspectRatio: `${panelW} / ${panelH}` }}
     >
-      <img src={image} alt={alt} width={w} height={h} draggable={false} />
+      {background}
       {fields.map((f) => (
         <input
-          key={f.key}
+          key={`${labelSuffix}-${f.key}`}
           type="text"
           inputMode="decimal"
-          className="measurement-field"
-          aria-label={f.label}
-          value={(values[f.key] as string) ?? ''}
+          autoComplete="off"
+          className="diagram-input disabled:opacity-60"
+          aria-label={labelSuffix ? `${f.label} (${labelSuffix})` : f.label}
+          title={f.label}
+          value={stringValue(values, f.key)}
           disabled={disabled}
-          onChange={(e) => onChange(f.key, e.target.value.replace(/[^\d.,]/g, ''))}
-          style={fieldStyle(f)}
+          onChange={(e) => onChange(f.key, sanitizeNumeric(e.target.value))}
+          style={fieldStyle(f, panelW, panelH)}
         />
       ))}
     </div>
   );
 
   return (
-    <div className="flex flex-col items-start gap-8 md:flex-row md:gap-10">
-      <style>{`
-        .measurement-field:focus {
-          border-color: ${ACCENT} !important;
-          box-shadow: 0 0 0 1px ${ACCENT};
-        }
-      `}</style>
-      {renderSheet(
-        '/measurement/form1.png',
-        'Схема вимірювання руки: кола обхватів та квадрати довжин',
-        295,
-        523,
-        FORM_1_FIELDS,
-      )}
+    <div className="mx-auto w-full max-w-[720px] space-y-3">
       <div
-        aria-hidden="true"
-        className="h-px w-full bg-border md:h-auto md:w-px md:self-stretch"
-      />
-      {renderSheet(
-        '/measurement/form2.png',
-        'Схема вимірювання ділянки надвиростків',
-        343,
-        264,
-        FORM_2_FIELDS,
-      )}
+        role="group"
+        aria-label="Сторона ампутації"
+        className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
+      >
+        <span className="text-sm font-medium text-foreground">Сторона:</span>
+        {UPPER_LIMB_SIDES.map((code) => {
+          const id = `${sideGroupId}-${code}`;
+          return (
+            <label
+              key={code}
+              htmlFor={id}
+              className={`flex items-center gap-2 text-sm text-foreground ${
+                disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+              }`}
+            >
+              <Checkbox
+                id={id}
+                checked={selectedSide === code}
+                onCheckedChange={(checked) =>
+                  onChange(UPPER_LIMB_SIDE_KEY, checked === true ? code : '')
+                }
+                disabled={disabled}
+                className="border-foreground/40"
+              />
+              <span>{SIDE_LABELS[code]}</span>
+            </label>
+          );
+        })}
+      </div>
+
+      <section
+        aria-label="Бланк замірів передпліччя"
+        className="overflow-hidden rounded-lg border border-border bg-card"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,295fr)_minmax(0,343fr)]">
+          <div
+            data-testid="upper-limb-form1-panel"
+            className="border-b border-border md:border-r md:border-b-0"
+          >
+            {renderPanel(
+              <img
+                src="/measurement/form1.png"
+                alt="Схема вимірювання руки: кола обхватів та квадрати довжин"
+                className="block h-full w-full select-none"
+                draggable={false}
+              />,
+              295,
+              523,
+              FORM_1_FIELDS,
+            )}
+          </div>
+          <div className="grid grid-rows-2">
+            <div
+              data-testid="upper-limb-stump-panel"
+              className="border-b border-border"
+            >
+              {renderPanel(
+                <UpperLimbStumpDiagram className="pointer-events-none absolute inset-0 h-full w-full text-foreground/75" />,
+                314,
+                231,
+                STUMP_FIELDS,
+                'схема кукси',
+              )}
+            </div>
+            <div data-testid="upper-limb-form2-panel" className="relative bg-card">
+              {renderPanel(
+                <img
+                  src="/measurement/form2.png"
+                  alt="Схема контролю надвиростків на гіпсі"
+                  className="block h-full w-full object-contain"
+                  draggable={false}
+                />,
+                343,
+                264,
+                FORM_2_FIELDS,
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="space-y-2">
+        <p className="text-xs text-muted-foreground">Усі чотири поля — у міліметрах (мм).</p>
+        {UPPER_LIMB_EXTRA_FIELDS.map((field) => (
+          <label
+            key={field.key}
+            className="flex flex-col gap-1 sm:flex-row sm:items-end sm:gap-3"
+          >
+            <span className="shrink-0 text-sm text-foreground">{field.label}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label={field.label}
+              title={field.label}
+              value={stringValue(values, field.key)}
+              disabled={disabled}
+              onChange={(e) => onChange(field.key, sanitizeNumeric(e.target.value))}
+              className="w-full border-0 border-b border-foreground/40 bg-transparent px-1 py-1 text-sm outline-none transition-colors focus:border-ring disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-0 sm:flex-1"
+            />
+          </label>
+        ))}
+      </div>
     </div>
   );
 }

@@ -95,9 +95,10 @@ const PPE_MEASUREMENT_GLOVES_LABEL = 'Нестерильні оглядові н
 // with any (including zero) filled values; the «Стегно R/L» pair rule is gone.
 const LOWER_LIMB_MEASUREMENT_STEP_ID = LOWER_LIMB_STEP_ID;
 
-// TP-UL-02 measurement step (issue #464): the same 17-field diagram form
-// (MeasurementForms.tsx) is reused for the upper-limb blank. ≥3 rule is
-// enforced by the backend validator (#463); PPE is informational only.
+// TP-UL-02 measurement step (issues #464/#489): the shared upper-limb blank
+// (MeasurementForms.tsx) now renders a three-panel form, the amputation side
+// and four millimetre fields. ≥3 diagram values are enforced by the backend
+// validator (#463/#488); PPE is informational only.
 const UPPER_LIMB_MEASUREMENT_STEP_ID = 'e0000100-0000-0000-0000-000000000100';
 const UPPER_LIMB_REVIEW_STEP_ID = 'e0000104-0000-0000-0000-000000000104';
 
@@ -263,10 +264,12 @@ function renderElements(
   errors: Record<string, string>,
 ) {
   const out: React.ReactNode[] = [];
-  // The «Зняття мірок (з пацієнтом)» step renders the pixel-perfect measurement
-  // forms (two anatomical diagrams in a single row). They are data-entry fields
-  // whose values are stored under the element keys, gated by the backend
-  // «min 3 filled measurements» rule.
+  // The «Зняття мірок (з пацієнтом)» step renders the shared three-panel
+  // upper-limb blank (left arm diagram with 10 inputs, new stump view with 5
+  // inputs, epicondyle form with its original 7 inputs) plus the side selector
+  // and four millimetre fields (#489). The two right views share the same 7
+  // keys. Values are gated by the backend «min 3 diagram measurements» rule
+  // (#488).
   if (stepId === 'e0000002-0000-0000-0000-000000000002') {
     const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE');
     if (stepMessage) {
