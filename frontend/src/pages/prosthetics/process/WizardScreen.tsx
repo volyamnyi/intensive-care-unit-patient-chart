@@ -344,7 +344,9 @@ function renderElements(
     );
     return out;
   }
-  // TP-UL-02 measurement step (issue #464): reuse the 17-field diagram form.
+  // TP-UL-02 measurement step (issue #464): reuse the upper-limb blank —
+  // 17 diagram keys across three panels plus the side selector and 4 mm fields
+  // (#488/#489).
   if (stepId === UPPER_LIMB_MEASUREMENT_STEP_ID) {
     const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE');
     if (stepMessage) {

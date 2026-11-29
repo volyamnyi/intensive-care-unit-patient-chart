@@ -90,10 +90,12 @@ public class FlowInstanceService {
     private static final UUID LOWER_LIMB_MEASUREMENT_STEP_ID = UUID.fromString("e0000020-0000-0000-0000-000000000020");
 
     /**
-     * TP-UL-02 measurement step (issue #463, prosth/039): the 17-field
-     * diagram form (MeasurementForms.tsx). Its values are submitted as
-     * frontend-defined keys (not DB elements), so the ≥3 rule and the
-     * approved-value type checks apply strictly here, and only here.
+     * TP-UL-02 measurement step (issue #463, prosth/039): the upper-limb
+     * measurement blank (MeasurementForms.tsx) — 17 diagram keys across three
+     * panels, plus the optional side selector and four millimetre fields
+     * (#488). Diagram values are submitted as frontend-defined keys (not DB
+     * elements), so the ≥3 rule and the approved-value type checks apply
+     * strictly here, and only here.
      */
     private static final UUID UPPER_LIMB_MEASUREMENT_STEP_ID = UUID.fromString("e0000100-0000-0000-0000-000000000100");
 

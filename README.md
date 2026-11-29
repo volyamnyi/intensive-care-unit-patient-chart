@@ -56,7 +56,7 @@
 ### For Prosthetists / Prosthetics Administrators
 - **Prosthetics Dashboard** — View own flow instances with status filters (Active, Paused, Completed, Failed)
 - **Setup Wizard** — Patient search (from local mock DB) → Order selection → Order review (recipe PDF) → Template selection → Instance creation
-- **Execution Wizard** — Step-by-step guided workflow with validation (measurements, anamnesis, manufacturing, file uploads)
+- **Execution Wizard** — Step-by-step guided workflow with validation (measurements, anamnesis, manufacturing, file uploads). The upper-limb measurement step (`TP-UL-01` / `TP-UL-02`) is a three-panel blank: 10 fields on the left diagram, 5 on the top-right stump schematic (2 squares + 3 circles, a second view of 5 of the same keys), 7 on the bottom-right diagram — 22 inputs over 17 unique keys — plus an exclusive R / L / BILATERAL side selector and 4 optional millimetre fields. At least 3 diagram values are required; `TP-UL-01` additionally keeps its PPE gate
 - **Pause/Resume** — Timer-aware pausing with categorized reasons (operative intervention, VLC passing, went abroad, reamputation)
 - **Failure Handling** — Failure snapshot capture (allowlisted category, description, attachments); FAILED is terminal (no replacement)
 - **PDF Reports** — Recipe PDF (order review), Instance PDF (Done screen), Failure PDF (Failed screen)
@@ -399,6 +399,9 @@ java -jar app/target/app-*.jar
 | `GET` | `/api/admin/drug-interactions?severity&query&page&size` | Administrator | Browse the interaction dataset: summary + drugs[] + paged pairs (#305) |
 
 ### Prosthetics Manufacturing (Виробництво протезів)
+
+> Upper-limb measurement blank (`TP-UL-01` / `TP-UL-02`) — field contract, panel mapping, units, storage and PDF labels: [`docs/Upper-Limb-Measurement-Form.md`](docs/Upper-Limb-Measurement-Form.md). There are no dedicated endpoints: step values go through `POST .../step-executions/{id}/complete` and come back in `priorStepValues`.
+
 | Method | URL | Auth | Description |
 |---|---|---|---|
 | `GET` | `/api/prosthesis-manufacturing/patients` | PROSTHETIST, PROSTHETICS_ADMIN | Search patients |
@@ -525,7 +528,7 @@ icu-patient-chart/
 │       ├── services/           # AuthContext
 │       ├── layouts/            # Doctor, Nurse, Global layouts
 │       ├── lib/ utils/         # shared helpers (clinicalRanges, errorMessage)
-  │   └── test/               # Vitest tests (112 files)
+  │   └── test/               # Vitest tests (143 files)
 ├── tests/                      # Playwright E2E (105 spec files, 10 projects)
 │   ├── playwright.config.ts
 │   ├── pages/                  # Page objects (7)
@@ -558,12 +561,12 @@ icu-patient-chart/
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | Oxlint |
 | `npx tsc --noEmit` | Type-check without build |
-| `npm t` | Run Vitest tests (1083 across 112 files) |
+| `npm t` | Run Vitest tests (1225 across 143 files) |
 
 #### E2E Tests (`cd tests`)
 | Command | Action |
 |---|---|
-| `npx playwright test` | Run all E2E tests (106 files: 105 specs + auth setup, 502 tests) |
+| `npx playwright test` | Run all E2E tests (111 files: 110 configured specs + auth setup, 537 tests) |
 | `npx playwright test --project=doctor-chromium --project=hod-chromium --workers=1` | Run only doctor + HOD tests |
 | `npx playwright test --ui` | Run with Playwright UI mode |
 | `npx playwright test --list` | List tests |
@@ -587,8 +590,8 @@ CI jobs run in parallel when triggered; if any fails, fix and repeat until every
 ### Testing Summary
 - **Backend tests**: 255 test files across the multi-module reactor — common (66) + icu-chart (96) + medication-sheet (32) + prosthesis-manufacturing (59) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
 - **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1083 tests (112 files) — includes responsive + prosthetics suites
-- **E2E Playwright tests**: 106 files (502 tests: 105 specs + auth setup), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
+- **Frontend Vitest tests**: 1225 tests (143 files) — includes responsive + prosthetics suites
+- **E2E Playwright tests**: 111 files (537 tests: 110 configured specs + auth setup), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 
 ### Resolved Issues (from exploratory testing — #71-#74)
