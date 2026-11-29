@@ -13,6 +13,27 @@ import { testUser } from './test-users';
 const BASE = 'http://localhost:8085/api/prosthesis-manufacturing';
 const AUTH = 'http://localhost:8085/api/auth/login';
 
+/**
+ * Upper-limb wizard steps are preceded by a standalone PPE screen (photos +
+ * «Готово»); the step card is not rendered until it is confirmed. No-op for
+ * every other route/template. Call it after opening the wizard and before
+ * touching step fields.
+ */
+export async function dismissPpeScreen(page: Page, waitMs = 0): Promise<boolean> {
+  const screen = page.getByTestId('ppe-screen');
+  if (waitMs > 0) {
+    await screen
+      .first()
+      .waitFor({ state: 'visible', timeout: waitMs })
+      .catch(() => undefined);
+  }
+  if ((await screen.count()) === 0) return false;
+  if (!(await screen.first().isVisible().catch(() => false))) return false;
+  await page.getByRole('button', { name: 'Готово', exact: true }).click();
+  await expect(screen).toHaveCount(0);
+  return true;
+}
+
 const UL01_MEASUREMENT_STEP = 'e0000002-0000-0000-0000-000000000002';
 const UL02_MEASUREMENT_STEP = 'e0000100-0000-0000-0000-000000000100';
 

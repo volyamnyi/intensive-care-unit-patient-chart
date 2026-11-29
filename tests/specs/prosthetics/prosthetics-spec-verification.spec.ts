@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { mkdirSync, existsSync, writeFileSync, appendFileSync } from 'fs';
-import { completeInstanceViaApi } from '../../helpers/prosthetics-flow';
+import { completeInstanceViaApi, dismissPpeScreen } from '../../helpers/prosthetics-flow';
 import { testUser } from '../../helpers/test-users';
 
 // ============== CONFIGURATION ==============
@@ -900,6 +900,10 @@ const currentUrl = page.url();
 
 // ============== HELPER: Fill Required Fields ==============
 async function fillRequiredFields(page: Page) {
+  // Upper-limb steps sit behind a standalone PPE screen (photos + «Готово»):
+  // confirm it first, otherwise the step fields are not rendered at all.
+  await dismissPpeScreen(page);
+
   // Fill measurement form fields first (inputmode=decimal, sanitized to digits) —
   // the «Зняття мірок (з пацієнтом)» step needs ≥3 non-blank values to advance.
   const measurementInputs = page.locator('input.measurement-field:visible, input[inputmode="decimal"]:visible');

@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import {
   completeCurrentStepViaApi,
   createInstanceForTemplate,
+  dismissPpeScreen,
 } from '../../helpers/prosthetics-flow';
 import { headersFor, login, PROSTH, terminateInstance } from '../../helpers/tp-ll-02-flow';
 import { testUser } from '../../helpers/test-users';
@@ -51,9 +52,33 @@ async function savedValues(
   return JSON.parse(raw);
 }
 
-async function openWizard(page: Page, instanceId: string) {
+/**
+ * Waits for the current wizard step to settle: either the standalone PPE screen
+ * or the measurement blank. Confirms the PPE screen when it is shown, so the
+ * caller always ends up on the step itself.
+ */
+async function awaitMeasurementStep(page: Page): Promise<boolean> {
+  const screen = page.getByTestId('ppe-screen');
+  const blank = page.getByTestId('upper-limb-side-group');
+  await expect(screen.or(blank).first()).toBeVisible({ timeout: 20000 });
+  const shown = (await screen.count()) > 0;
+  if (shown) {
+    await expect(screen).toHaveCount(1);
+    await page.getByRole('button', { name: 'Готово', exact: true }).click();
+    await expect(screen).toHaveCount(0);
+  }
+  await expect(blank).toBeVisible({ timeout: 20000 });
+  return shown;
+}
+
+/**
+ * Opens the wizard and skips the standalone PPE screen (upper-limb steps are
+ * preceded by it; the step card is not rendered until «Готово» is pressed).
+ * Returns whether a PPE screen was shown, so callers can assert the gate.
+ */
+async function openWizard(page: Page, instanceId: string): Promise<boolean> {
   await page.goto(`/prosthetics/process/${instanceId}/wizard`);
-  await expect(page.getByTestId('upper-limb-side-group')).toBeVisible({ timeout: 20000 });
+  return awaitMeasurementStep(page);
 }
 
 async function expectBlankPanels(page: Page) {
@@ -72,7 +97,7 @@ async function expectBlankPanels(page: Page) {
   }
 }
 
-async function fillMeasurement(page: Page, withPpe: boolean) {
+async function fillMeasurement(page: Page) {
   await page.getByRole('checkbox', { name: 'Права (R)' }).click();
   await page.getByLabel('Обхват грудей', { exact: true }).fill('95');
   await page.getByLabel('Обхват пахви', { exact: true }).fill('35');
@@ -85,13 +110,6 @@ async function fillMeasurement(page: Page, withPpe: boolean) {
 
   for (const field of EXTRA_FIELDS) {
     await page.getByLabel(field.label, { exact: true }).fill(field.value);
-  }
-
-  if (withPpe) {
-    const ppeRow = page
-      .locator('label', { hasText: 'Нестерильні оглядові нітрилові рукавички' })
-      .first();
-    await ppeRow.getByRole('checkbox').click();
   }
 }
 
@@ -114,7 +132,11 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
   test('UL-02: structure, exclusive side and responsive layout', async ({ page, request }) => {
     ul02InstanceId = await createInstanceForTemplate(request, 'TP-UL-02');
     created.push(ul02InstanceId);
-    await openWizard(page, ul02InstanceId);
+    const ppeShown = await openWizard(page, ul02InstanceId);
+
+    // Upper-limb steps are preceded by the standalone PPE screen: the nitrile
+    // photo is shown before the step, and the step card only follows «Готово».
+    expect(ppeShown).toBe(true);
 
     await expect(page.getByRole('group', { name: 'Сторона ампутації' })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Права (R)' })).toBeVisible();
@@ -144,6 +166,16 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
 
     for (const width of [360, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      // Crossing the 640px breakpoint swaps ProcessLayout trees, which remounts
+      // the wizard (and drops its local state). Wait for the tree swap to settle
+      // before touching the step, then confirm the PPE screen if it reappeared.
+      const mobileNav = page.getByRole('navigation', { name: 'Навігація процесу' });
+      if (width < 640) {
+        await expect(mobileNav).toBeVisible({ timeout: 15000 });
+      } else {
+        await expect(mobileNav).toHaveCount(0, { timeout: 15000 });
+      }
+      await awaitMeasurementStep(page);
       await expect(page.getByTestId('upper-limb-side-group')).toBeVisible();
       for (const field of EXTRA_FIELDS) {
         await expect(page.getByLabel(field.label, { exact: true })).toBeVisible();
@@ -161,7 +193,7 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
   }) => {
     const headers = await authHeaders(request);
     await openWizard(page, ul02InstanceId);
-    await fillMeasurement(page, false);
+    await fillMeasurement(page);
 
     const completeResponse = page.waitForResponse(
       (response) =>
@@ -212,6 +244,7 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     await expect(page.getByText(/Виготовлення гіпсового позитива/).first()).toBeVisible({
       timeout: 20000,
     });
+    await dismissPpeScreen(page, 3000);
     const positiveRow = page
       .locator('label', { hasText: 'Гіпсовий позитив виготовлено' })
       .first();
@@ -224,7 +257,14 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     ]) {
       await page.getByRole('button', { name: /Попередній/ }).click();
       await expect(page.getByText(stepName).first()).toBeVisible({ timeout: 20000 });
+      // Re-entering a step shows its PPE screen again before the card (the step
+      // values are restored behind it).
+      await dismissPpeScreen(page, 3000);
     }
+
+    // The last hop lands on the measurement step; make sure its PPE screen is
+    // confirmed before asserting the restored blank.
+    await awaitMeasurementStep(page);
 
     await expect(page.getByRole('checkbox', { name: 'Права (R)' })).toHaveAttribute(
       'aria-checked',
@@ -243,28 +283,35 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     expect(bytes.subarray(0, 4).toString()).toBe('%PDF');
   });
 
-  test('UL-01: same blank, PPE gate and persistence', async ({ page, request }) => {
+  test('UL-01: standalone PPE screen, same blank and persistence', async ({ page, request }) => {
     const instanceId = await createInstanceForTemplate(request, 'TP-UL-01');
     created.push(instanceId);
-    await openWizard(page, instanceId);
-    await expect(page.getByText('ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ').first()).toBeVisible();
+
+    // The PPE screen is shown BEFORE the step, outside the step card: the
+    // photo and «Готово», no step fields, no acknowledgment checkbox.
+    await page.goto(`/prosthetics/process/${instanceId}/wizard`);
+    const ppeScreen = page.getByTestId('ppe-screen');
+    await expect(ppeScreen).toBeVisible({ timeout: 20000 });
+    await expect(ppeScreen.getByText('Перевірте все необхідне').first()).toBeVisible();
+    await expect(
+      ppeScreen.getByAltText(/нестерильні оглядові нітрилові рукавички/i),
+    ).toBeVisible();
+    await expect(
+      ppeScreen.getByText('Нестерильні оглядові нітрилові рукавички').first(),
+    ).toBeVisible();
+    await expect(page.getByTestId('upper-limb-form1-panel')).toHaveCount(0);
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Готово', exact: true }).click();
+    await expect(ppeScreen).toHaveCount(0);
     await expectBlankPanels(page);
+    // The acknowledgment checkbox is gone from the step card.
+    await expect(
+      page.getByRole('checkbox', { name: /Нестерильні оглядові нітрилові рукавички/ }),
+    ).toHaveCount(0);
 
     const completeButton = page.getByRole('button', { name: 'Готово →' });
-    // The wizard shows the validation alert on the first attempt and blocks
-    // the POST; after it is touched, the CTA becomes disabled while ЗІЗ is
-    // missing.
-    await completeButton.click();
-    await expect(page.getByText(/Заповніть обов/).first()).toBeVisible();
-    await expect(completeButton).toBeDisabled();
-
-    await fillMeasurement(page, false);
-    await expect(completeButton).toBeDisabled();
-
-    const ppeRow = page
-      .locator('label', { hasText: 'Нестерильні оглядові нітрилові рукавички' })
-      .first();
-    await ppeRow.getByRole('checkbox').click();
+    await fillMeasurement(page);
     await expect(completeButton).toBeEnabled();
 
     const completeResponse = page.waitForResponse(

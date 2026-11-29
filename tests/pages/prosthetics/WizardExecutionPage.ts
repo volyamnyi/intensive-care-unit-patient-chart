@@ -280,6 +280,15 @@ export class WizardExecutionPage {
 
   async executeCurrentStep(): Promise<boolean> {
     let interacted = false;
+
+    // Upper-limb steps are preceded by the standalone PPE screen. Confirm it
+    // so the step fields exist at all (no-op on every other route).
+    const ppeScreen = this.page.getByTestId('ppe-screen');
+    if ((await ppeScreen.count()) > 0 && (await ppeScreen.first().isVisible().catch(() => false))) {
+      await this.page.getByRole('button', { name: 'Готово', exact: true }).click();
+      await expect(ppeScreen).toHaveCount(0);
+      interacted = true;
+    }
     
     // Fill measurement form fields (inputmode=decimal, sanitized to digits) —
     // the «Зняття мірок» step needs ≥3 non-blank values to advance.

@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
-  ArrowRight,
   Camera,
   Check,
   CircleAlert,
@@ -26,7 +25,6 @@ import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
@@ -59,7 +57,20 @@ import { FAILURE_CATEGORIES } from '@/prosthetics/failureCategories';
 import { ALLOWED_RETURN_STAGE_IDS, ALLOWED_RETURN_STAGE_LABELS } from '@/prosthetics/types';
 import StepNoteAttachments from '@/components/prosthetics/StepNoteAttachments';
 import PpeNoticeBanner from '@/components/prosthetics/PpeNoticeBanner';
+import PpeScreen from '@/components/prosthetics/PpeScreen';
 import { getPpeNotices } from '@/prosthetics/ppeNotices';
+import {
+  ppeDisplayLabel,
+  ppeGroupHeader,
+  PPE_IMAGE_BY_LABEL,
+  PPE_ALT_BY_LABEL,
+  isPpeCheckbox,
+  resolvePpeScreen,
+  UL01_MEASUREMENT_STEP_ID,
+  PPE_MEASUREMENT_GLOVES_KEY,
+  PPE_MEASUREMENT_GLOVES_LABEL,
+  type PpeScreenPlan,
+} from '@/prosthetics/ppeScreen';
 import {
   isSoftLinerComboAllowed,
   NOT_REQUIRED_SOFT_LINER_KEY,
@@ -86,9 +97,7 @@ const PAUSE_OPTIONS: { value: PauseCategory; label: string }[] = [
 
 // The «Зняття мірок (з пацієнтом)» step renders its ЗІЗ confirmation as a
 // hardcoded wizard field (not a DB element), so it is validated explicitly.
-const MEASUREMENT_STEP_ID = 'e0000002-0000-0000-0000-000000000002';
-const PPE_MEASUREMENT_GLOVES_KEY = 'ppe-measurement-non-sterile-gloves';
-const PPE_MEASUREMENT_GLOVES_LABEL = 'Нестерильні оглядові нітрилові рукавички';
+const MEASUREMENT_STEP_ID = UL01_MEASUREMENT_STEP_ID;
 
 // Lower-limb measurement (TP-LL-02, stage 1 step 1) — adapted from
 // measurement-master (reference at :8080). The step is fully optional
@@ -112,67 +121,10 @@ const STEP_TYPE_LABEL: Record<string, string> = {
   COMPOSITE: 'комплексний',
 };
 // Stage-1 and stage-3 steps contain a run of CHECKBOX elements whose labels are
-// prefixed with «Засоби індивідуального захисту: …». They are grouped into a
-// single PPE panel with an illustrative image. The data label (full prefix) is
-// preserved for grouping + image lookup; the display label is the short name.
-
-const PPE_LABEL = 'Засоби індивідуального захисту';
-const PPE_LABEL_LEGACY = 'Засоби індивідуального захисту:';
-const PPE_LABEL_PREFIX = 'Засоби індивідуального захисту:';
-const isPpeCheckbox = (label: string): boolean =>
-  label === PPE_LABEL_LEGACY || label.startsWith(PPE_LABEL_PREFIX);
-
-// Stage-3 PPE items display under their short names; the «Засоби індивідуального
-// захисту: …» prefix is already conveyed by the PPE group header.
-const PPE_SHORT_LABELS: Record<string, string> = {
-  'Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички':
-    'Нестерильні оглядові нітрилові рукавички',
-  'Засоби індивідуального захисту: захисні окуляри': 'Захисні окуляри',
-  'Засоби індивідуального захисту: респіратор': 'Респіратор',
-  'Засоби індивідуального захисту: захисні навушники': 'Захисні навушники',
-  'Засоби індивідуального захисту: латексні рукавички підвищеної міцності':
-    'Латексні рукавички підвищеної міцності',
-  'Засоби індивідуального захисту: м’які тканинні терморукавиці':
-    'М’які тканинні терморукавиці',
-};
-const ppeDisplayLabel = (label: string): string =>
-  PPE_SHORT_LABELS[label] ?? (label === PPE_LABEL_LEGACY ? PPE_LABEL : label);
-
-// PPE panel header text. Stage 3 (thermoforming) uses a dedicated header
-// («Обробка гільзи засоби індивідуального захисту»); all other stages keep
-// the shared default.
-const PPE_GROUP_HEADER_DEFAULT = 'Засоби індивідуального захисту';
-const PPE_GROUP_HEADER_BY_STAGE: Record<string, string> = {
-  'd0000005-0000-0000-0000-000000000005': 'Обробка гільзи засоби індивідуального захисту',
-};
-const ppeGroupHeader = (stageId?: string): string =>
-  (stageId && PPE_GROUP_HEADER_BY_STAGE[stageId]) || PPE_GROUP_HEADER_DEFAULT;
-
-const PPE_IMAGE_BY_LABEL: Record<string, string | undefined> = {
-  [PPE_LABEL]: '/ppe/non-sterile_gloves.png',
-  [PPE_LABEL_LEGACY]: '/ppe/non-sterile_gloves.png',
-  'Засоби індивідуального захисту: захисні окуляри': '/ppe/goggles_resp_ears.png',
-  'Засоби індивідуального захисту: респіратор': '/ppe/goggles_resp_ears.png',
-  'Засоби індивідуального захисту: захисні навушники': '/ppe/goggles_resp_ears.png',
-  'Засоби індивідуального захисту: латексні рукавички підвищеної міцності':
-    '/ppe/latex_thermal_gloves.png',
-  'Засоби індивідуального захисту: м’які тканинні терморукавиці':
-    '/ppe/latex_thermal_gloves.png',
-};
-
-const PPE_ALT_BY_LABEL: Record<string, string> = {
-  [PPE_LABEL]: 'Засоби індивідуального захисту (рукавички)',
-  [PPE_LABEL_LEGACY]: 'Засоби індивідуального захисту (рукавички)',
-  'Засоби індивідуального захисту: захисні окуляри':
-    'Засоби індивідуального захисту: респіратор із захисним екраном (захисні окуляри, респіратор)',
-  'Засоби індивідуального захисту: респіратор': 'Засоби індивідуального захисту: респіратор',
-  'Засоби індивідуального захисту: захисні навушники':
-    'Засоби індивідуального захисту: захисні навушники',
-  'Засоби індивідуального захисту: латексні рукавички підвищеної міцності':
-    'Латексні рукавички підвищеної міцності на руках медичної працівниці',
-  'Засоби індивідуального захисту: м’які тканинні терморукавиці':
-    'М’які тканинні терморукавиці на руках медичної працівниці',
-};
+// prefixed with «Засоби індивідуального захисту: …». For the upper-limb routes
+// they are acknowledged on the standalone PPE screen before the step
+// (`prosthetics/ppeScreen.ts`); for every other route they stay a grouped
+// checklist panel inside the step.
 
 // A checkbox row whose ENTIRE surface toggles the checkbox: the row itself is
 // a <label htmlFor>, so native label activation covers the padding/gap/text
@@ -263,16 +215,15 @@ function renderElements(
   onChange: (id: string, value: unknown) => void,
   onUpload: (file: File) => void,
   errors: Record<string, string>,
+  hiddenElementIds?: ReadonlySet<string>,
 ) {
   const out: React.ReactNode[] = [];
-  // The «Зняття мірок (з пацієнтом)» step renders the shared three-panel
-  // upper-limb blank (left arm diagram with 10 inputs, new stump view with 5
-  // inputs, epicondyle form with its original 7 inputs) plus the side selector
-  // and four millimetre fields (#489). The two right views share the same 7
-  // keys. Values are gated by the backend «min 3 diagram measurements» rule
-  // (#488).
+  // Elements already covered by the standalone PPE screen (`ppeScreen.ts`) are
+  // not rendered inside the step card — the owner wants the PPE photos and the
+  // acknowledgment to live on their own screen before the step.
+  const isVisible = (id: string) => !hiddenElementIds?.has(id);
   if (stepId === 'e0000002-0000-0000-0000-000000000002') {
-    const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE');
+    const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE' && isVisible(el.id));
     if (stepMessage) {
       out.push(
         <p
@@ -283,45 +234,6 @@ function renderElements(
         </p>,
       );
     }
-    out.push(
-      <div key="ppe-measurement" className="space-y-5 rounded-xl border bg-muted/40 p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Перед вимірюванням підтвердіть засоби індивідуального захисту.
-        </p>
-        <Separator />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <div className="flex flex-col gap-1.5">
-            <CheckboxRow
-              id={PPE_MEASUREMENT_GLOVES_KEY}
-              checked={values[PPE_MEASUREMENT_GLOVES_KEY] === true}
-              onChange={(c) => onChange(PPE_MEASUREMENT_GLOVES_KEY, c)}
-              className={
-                errors[PPE_MEASUREMENT_GLOVES_KEY] ? 'border-destructive ring-1 ring-destructive' : ''
-              }
-            >
-              {PPE_MEASUREMENT_GLOVES_LABEL}
-            </CheckboxRow>
-            {errors[PPE_MEASUREMENT_GLOVES_KEY] && (
-              <p className="px-1 text-xs text-destructive">{errors[PPE_MEASUREMENT_GLOVES_KEY]}</p>
-            )}
-          </div>
-          <div className="flex items-center justify-center">
-            <ArrowRight className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-        </div>
-      </div>,
-    );
     out.push(
       <MeasurementForms
         key="measurement-forms"
@@ -348,7 +260,7 @@ function renderElements(
   // 17 diagram keys across three panels plus the side selector and 4 mm fields
   // (#488/#489).
   if (stepId === UPPER_LIMB_MEASUREMENT_STEP_ID) {
-    const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE');
+    const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE' && isVisible(el.id));
     if (stepMessage) {
       out.push(
         <p
@@ -512,83 +424,6 @@ function renderElements(
   if (stepId === 'e0000041-0000-0000-0000-000000000001') {
     out.push(
       <div key="thermoforming-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">5І5</Badge>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="space-y-3 rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium">Обробка гільзи</p>
-            <p className="text-xs text-muted-foreground">Засоби індивідуального захисту:</p>
-            <div className="space-y-2">
-              <CheckboxRow
-                id="thermoforming-goggles"
-                checked={values['f0000044-0000-0000-0000-000000000001'] === true}
-                onChange={(c) => onChange('f0000044-0000-0000-0000-000000000001', c)}
-                variant="muted"
-              >
-                Захисні окуляри
-              </CheckboxRow>
-              <CheckboxRow
-                id="thermoforming-respirator"
-                checked={values['f0000045-0000-0000-0000-000000000001'] === true}
-                onChange={(c) => onChange('f0000045-0000-0000-0000-000000000001', c)}
-                variant="muted"
-              >
-                Респіратор
-              </CheckboxRow>
-              <CheckboxRow
-                id="thermoforming-earmuffs"
-                checked={values['f0000046-0000-0000-0000-000000000001'] === true}
-                onChange={(c) => onChange('f0000046-0000-0000-0000-000000000001', c)}
-                variant="muted"
-              >
-                Захисні навушники
-              </CheckboxRow>
-            </div>
-            <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-              <img
-                src="/ppe/goggles_resp_ears.png"
-                alt="Засоби індивідуального захисту: захисні окуляри, респіратор, захисні навушники"
-                className="h-56 w-auto rounded-lg object-contain md:h-64"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium">Термоформування</p>
-            <p className="text-xs text-muted-foreground">Засоби індивідуального захисту:</p>
-            <div className="space-y-2">
-              <CheckboxRow
-                id="thermoforming-latex-gloves"
-                checked={values['f0000047-0000-0000-0000-000000000001'] === true}
-                onChange={(c) => onChange('f0000047-0000-0000-0000-000000000001', c)}
-                variant="muted"
-              >
-                Латексні рукавички підвищеної міцності
-              </CheckboxRow>
-              <CheckboxRow
-                id="thermoforming-thermal-gloves"
-                checked={values['f0000048-0000-0000-0000-000000000001'] === true}
-                onChange={(c) => onChange('f0000048-0000-0000-0000-000000000001', c)}
-                variant="muted"
-              >
-                М’які тканинні терморукавиці
-              </CheckboxRow>
-            </div>
-            <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-              <img
-                src="/ppe/latex_thermal_gloves.png"
-                alt="Засоби індивідуального захисту: латексні рукавички підвищеної міцності, м'які тканинні терморукавиці"
-                className="h-56 w-auto rounded-lg object-contain md:h-64"
-              />
-            </div>
-          </div>
-        </div>
-
-        <Separator />
-
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
@@ -617,83 +452,6 @@ function renderElements(
   if (stepId === 'e0000069-0000-0000-0000-000000000009') {
     out.push(
       <div key="inner-sleeve-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">5І5</Badge>
-        </div>
-
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="space-y-3 rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium">Обробка гільзи</p>
-            <p className="text-xs text-muted-foreground">Засоби індивідуального захисту:</p>
-            <div className="space-y-2">
-              <CheckboxRow
-                id="inner-sleeve-goggles"
-                checked={values['f0000071-0000-0000-0000-000000000011'] === true}
-                onChange={(c) => onChange('f0000071-0000-0000-0000-000000000011', c)}
-                variant="muted"
-              >
-                Захисні окуляри
-              </CheckboxRow>
-              <CheckboxRow
-                id="inner-sleeve-respirator"
-                checked={values['f0000072-0000-0000-0000-000000000012'] === true}
-                onChange={(c) => onChange('f0000072-0000-0000-0000-000000000012', c)}
-                variant="muted"
-              >
-                Респіратор
-              </CheckboxRow>
-              <CheckboxRow
-                id="inner-sleeve-earmuffs"
-                checked={values['f0000073-0000-0000-0000-000000000013'] === true}
-                onChange={(c) => onChange('f0000073-0000-0000-0000-000000000013', c)}
-                variant="muted"
-              >
-                Захисні навушники
-              </CheckboxRow>
-            </div>
-            <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-              <img
-                src="/ppe/goggles_resp_ears.png"
-                alt="Засоби індивідуального захисту: захисні окуляри, респіратор, захисні навушники"
-                className="h-56 w-auto rounded-lg object-contain md:h-64"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-lg border bg-card p-4">
-            <p className="text-sm font-medium">Термоформування</p>
-            <p className="text-xs text-muted-foreground">Засоби індивідуального захисту:</p>
-            <div className="space-y-2">
-              <CheckboxRow
-                id="inner-sleeve-latex-gloves"
-                checked={values['f0000074-0000-0000-0000-000000000014'] === true}
-                onChange={(c) => onChange('f0000074-0000-0000-0000-000000000014', c)}
-                variant="muted"
-              >
-                Латексні рукавички підвищеної міцності
-              </CheckboxRow>
-              <CheckboxRow
-                id="inner-sleeve-thermal-gloves"
-                checked={values['f0000075-0000-0000-0000-000000000015'] === true}
-                onChange={(c) => onChange('f0000075-0000-0000-0000-000000000015', c)}
-                variant="muted"
-              >
-                М’які тканинні терморукавиці
-              </CheckboxRow>
-            </div>
-            <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-              <img
-                src="/ppe/latex_thermal_gloves.png"
-                alt="Засоби індивідуального захисту: латексні рукавички підвищеної міцності, м'які тканинні терморукавиці"
-                className="h-56 w-auto rounded-lg object-contain md:h-64"
-              />
-            </div>
-          </div>
-        </div>
-
-        <Separator />
-
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
@@ -728,34 +486,6 @@ function renderElements(
             {stepMessage.label}
           </p>
         )}
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-
-        <p className="text-sm font-medium">Засоби індивідуального захисту:</p>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-          <div className="flex items-center justify-center">
-            <ArrowLeft className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <CheckboxRow
-            id="inner-fitting-nitrile-gloves"
-            checked={values['f0000079-0000-0000-0000-000000000019'] === true}
-            onChange={(c) => onChange('f0000079-0000-0000-0000-000000000019', c)}
-          >
-            Нестерильні оглядові нітрилові рукавички
-          </CheckboxRow>
-        </div>
-
-        <Separator />
-
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
@@ -802,42 +532,6 @@ function renderElements(
   if (stepId === 'e0000072-0000-0000-0000-000000000012') {
     out.push(
       <div key="lamination-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">2І2</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Перед ламінацією підтвердіть засоби індивідуального захисту.
-        </p>
-        <Separator />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <div className="space-y-2">
-            <CheckboxRow
-              id="lamination-nitrile-gloves"
-              checked={values['f0000083-0000-0000-0000-000000000023'] === true}
-              onChange={(c) => onChange('f0000083-0000-0000-0000-000000000023', c)}
-            >
-              Нестерильні оглядові нітрилові рукавички
-            </CheckboxRow>
-            <CheckboxRow
-              id="lamination-respirator"
-              checked={values['f0000084-0000-0000-0000-000000000024'] === true}
-              onChange={(c) => onChange('f0000084-0000-0000-0000-000000000024', c)}
-            >
-              Респіратор
-            </CheckboxRow>
-          </div>
-          <div className="flex items-center justify-center">
-            <ArrowRight className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves_resp.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички, респіратор"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-        </div>
         <div className="space-y-3">
           <p className="text-sm font-semibold uppercase tracking-wide">ПІДТВЕРДЖЕННЯ ВИРОБНИЦТВА</p>
           <CheckboxRow
@@ -858,49 +552,6 @@ function renderElements(
   if (stepId === 'e0000073-0000-0000-0000-000000000013') {
     out.push(
       <div key="processing-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">ЗІЗ</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Перед обробкою підтвердіть засоби індивідуального захисту.
-        </p>
-        <Separator />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <div className="space-y-2">
-            <CheckboxRow
-              id="processing-safety-glasses"
-              checked={values['f0000086-0000-0000-0000-000000000026'] === true}
-              onChange={(c) => onChange('f0000086-0000-0000-0000-000000000026', c)}
-            >
-              Захисні окуляри
-            </CheckboxRow>
-            <CheckboxRow
-              id="processing-respirator"
-              checked={values['f0000087-0000-0000-0000-000000000027'] === true}
-              onChange={(c) => onChange('f0000087-0000-0000-0000-000000000027', c)}
-            >
-              Респіратор
-            </CheckboxRow>
-            <CheckboxRow
-              id="processing-headphones"
-              checked={values['f0000088-0000-0000-0000-000000000028'] === true}
-              onChange={(c) => onChange('f0000088-0000-0000-0000-000000000028', c)}
-            >
-              Захисні навушники
-            </CheckboxRow>
-          </div>
-          <div className="flex items-center justify-center">
-            <ArrowRight className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/goggles_resp_ears.png"
-              alt="Засоби індивідуального захисту: захисні окуляри, респіратор, захисні навушники"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-        </div>
         <div className="space-y-3">
           <p className="text-sm font-semibold uppercase tracking-wide">ПІДТВЕРДЖЕННЯ ВИРОБНИЦТВА</p>
           <CheckboxRow
@@ -1003,34 +654,6 @@ function renderElements(
             {stepMessage.label}
           </p>
 )}
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Перед приміркою підтвердіть засоби індивідуального захисту.
-        </p>
-        <Separator />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <CheckboxRow
-            id="final-fitting-nitrile-gloves"
-            checked={values['f0000095-0000-0000-0000-000000000035'] === true}
-            onChange={(c) => onChange('f0000095-0000-0000-0000-000000000035', c)}
-          >
-            Нестерильні оглядові нітрилові рукавички
-          </CheckboxRow>
-          <div className="flex items-center justify-center">
-            <ArrowRight className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-        </div>
-        <Separator />
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
@@ -1067,34 +690,6 @@ function renderElements(
             {el.label}
           </p>
         ))}
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Перед видачею підтвердіть засоби індивідуального захисту.
-        </p>
-        <Separator />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <CheckboxRow
-              id="handover-nitrile-gloves"
-              checked={values['f0000101-0000-0000-0000-000000000041'] === true}
-              onChange={(c) => onChange('f0000101-0000-0000-0000-000000000041', c)}
-            >
-              Нестерильні оглядові нітрилові рукавички
-            </CheckboxRow>
-          <div className="flex items-center justify-center">
-            <ArrowRight className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-        </div>
-        <Separator />
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
@@ -1131,34 +726,6 @@ function renderElements(
             {el.label}
           </p>
         ))}
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Перед маркуванням підтвердіть засоби індивідуального захисту.
-        </p>
-        <Separator />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <CheckboxRow
-              id="marking-nitrile-gloves"
-              checked={values['f0000105-0000-0000-0000-000000000045'] === true}
-              onChange={(c) => onChange('f0000105-0000-0000-0000-000000000045', c)}
-            >
-              Нестерильні оглядові нітрилові рукавички
-            </CheckboxRow>
-          <div className="flex items-center justify-center">
-            <ArrowRight className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-        </div>
-        <Separator />
         <div className="space-y-3">
           <p className="text-sm font-medium">Процес завершується після відмітки:</p>
           <CheckboxRow
@@ -1197,34 +764,6 @@ function renderElements(
     }
     out.push(
       <div key="fitting-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-
-        <p className="text-sm font-medium">Засоби індивідуального захисту:</p>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-          <div className="flex items-center justify-center">
-            <ArrowLeft className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <CheckboxRow
-              id="fitting-nitrile-gloves"
-              checked={values['f0000050-0000-0000-0000-000000000001'] === true}
-              onChange={(c) => onChange('f0000050-0000-0000-0000-000000000001', c)}
-            >
-              Нестерильні оглядові нітрилові рукавички
-            </CheckboxRow>
-        </div>
-
-        <Separator />
-
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
@@ -1252,34 +791,6 @@ function renderElements(
             {stepMessage.label}
           </p>
         )}
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold uppercase tracking-wide">ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ</p>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">1І1</Badge>
-        </div>
-
-        <p className="text-sm font-medium">Засоби індивідуального захисту:</p>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_auto_auto] md:items-start">
-          <div className="flex items-center rounded-xl border-2 border-primary/20 bg-primary/5 p-4">
-            <img
-              src="/ppe/non-sterile_gloves.png"
-              alt="Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички"
-              className="h-56 w-auto rounded-lg object-contain md:h-64"
-            />
-          </div>
-          <div className="flex items-center justify-center">
-            <ArrowLeft className="size-8 text-primary" aria-hidden="true" />
-          </div>
-          <CheckboxRow
-              id="prototype-fitting-nitrile-gloves"
-              checked={values['f0000069-0000-0000-0000-000000000009'] === true}
-              onChange={(c) => onChange('f0000069-0000-0000-0000-000000000009', c)}
-            >
-              Нестерильні оглядові нітрилові рукавички
-            </CheckboxRow>
-        </div>
-
-        <Separator />
-
         <div className="space-y-3">
           <p className="text-sm font-medium">Перехід до наступного етапу після відмітки:</p>
           <CheckboxRow
@@ -1340,6 +851,10 @@ function renderElements(
   }
   let i = 0;
   while (i < els.length) {
+    if (!isVisible(els[i].id)) {
+      i += 1;
+      continue;
+    }
     if (els[i].elementType === 'STEP_MESSAGE') {
       out.push(
         <p
@@ -1359,15 +874,18 @@ function renderElements(
       ) {
         j += 1;
       }
-      out.push(
-        <PpeChecklistGroup
-          key={`ppe-${i}`}
-          elements={els.slice(i, j)}
-          values={values}
-          header={ppeGroupHeader(stageId)}
-          onChange={onChange}
-        />,
-      );
+      const group = els.slice(i, j).filter((element) => isVisible(element.id));
+      if (group.length > 0) {
+        out.push(
+          <PpeChecklistGroup
+            key={`ppe-${i}`}
+            elements={group}
+            values={values}
+            header={ppeGroupHeader(stageId)}
+            onChange={onChange}
+          />,
+        );
+      }
       i = j;
     } else {
       const el = els[i];
@@ -1427,6 +945,12 @@ export default function WizardScreen() {
   // Retains the measurement-form values captured on «Зняття мірок» so they can
   // be shown read-only in a later step («Перевірка якості гіпсового позитива»).
   const measurementValuesRef = useRef<Record<string, unknown>>({});
+  // Steps whose standalone PPE screen has been confirmed in this visit
+  // (`instanceId:executionId:stepId`). The screen is a safety gate: it is
+  // shown again on a reload or after the step is re-entered, never silently.
+  const [ppeAcknowledged, setPpeAcknowledged] = useState<ReadonlySet<string>>(
+    () => new Set<string>(),
+  );
 
   useEffect(() => {
     document.title = 'Виконання кроку — Wizard техпроцесу';
@@ -1546,6 +1070,47 @@ export default function WizardScreen() {
     if (!stage || !instance?.currentStepId) return null;
     return stage.steps.find((s) => s.id === instance.currentStepId) ?? null;
   }, [stage, instance?.currentStepId]);
+
+  // Standalone PPE screen before the step (upper-limb routes only). Returns
+  // `null` for every other route/template, so the card renders as before.
+  const ppePlan = useMemo<PpeScreenPlan | null>(
+    () =>
+      step
+        ? resolvePpeScreen({
+            productType: snapshot?.productType,
+            stageId: stage?.id,
+            stepId: step.id,
+            elements: step.elements,
+          })
+        : null,
+    [snapshot?.productType, stage?.id, step, step?.elements],
+  );
+  const ppeScreenKey = instance && step ? `${instance.id}:${step.id}` : '';
+  const showPpeScreen =
+    ppePlan !== null && ppeScreenKey !== '' && !ppeAcknowledged.has(ppeScreenKey);
+  const hiddenPpeElementIds = useMemo(
+    () => new Set(ppePlan?.hiddenElementIds ?? []),
+    [ppePlan],
+  );
+
+  // «Готово» on the PPE screen: record the acknowledgment in the step values
+  // (the required snapshot checkboxes stay satisfied and the PDF keeps the
+  // record) and reveal the step itself.
+  const confirmPpeScreen = useCallback(() => {
+    if (!ppePlan || ppeScreenKey === '') return;
+    if (ppePlan.ackKeys.length > 0) {
+      setValues((current) => {
+        const next = { ...current };
+        for (const key of ppePlan.ackKeys) next[key] = true;
+        return next;
+      });
+    }
+    setPpeAcknowledged((current) => {
+      const next = new Set(current);
+      next.add(ppeScreenKey);
+      return next;
+    });
+  }, [ppePlan, ppeScreenKey]);
 
   // TP-LL-02 Step 1 autofill (#283): map the picked MIS limb-order document
   // onto the 12 header fields of the measurement blank. Runs once per step
@@ -2003,6 +1568,9 @@ export default function WizardScreen() {
       </div>
 
       <div className="grid gap-6">
+        {showPpeScreen && ppePlan ? (
+          <PpeScreen plan={ppePlan} stepName={step.name} />
+        ) : (
         <Card>
           <CardHeader>
             <div className="flex flex-wrap items-center gap-2">
@@ -2133,6 +1701,7 @@ export default function WizardScreen() {
                   },
                   (file) => void uploadEvidence(step.elements[0], file),
                   touched ? invalid : {},
+                  hiddenPpeElementIds,
                 )
               )}
             </div>
@@ -2144,6 +1713,7 @@ export default function WizardScreen() {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
 
       <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-3 border-t bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 sm:pb-3">
@@ -2153,10 +1723,12 @@ export default function WizardScreen() {
         <Button variant="ghost" className="min-h-11" onClick={() => setPauseOpen(true)}>
           <PauseCircle className="size-4" /> Пауза
         </Button>
-        <Button variant="ghost" className="min-h-11 text-destructive hover:bg-destructive/10" onClick={() => setFailOpen(true)}>
-          <XCircle className="size-4" /> Позначити процес як провалений
-        </Button>
-        {isBrakStep && (
+        {!showPpeScreen && (
+          <Button variant="ghost" className="min-h-11 text-destructive hover:bg-destructive/10" onClick={() => setFailOpen(true)}>
+            <XCircle className="size-4" /> Позначити процес як провалений
+          </Button>
+        )}
+        {!showPpeScreen && isBrakStep && (
           <Button variant="destructive" className="min-h-11" data-testid="brak-button" onClick={() => setBrakOpen(true)}>
             <XCircle className="size-4" /> Брак
           </Button>
@@ -2164,13 +1736,22 @@ export default function WizardScreen() {
         <Button variant="ghost" className="min-h-11" onClick={() => navigate('/prosthetics')}>
           <Home className="size-4" /> До головного меню
         </Button>
-        <Button
-          className="ml-auto min-h-11 w-full bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow-md sm:w-auto"
-          disabled={(touched && blocked) || submitting}
-          onClick={() => void completeStep()}
-        >
-          <Check className="size-4" /> {ctaLabel}
-        </Button>
+        {showPpeScreen ? (
+          <Button
+            className="ml-auto min-h-11 w-full bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow-md sm:w-auto"
+            onClick={confirmPpeScreen}
+          >
+            <Check className="size-4" /> Готово
+          </Button>
+        ) : (
+          <Button
+            className="ml-auto min-h-11 w-full bg-accent text-accent-foreground shadow-sm hover:bg-accent/90 hover:shadow-md sm:w-auto"
+            disabled={(touched && blocked) || submitting}
+            onClick={() => void completeStep()}
+          >
+            <Check className="size-4" /> {ctaLabel}
+          </Button>
+        )}
       </div>
 
       <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
