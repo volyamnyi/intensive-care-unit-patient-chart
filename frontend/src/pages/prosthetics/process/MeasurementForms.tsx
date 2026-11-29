@@ -74,6 +74,10 @@ const SIDE_LABELS: Record<UpperLimbSide, string> = {
   BILATERAL: 'Білатеральний',
 };
 
+/** Exact ink/accent from the reference Lovable sheet. */
+const SHEET_INK = 'oklch(0.32 0.008 260)';
+const SHEET_ACCENT = 'oklch(0.62 0.13 55)';
+
 interface MeasurementFieldDef {
   key: string;
   label: string;
@@ -117,18 +121,19 @@ const FORM_2_FIELDS: MeasurementFieldDef[] = [
 ];
 
 /**
- * Right-top panel — a second interactive view of five FORM_2 keys, positioned
- * pixel-perfect to the owner's 400×310 crop: two squares + three circles.
- * Values are shared with FORM_2_FIELDS; the DOM order and accessible names
- * distinguish the two views. The two remaining FORM_2 circles stay only on the
- * bottom form (proximal/distal circumference), so no key is lost.
+ * Right-top panel — a second interactive view of five FORM_2 keys, copied
+ * 1:1 from the reference Lovable `section.measure-sheet-third` (335×260):
+ * two squares + three circles at the exact reference positions. Values are
+ * shared with FORM_2_FIELDS; the DOM order and accessible names distinguish
+ * the two views. The two remaining FORM_2 circles stay only on the bottom
+ * form (proximal/distal circumference), so no key is lost.
  */
 const STUMP_FIELDS: MeasurementFieldDef[] = [
-  { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 170, left: 50, w: 55, h: 55 },
-  { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 110, left: 300, w: 65, h: 65 },
-  { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 95, left: 225, w: 60, h: 60 },
-  { key: 'mid_forearm_circumference', label: 'Обхват середньої третини передпліччя', shape: 'circle', top: 155, left: 225, w: 60, h: 60 },
-  { key: 'distal_forearm_circumference', label: 'Дистальний обхват передпліччя', shape: 'circle', top: 215, left: 225, w: 60, h: 60 },
+  { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 143, left: 37, w: 53, h: 53 },
+  { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 106, left: 246, w: 52, h: 54 },
+  { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 88, left: 182, w: 53, h: 54 },
+  { key: 'mid_forearm_circumference', label: 'Обхват середньої третини передпліччя', shape: 'circle', top: 140, left: 182, w: 53, h: 54 },
+  { key: 'distal_forearm_circumference', label: 'Дистальний обхват передпліччя', shape: 'circle', top: 193, left: 182, w: 53, h: 54 },
 ];
 
 /** Unique keys used by the transition counter (the top view duplicates 5 of them). */
@@ -143,17 +148,28 @@ function sanitizeNumeric(value: string): string {
   return value.replace(/[^\d.,]/g, '');
 }
 
-function fieldStyle(f: MeasurementFieldDef, panelW: number, panelH: number): CSSProperties {
+function fieldStyle(
+  f: MeasurementFieldDef,
+  panelW: number,
+  panelH: number,
+  borderWidth = 1,
+): CSSProperties {
   return {
     position: 'absolute',
     top: `${(f.top / panelH) * 100}%`,
     left: `${(f.left / panelW) * 100}%`,
     width: `${(f.w / panelW) * 100}%`,
     height: `${(f.h / panelH) * 100}%`,
-    borderRadius: f.shape === 'circle' ? '50%' : 2,
-    borderColor: 'var(--color-foreground)',
-    fontSize: 'max(11px, 4cqw)',
+    borderRadius: f.shape === 'circle' ? '50%' : 0,
+    borderColor: SHEET_INK,
+    borderWidth,
+    backgroundColor: 'oklch(1 0 0)',
+    color: SHEET_INK,
+    fontFamily: '"Segoe UI", "Helvetica Neue", Arial, sans-serif',
+    fontSize: 15,
+    fontWeight: 400,
     lineHeight: 1,
+    boxSizing: 'border-box',
   };
 }
 
@@ -187,6 +203,7 @@ export function MeasurementForms({
     panelH: number,
     fields: MeasurementFieldDef[],
     labelSuffix = '',
+    borderWidth = 1,
   ) => (
     <div
       className="relative w-full"
@@ -199,13 +216,13 @@ export function MeasurementForms({
           type="text"
           inputMode="decimal"
           autoComplete="off"
-          className="diagram-input disabled:opacity-60"
+          className="diagram-input measure-field disabled:opacity-60"
           aria-label={labelSuffix ? `${f.label} (${labelSuffix})` : f.label}
           title={f.label}
           value={stringValue(values, f.key)}
           disabled={disabled}
           onChange={(e) => onChange(f.key, sanitizeNumeric(e.target.value))}
-          style={fieldStyle(f, panelW, panelH)}
+          style={fieldStyle(f, panelW, panelH, borderWidth)}
         />
       ))}
     </div>
@@ -213,6 +230,17 @@ export function MeasurementForms({
 
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-3">
+      <style>{`
+        .measure-field:focus {
+          border-color: ${SHEET_INK} !important;
+          background-color: oklch(1 0 0) !important;
+          box-shadow: none !important;
+        }
+        .measure-field:focus-visible {
+          border-color: ${SHEET_ACCENT} !important;
+          box-shadow: 0 0 0 1px ${SHEET_ACCENT} !important;
+        }
+      `}</style>
       <div
         role="group"
         aria-label="Сторона ампутації"
@@ -271,11 +299,12 @@ export function MeasurementForms({
               className="border-b border-border"
             >
               {renderPanel(
-                <UpperLimbStumpDiagram className="pointer-events-none absolute inset-0 h-full w-full text-foreground/75" />,
-                400,
-                310,
+                <UpperLimbStumpDiagram className="pointer-events-none absolute inset-0 h-full w-full" />,
+                335,
+                260,
                 STUMP_FIELDS,
                 'схема кукси',
+                2,
               )}
             </div>
             <div data-testid="upper-limb-form2-panel" className="relative bg-card">

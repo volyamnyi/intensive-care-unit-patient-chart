@@ -1,44 +1,31 @@
 /**
- * Schematic background for the new upper-limb stump panel (TP-UL-01/TP-UL-02,
- * issue #489). The viewBox is the owner's 400×310 crop so the five interactive
- * fields (2 squares + 3 circles) align with the reference: the contour,
- * measurement levels and arrows are drawn here, the inputs are rendered on top
- * by MeasurementForms. It is not a screenshot of `required_example.png`.
+ * Exact SVG background copied from the reference Lovable
+ * `section.measure-sheet-third` (335×260). The five measurement fields are
+ * rendered on top by MeasurementForms; this component only draws the frame,
+ * contour, measurement lines and arrowheads. It is not a static screenshot.
  */
 export function UpperLimbStumpDiagram({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 400 310"
-      role="img"
-      aria-label="Схема вимірювань кукси передпліччя"
+      width="335"
+      height="260"
+      viewBox="0 0 335 260"
+      aria-hidden="true"
       className={className}
+      style={{ color: 'oklch(0.32 0.008 260)', display: 'block', width: '100%', height: '100%' }}
     >
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {/* Residual limb contour: broad shoulder at the top, narrow forearm below. */}
-        <path d="M 35 0 C 55 35 100 55 120 85 L 120 250 C 120 280 140 295 160 295 C 180 295 195 280 195 250 L 195 85 C 205 50 215 20 220 0" />
-
-        {/* Three circumference levels through the circles. */}
-        <path d="M 85 120 H 225" strokeDasharray="5 4" />
-        <path d="M 120 185 H 225" strokeDasharray="5 4" />
-        <path d="M 120 245 H 225" strokeDasharray="5 4" />
-
-        {/* Left vertical measurement line through the forearm-width square. */}
-        <path d="M 85 120 V 275" />
-        <path d="M 80 126 L 85 118 L 90 126" />
-        <path d="M 80 269 L 85 277 L 90 269" />
-
-        {/* Right vertical measurement line and the top/bottom frame lines. */}
-        <path d="M 180 45 H 380" />
-        <path d="M 50 275 H 380" />
-        <path d="M 380 45 V 275" />
-        <path d="M 375 51 L 380 43 L 385 51" />
-        <path d="M 375 269 L 380 277 L 385 269" />
+      <g fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M3.5 256.5V5H327.5V256.5H3.5M3.5 12H327.5M3.5 255H327.5" />
+        <path d="M141 43H290M37 114.5H111M37 233H290" />
+        <path d="M119 114.5H183M117 167H183M126 220H176" strokeDasharray="8 6" strokeWidth="2.25" />
+        <path d="M63 118V231M271 45V231" />
+        <path d="M63 5C79 18 103 23 122 33C151 47 162 62 164 88C166 105 164 116 162 126C161 132 166 143 167 157C170 184 166 211 157 225C151 235 139 236 131 229C121 220 119 205 119 187C119 178 118 171 117 167C109 149 104 132 104 115M104 148C101 168 99 190 95 209C91 225 90 241 90 256" />
+      </g>
+      <g fill="currentColor">
+        <path d="M63 116L58 126L61.5 124.5L63 121L64.5 124.5L68 126Z" />
+        <path d="M63 233L58 223L61.5 224.5L63 228L64.5 224.5L68 223Z" />
+        <path d="M271 43L266 53L269.5 51.5L271 48L272.5 51.5L276 53Z" />
+        <path d="M271 233L266 223L269.5 224.5L271 228L272.5 224.5L276 223Z" />
       </g>
     </svg>
   );

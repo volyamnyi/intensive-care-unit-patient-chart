@@ -72,7 +72,7 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
     expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toBeInTheDocument();
 
     expect(screen.getByAltText('Схема вимірювання руки: кола обхватів та квадрати довжин')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Схема вимірювань кукси передпліччя' })).toBeInTheDocument();
+    expect(screen.getByTestId('upper-limb-stump-panel').querySelector('svg')).not.toBeNull();
     expect(screen.getByAltText('Схема контролю надвиростків на гіпсі')).toBeInTheDocument();
 
     // 10 + 5 (top view: 2 squares + 3 circles) + 7 (bottom view).
