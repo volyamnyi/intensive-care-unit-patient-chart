@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import {
   MeasurementForms,
+  UPPER_LIMB_BILATERAL_KEY,
   UPPER_LIMB_EXTRA_FIELDS,
   UPPER_LIMB_SIDE_KEY,
   countFilledMeasurementValues,
@@ -67,8 +68,9 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
     render(<MeasurementForms values={{}} onChange={vi.fn()} />);
 
     expect(screen.getByRole('group', { name: 'Сторона ампутації' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Права (R)' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Ліва (L)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toBeInTheDocument();
 
     expect(screen.getByAltText('Схема вимірювання руки: кола обхватів та квадрати довжин')).toBeInTheDocument();
@@ -97,38 +99,36 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
     expect(screen.getByText('Усі чотири поля — у міліметрах (мм).')).toBeInTheDocument();
   });
 
-  it('keeps exactly one side selected and clears it on a repeated click', () => {
-    render(<Harness />);
+  it('stores the side from the dropdown and the bilateral flag independently', () => {
+    const onChange = vi.fn();
+    render(<MeasurementForms values={{}} onChange={onChange} />);
 
-    const right = screen.getByRole('checkbox', { name: 'Права (R)' });
-    const left = screen.getByRole('checkbox', { name: 'Ліва (L)' });
+    const trigger = screen.getByRole('combobox', {
+      name: 'Сторона ампутації (R - права; L - ліва)',
+    });
+    fireEvent.change(trigger, { target: { value: 'L' } });
+    expect(onChange).toHaveBeenCalledWith(UPPER_LIMB_SIDE_KEY, 'L');
+
     const bilateral = screen.getByRole('checkbox', { name: 'Білатеральний' });
-
-    fireEvent.click(right);
-    expect(right).toHaveAttribute('aria-checked', 'true');
-    expect(left).toHaveAttribute('aria-checked', 'false');
-    expect(bilateral).toHaveAttribute('aria-checked', 'false');
-
-    fireEvent.click(left);
-    expect(right).toHaveAttribute('aria-checked', 'false');
-    expect(left).toHaveAttribute('aria-checked', 'true');
-    expect(bilateral).toHaveAttribute('aria-checked', 'false');
-
     fireEvent.click(bilateral);
-    expect(right).toHaveAttribute('aria-checked', 'false');
-    expect(left).toHaveAttribute('aria-checked', 'false');
-    expect(bilateral).toHaveAttribute('aria-checked', 'true');
-
-    fireEvent.click(bilateral);
-    expect(bilateral).toHaveAttribute('aria-checked', 'false');
+    expect(onChange).toHaveBeenCalledWith(UPPER_LIMB_BILATERAL_KEY, true);
   });
 
-  it('reports an empty side when the selected option is cleared', () => {
-    const onChange = vi.fn();
-    render(<MeasurementForms values={{ [UPPER_LIMB_SIDE_KEY]: 'R' }} onChange={onChange} />);
+  it('shows the stored side and bilateral flag', () => {
+    render(
+      <MeasurementForms
+        values={{ [UPPER_LIMB_SIDE_KEY]: 'L', [UPPER_LIMB_BILATERAL_KEY]: true }}
+        onChange={vi.fn()}
+      />,
+    );
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Права (R)' }));
-    expect(onChange).toHaveBeenCalledWith(UPPER_LIMB_SIDE_KEY, '');
+    expect(
+      screen.getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' }),
+    ).toHaveValue('L');
+    expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   it('restores a stored side and tolerates legacy values without new keys', () => {
@@ -139,10 +139,31 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
       />,
     );
 
-    expect(screen.getByRole('checkbox', { name: 'Права (R)' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('checkbox', { name: 'Ліва (L)' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute('aria-checked', 'false');
+    expect(
+      screen.getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' }),
+    ).toHaveValue('L');
+    expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     expect(screen.getByLabelText('Обхват грудей')).toHaveValue('18');
+  });
+
+  it('renders a legacy BILATERAL side as the checked bilateral flag', () => {
+    render(
+      <MeasurementForms
+        values={{ [UPPER_LIMB_SIDE_KEY]: 'BILATERAL' }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(
+      screen.getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' }),
+    ).toHaveValue('');
   });
 
   it('filters the four millimetre fields and reports the right key', () => {
@@ -189,9 +210,13 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
     expect(extra).toBeDisabled();
     expect(extra).toHaveValue('250');
 
-    expect(screen.getByRole('checkbox', { name: 'Права (R)' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('checkbox', { name: 'Ліва (L)' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('counts only the 17 diagram keys', () => {

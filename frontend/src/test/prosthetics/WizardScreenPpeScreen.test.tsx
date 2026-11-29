@@ -178,7 +178,7 @@ describe('WizardScreen — standalone PPE screen (upper limb)', () => {
     expect(screen.getAllByText('Засоби індивідуального захисту').length).toBeGreaterThan(0);
     expect(screen.getByText('Захисні окуляри')).toBeInTheDocument();
     // PPE photo lives on the standalone screen.
-    expect(screen.getByAltText(/Засоби індивідуального захисту: респіратор/)).toBeInTheDocument();
+    expect(screen.getByAltText(/Засоби індивідуального захисту: захисні окуляри, респіратор, захисні навушники/)).toBeInTheDocument();
     // Step chrome and step fields are NOT rendered yet.
     expect(screen.queryByText(/КРОК 1:/)).not.toBeInTheDocument();
     expect(screen.queryByText('Гільза сформована')).not.toBeInTheDocument();
@@ -291,5 +291,90 @@ describe('WizardScreen — standalone PPE screen (upper limb)', () => {
     });
     expect(screen.queryByTestId('ppe-screen')).not.toBeInTheDocument();
     expect(screen.getByText(/Захисні окуляри/)).toBeInTheDocument();
+  });
+
+  it('renders a document link only when the template carries a URL', async () => {
+    const stepWithLink = {
+      ...ppeStep,
+      id: 'step-link-1',
+      name: 'Складання прототипу протеза',
+      elements: [
+        ...ppeStep.elements,
+        {
+          id: 'f0000458-0000-0000-0000-000000000458',
+          elementType: 'DOCUMENT_LINK',
+          label: 'Відкрити операційну карту',
+          required: false,
+          unit: null,
+          minValue: null,
+          maxValue: null,
+          minCount: null,
+          maxCount: null,
+          regexPattern: null,
+          options: ['https://confluence.example/display/OK/UL-02'],
+          mimeTypes: null,
+          maxSizeMb: null,
+        },
+      ],
+    };
+    flowInstanceApiMock.getById.mockResolvedValue({
+      data: inProgressInstance({ currentStepId: stepWithLink.id, currentStepName: stepWithLink.name }),
+    });
+    flowInstanceApiMock.getSnapshot.mockResolvedValue({ data: snapshotWith(stepWithLink) });
+
+    renderWizard();
+    await waitFor(() => {
+      expect(screen.getByTestId('ppe-screen')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
+
+    const link = await screen.findByTestId('document-link');
+    expect(link).toHaveAttribute('href', 'https://confluence.example/display/OK/UL-02');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveTextContent('Відкрити операційну карту');
+  });
+
+  it('hides the document link while its URL is not configured yet', async () => {
+    const stepWithEmptyLink = {
+      ...ppeStep,
+      id: 'step-link-2',
+      name: 'Формування комплектації протеза',
+      elements: [
+        ...ppeStep.elements,
+        {
+          id: 'f0000457-0000-0000-0000-000000000457',
+          elementType: 'DOCUMENT_LINK',
+          label: 'Відкрити специфікацію виробу',
+          required: false,
+          unit: null,
+          minValue: null,
+          maxValue: null,
+          minCount: null,
+          maxCount: null,
+          regexPattern: null,
+          options: null,
+          mimeTypes: null,
+          maxSizeMb: null,
+        },
+      ],
+    };
+    flowInstanceApiMock.getById.mockResolvedValue({
+      data: inProgressInstance({
+        currentStepId: stepWithEmptyLink.id,
+        currentStepName: stepWithEmptyLink.name,
+      }),
+    });
+    flowInstanceApiMock.getSnapshot.mockResolvedValue({ data: snapshotWith(stepWithEmptyLink) });
+
+    renderWizard();
+    await waitFor(() => {
+      expect(screen.getByTestId('ppe-screen')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/КРОК 1:/)).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('document-link')).not.toBeInTheDocument();
   });
 });

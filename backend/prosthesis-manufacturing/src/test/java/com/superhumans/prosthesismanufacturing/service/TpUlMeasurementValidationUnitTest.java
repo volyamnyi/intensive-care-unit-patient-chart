@@ -149,6 +149,17 @@ class TpUlMeasurementValidationUnitTest {
     }
 
     @Test
+    void bilateralFlagAcceptsBooleanAndRejectsText() {
+        assertThatCode(() -> service.validateValues(ul02Values(",\"bilateral\":true"), ul02Step()))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> service.validateValues(ul02Values(",\"bilateral\":false"), ul02Step()))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.validateValues(ul02Values(",\"bilateral\":\"yes\""), ul02Step()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Білатеральний");
+    }
+
+    @Test
     void ul02Measurement_absentSideAndExtrasPass() {
         assertThatCode(() -> service.validateValues(ul02BasePayload(""), ul02Step()))
                 .doesNotThrowAnyException();

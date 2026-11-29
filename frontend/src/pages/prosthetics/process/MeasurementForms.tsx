@@ -35,7 +35,12 @@ export const MEASUREMENT_FORMS_STEP_NAMES = new Set(['Вимірювання к�
  * and ProstheticsPdfService.MEASUREMENT_KEY_LABELS.
  */
 export const UPPER_LIMB_SIDE_KEY = 'amputation_side';
+/** Values accepted from legacy records; new input only offers R and L. */
 export const UPPER_LIMB_SIDES = ['R', 'L', 'BILATERAL'] as const;
+/** Dropdown options — «Білатеральний» is a separate checkbox. */
+export const UPPER_LIMB_SIDE_OPTIONS = ['R', 'L'] as const;
+/** Separate bilateral flag (issue #494 follow-up). */
+export const UPPER_LIMB_BILATERAL_KEY = 'bilateral';
 export type UpperLimbSide = (typeof UPPER_LIMB_SIDES)[number];
 
 export const UPPER_LIMB_MEASUREMENT_STEP_IDS = [
@@ -187,15 +192,20 @@ export function MeasurementForms({
   disabled = false,
 }: {
   values: Record<string, unknown>;
-  onChange: (key: string, value: string) => void;
+  onChange: (key: string, value: unknown) => void;
   disabled?: boolean;
 }) {
   const sideGroupId = useId();
+  const bilateralId = `${sideGroupId}-bilateral`;
   const rawSide = values[UPPER_LIMB_SIDE_KEY];
+  // Issue #494 follow-up (TP-UL-02 card): the side is a dropdown limited to
+  // R/L, while BILATERAL is a separate checkbox. A legacy record that stored
+  // `amputation_side = BILATERAL` still renders the checkbox as checked.
   const selectedSide =
-    typeof rawSide === 'string' && (UPPER_LIMB_SIDES as readonly string[]).includes(rawSide)
+    typeof rawSide === 'string' && (UPPER_LIMB_SIDE_OPTIONS as readonly string[]).includes(rawSide)
       ? rawSide
       : '';
+  const bilateralChecked = values[UPPER_LIMB_BILATERAL_KEY] === true || rawSide === 'BILATERAL';
 
   const renderPanel = (
     background: ReactNode,
@@ -245,32 +255,40 @@ export function MeasurementForms({
         data-testid="upper-limb-side-group"
         role="group"
         aria-label="Сторона ампутації"
-        className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"
+        className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3"
       >
-        <span className="text-sm font-medium text-foreground">Сторона:</span>
-        {UPPER_LIMB_SIDES.map((code) => {
-          const id = `${sideGroupId}-${code}`;
-          return (
-            <label
-              key={code}
-              htmlFor={id}
-              className={`flex items-center gap-2 text-sm text-foreground ${
-                disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-              }`}
-            >
-              <Checkbox
-                id={id}
-                checked={selectedSide === code}
-                onCheckedChange={(checked) =>
-                  onChange(UPPER_LIMB_SIDE_KEY, checked === true ? code : '')
-                }
-                disabled={disabled}
-                className="border-foreground/40"
-              />
-              <span>{SIDE_LABELS[code]}</span>
-            </label>
-          );
-        })}
+        <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+          <span className="font-medium">Сторона ампутації (R - права; L - ліва):</span>
+          <select
+            aria-label="Сторона ампутації (R - права; L - ліва)"
+            value={selectedSide}
+            disabled={disabled}
+            onChange={(e) => onChange(UPPER_LIMB_SIDE_KEY, e.target.value)}
+            className="min-w-[170px] border-0 border-b border-foreground/40 bg-transparent px-1 py-1 text-sm text-foreground outline-none transition-colors focus:border-ring disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <option value="">Оберіть сторону</option>
+            {UPPER_LIMB_SIDE_OPTIONS.map((code) => (
+              <option key={code} value={code}>
+                {SIDE_LABELS[code]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <label
+          htmlFor={bilateralId}
+          className={`flex items-center gap-2 text-sm text-foreground ${
+            disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+          }`}
+        >
+          <Checkbox
+            id={bilateralId}
+            checked={bilateralChecked}
+            onCheckedChange={(checked) => onChange(UPPER_LIMB_BILATERAL_KEY, checked === true)}
+            disabled={disabled}
+            className="border-foreground/40"
+          />
+          <span>Білатеральний</span>
+        </label>
       </div>
 
       <section

@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   CircleAlert,
+  ExternalLink,
   Home,
   PauseCircle,
   PenLine,
@@ -425,7 +426,6 @@ function renderElements(
     out.push(
       <div key="thermoforming-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
             id="thermoforming-sleeve-formed"
             checked={values['f0000042-0000-0000-0000-000000000001'] === true}
@@ -453,7 +453,6 @@ function renderElements(
     out.push(
       <div key="inner-sleeve-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
             id="inner-sleeve-formed"
             checked={values['f0000076-0000-0000-0000-000000000016'] === true}
@@ -487,7 +486,6 @@ function renderElements(
           </p>
         )}
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
               id="inner-fitting-sleeve-checked"
               checked={values['f0000078-0000-0000-0000-000000000018'] === true}
@@ -655,7 +653,6 @@ function renderElements(
           </p>
 )}
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
               id="final-fitting-fastening"
               checked={values['f0000096-0000-0000-0000-000000000036'] === true}
@@ -691,7 +688,6 @@ function renderElements(
           </p>
         ))}
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
               id="handover-passive-rotation"
               checked={values['f0000102-0000-0000-0000-000000000042'] === true}
@@ -765,7 +761,6 @@ function renderElements(
     out.push(
       <div key="fitting-step" className="space-y-5 rounded-xl border bg-muted/40 p-5">
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного кроку після відмітки:</p>
           <CheckboxRow
               id="fitting-sleeve-checked"
               checked={values['f0000043-0000-0000-0000-000000000001'] === true}
@@ -792,7 +787,6 @@ function renderElements(
           </p>
         )}
         <div className="space-y-3">
-          <p className="text-sm font-medium">Перехід до наступного етапу після відмітки:</p>
           <CheckboxRow
               id="prototype-fitting-tested"
               checked={values['f0000070-0000-0000-0000-000000000010'] === true}
@@ -1669,6 +1663,7 @@ export default function WizardScreen() {
                     (id, v) => setValues((s) => ({ ...s, [id]: v })),
                     (file) => void uploadEvidence(step.elements[0], file),
                     touched ? invalid : {},
+                    hiddenPpeElementIds,
                   )}
                   <div>
                     <p className="text-sm text-muted-foreground">
@@ -1946,6 +1941,26 @@ function ElementField({
   onChange: (v: unknown) => void;
   onUpload: (file: File) => void;
 }) {
+  if (element.elementType === 'DOCUMENT_LINK') {
+    // External document (product specification / operation card). The URL is
+    // the element's first option; while it is absent the document is still in
+    // preparation, so nothing is rendered instead of a dead link.
+    const url = (element.options?.[0] ?? '').trim();
+    if (!/^https?:\/\//i.test(url)) return null;
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="document-link"
+        className="inline-flex min-h-11 items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium text-primary underline-offset-4 transition-colors hover:bg-muted/40 hover:underline"
+      >
+        <ExternalLink className="size-4" aria-hidden="true" />
+        {element.label}
+      </a>
+    );
+  }
+
   const label = (
     <Label htmlFor={element.id} id={`${element.id}-label`} className="text-sm">
       {element.label}

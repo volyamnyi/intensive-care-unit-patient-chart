@@ -87,7 +87,8 @@ public class ProstheticsPdfService {
             Map.entry("epicondyle_cross_section_mm",
                     "Поперечний переріз в зоні надвиростків (мм)"),
             Map.entry("above_epicondyle_cross_section_mm",
-                    "Поперечний переріз в зоні над надвиростками (мм)"));
+                    "Поперечний переріз в зоні над надвиростками (мм)"),
+            Map.entry("bilateral", "Білатеральний"));
 
     /** Optional upper-limb amputation side, stored as a single frontend key. */
     private static final String UPPER_LIMB_SIDE_KEY = "amputation_side";

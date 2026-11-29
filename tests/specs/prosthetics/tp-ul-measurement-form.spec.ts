@@ -98,7 +98,10 @@ async function expectBlankPanels(page: Page) {
 }
 
 async function fillMeasurement(page: Page) {
-  await page.getByRole('checkbox', { name: 'Права (R)' }).click();
+  await page
+    .getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' })
+    .selectOption('R');
+  await page.getByRole('checkbox', { name: 'Білатеральний' }).click();
   await page.getByLabel('Обхват грудей', { exact: true }).fill('95');
   await page.getByLabel('Обхват пахви', { exact: true }).fill('35');
   await page.getByLabel('Обхват передпліччя', { exact: true }).fill('25');
@@ -139,27 +142,24 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     expect(ppeShown).toBe(true);
 
     await expect(page.getByRole('group', { name: 'Сторона ампутації' })).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: 'Права (R)' })).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: 'Ліва (L)' })).toBeVisible();
-    await expect(page.getByRole('checkbox', { name: 'Білатеральний' })).toBeVisible();
+    const sideSelect = page.getByRole('combobox', {
+      name: 'Сторона ампутації (R - права; L - ліва)',
+    });
+    const bilateral = page.getByRole('checkbox', { name: 'Білатеральний' });
+    await expect(sideSelect).toBeVisible();
+    await expect(bilateral).toBeVisible();
+    await expect(sideSelect.locator('option')).toHaveCount(3); // placeholder + R + L
     await expectBlankPanels(page);
 
-    const right = page.getByRole('checkbox', { name: 'Права (R)' });
-    const left = page.getByRole('checkbox', { name: 'Ліва (L)' });
-    const bilateral = page.getByRole('checkbox', { name: 'Білатеральний' });
-
-    await right.click();
-    await expect(right).toHaveAttribute('aria-checked', 'true');
-    await expect(left).toHaveAttribute('aria-checked', 'false');
-    await expect(bilateral).toHaveAttribute('aria-checked', 'false');
-
-    await left.click();
-    await expect(left).toHaveAttribute('aria-checked', 'true');
-    await expect(right).toHaveAttribute('aria-checked', 'false');
+    // The dropdown holds exactly one side; the bilateral flag is independent.
+    await sideSelect.selectOption('R');
+    await expect(sideSelect).toHaveValue('R');
+    await sideSelect.selectOption('L');
+    await expect(sideSelect).toHaveValue('L');
 
     await bilateral.click();
     await expect(bilateral).toHaveAttribute('aria-checked', 'true');
-    await expect(left).toHaveAttribute('aria-checked', 'false');
+    await expect(sideSelect).toHaveValue('L');
 
     await bilateral.click();
     await expect(bilateral).toHaveAttribute('aria-checked', 'false');
@@ -209,6 +209,7 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     const saved = await savedValues(request, headers, ul02InstanceId, UL02_STEP);
     expect(saved).toMatchObject({
       amputation_side: 'R',
+      bilateral: true,
       chest_circumference: '95',
       axilla_circumference: '35',
       forearm_circumference: '25',
@@ -227,9 +228,15 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     expect(atReview.currentStepId).toBe(UL02_REVIEW_STEP);
 
     await openWizard(page, ul02InstanceId);
-    const reviewSideRight = page.getByRole('checkbox', { name: 'Права (R)' });
-    await expect(reviewSideRight).toHaveAttribute('aria-checked', 'true');
-    await expect(reviewSideRight).toHaveAttribute('aria-disabled', 'true');
+    const reviewSide = page.getByRole('combobox', {
+      name: 'Сторона ампутації (R - права; L - ліва)',
+    });
+    await expect(reviewSide).toHaveValue('R');
+    await expect(reviewSide).toBeDisabled();
+    await expect(page.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     await expect(page.getByLabel('Обхват грудей', { exact: true })).toBeDisabled();
     await expect(page.getByLabel('Обхват грудей', { exact: true })).toHaveValue('95');
     for (const field of EXTRA_FIELDS) {
@@ -266,7 +273,10 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     // confirmed before asserting the restored blank.
     await awaitMeasurementStep(page);
 
-    await expect(page.getByRole('checkbox', { name: 'Права (R)' })).toHaveAttribute(
+    await expect(
+      page.getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' }),
+    ).toHaveValue('R');
+    await expect(page.getByRole('checkbox', { name: 'Білатеральний' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
@@ -330,6 +340,7 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     expect(saved).toMatchObject({
       'ppe-measurement-non-sterile-gloves': true,
       amputation_side: 'R',
+      bilateral: true,
       chest_circumference: '95',
       axilla_circumference: '35',
       forearm_circumference: '25',
@@ -364,6 +375,12 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
       data: { values: JSON.stringify({ ...base, contralateral_forearm_length_mm: 'abc' }) },
     });
     expect(invalidExtra.status()).toBe(400);
+
+    const invalidBilateral = await request.post(completeUrl, {
+      headers,
+      data: { values: JSON.stringify({ ...base, bilateral: 'yes' }) },
+    });
+    expect(invalidBilateral.status()).toBe(400);
 
     const legacy = await request.post(completeUrl, {
       headers,

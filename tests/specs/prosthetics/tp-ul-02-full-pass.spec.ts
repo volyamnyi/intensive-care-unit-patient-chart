@@ -8,7 +8,7 @@ import { testUser } from '../../helpers/test-users';
 /**
  * #466 ([6/6]) — end-to-end acceptance pass for TP-UL-02.
  *
- * Drives a fresh prosthetist-owned instance through all 21 steps of the
+ * Drives a fresh prosthetist-owned instance through all 24 steps of the
  * TP-UL-02 route (template activated by prosth/040-activate-ul02.sql) and
  * asserts the instance reaches COMPLETED with no active execution.
  *
@@ -24,12 +24,12 @@ async function login(request: APIRequestContext): Promise<string> {
 }
 
 test.describe('TP-UL-02 full acceptance pass', () => {
-  test('drives all 21 steps to COMPLETED', async ({ request }) => {
+  test('drives all 24 steps to COMPLETED', async ({ request }) => {
     const instanceId = await createInstanceForTemplate(request, 'TP-UL-02');
     const token = await login(request);
     const headers = { Authorization: `Bearer ${token}` };
 
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 40; i++) {
       const inst = await (await request.get(`${BASE}/instances/${instanceId}`, { headers })).json();
       if (inst.status === 'COMPLETED') break;
       if (!inst.currentExecutionId) throw new Error('No active execution at step ' + (i + 1));

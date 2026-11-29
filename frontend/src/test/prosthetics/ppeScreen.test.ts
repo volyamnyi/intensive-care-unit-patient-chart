@@ -144,6 +144,55 @@ describe('ppeScreen: TP-UL-02 nitrile reminder', () => {
   });
 });
 
+describe('ppeScreen: «ЗІЗ:» title carrier (TP-UL-02 operation card)', () => {
+  const nitrile = element(
+    'f-1',
+    'Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички',
+  );
+
+  it('takes the screen title from the message and hides it from the card', () => {
+    const plan = resolvePpeScreen({
+      productType: 'UPPER_LIMB',
+      stepId: 'e0000105-0000-0000-0000-000000000105',
+      elements: [element('m-1', 'ЗІЗ: Термоформування', 'STEP_MESSAGE'), nitrile],
+    });
+    expect(plan!.title).toBe('Термоформування');
+    expect(plan!.hiddenElementIds).toEqual(['f-1', 'm-1']);
+  });
+
+  it('falls back to the stage header when the message has no title', () => {
+    const plan = resolvePpeScreen({
+      productType: 'UPPER_LIMB',
+      stageId: 'd0000005-0000-0000-0000-000000000005',
+      stepId: 'step-1',
+      elements: [element('m-1', 'ЗІЗ: ', 'STEP_MESSAGE'), nitrile],
+    });
+    expect(plan!.title).toBe('Обробка гільзи засоби індивідуального захисту');
+  });
+
+  it('picks the photo by the actual PPE set, matching the operation card', () => {
+    const photoFor = (...labels: string[]) =>
+      resolvePpeScreen({
+        productType: 'UPPER_LIMB',
+        stepId: 'step-1',
+        elements: labels.map((label, index) => element(`p-${index}`, label)),
+      })!.images.map((image) => image.src);
+
+    expect(photoFor('Засоби індивідуального захисту: м’які тканинні терморукавиці',
+      'Засоби індивідуального захисту: латексні рукавички підвищеної міцності'))
+      .toEqual(['/ppe/latex_thermal_gloves.png']);
+    expect(photoFor('Засоби індивідуального захисту: захисні окуляри',
+      'Засоби індивідуального захисту: респіратор',
+      'Засоби індивідуального захисту: захисні навушники'))
+      .toEqual(['/ppe/goggles_resp_ears.png']);
+    expect(photoFor('Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички',
+      'Засоби індивідуального захисту: респіратор'))
+      .toEqual(['/ppe/non-sterile_gloves_resp.png']);
+    expect(photoFor('Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички'))
+      .toEqual(['/ppe/non-sterile_gloves.png']);
+  });
+});
+
 describe('ppeScreen: helpers', () => {
   it('detects and shortens PPE labels', () => {
     expect(isPpeCheckbox('Засоби індивідуального захисту:')).toBe(true);

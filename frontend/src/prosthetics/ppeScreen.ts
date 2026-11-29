@@ -179,6 +179,92 @@ const imageForLabel = (label: string): PpeScreenImage | null => {
  *
  * Повертає `null`, коли екран не потрібен.
  */
+/** Степові заголовки ЗІЗ-екрана, які заборонено повторювати в картці кроку. */
+export const PPE_TITLE_PREFIX = /^\s*ЗІЗ\s*:\s*/i;
+
+/**
+ * Заголовок ЗІЗ-екрана з елемента-носія `ЗІЗ: <Заголовок>` (issue TP-UL-02).
+ * Порожній хвіст дає порожній рядок — заголовок тоді береться з етапу.
+ */
+export const ppeScreenTitle = (label: string): string =>
+  label.replace(PPE_TITLE_PREFIX, '').trim();
+
+/** Фото ЗІЗ за фактичним набором засобів (порівняно з операційною картою). */
+const PHOTO_NITRILE = '/ppe/non-sterile_gloves.png';
+const PHOTO_NITRILE_RESPIRATOR = '/ppe/non-sterile_gloves_resp.png';
+const PHOTO_GOGGLES_RESPIRATOR_EARMUFFS = '/ppe/goggles_resp_ears.png';
+const PHOTO_LATEX_THERMAL_GLOVES = '/ppe/latex_thermal_gloves.png';
+const PHOTO_NITRILE_LL = '/ppe/nitrile-gloves.png';
+
+const PPE_PHOTOS: Record<
+  string,
+  { alt: string; caption: string }
+> = {
+  [PHOTO_NITRILE]: {
+    alt: 'Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички',
+    caption: 'Нестерильні оглядові нітрилові рукавички',
+  },
+  [PHOTO_NITRILE_RESPIRATOR]: {
+    alt: 'Засоби індивідуального захисту: нестерильні нітрилові рукавички та респіратор',
+    caption: 'Нестерильні рукавички, респіратор',
+  },
+  [PHOTO_GOGGLES_RESPIRATOR_EARMUFFS]: {
+    alt: 'Засоби індивідуального захисту: захисні окуляри, респіратор, захисні навушники',
+    caption: 'Захисні окуляри, респіратор, навушники',
+  },
+  [PHOTO_LATEX_THERMAL_GLOVES]: {
+    alt: 'Засоби індивідуального захисту: латексні рукавички підвищеної міцності, м’які тканинні терморукавиці',
+    caption: 'Латексні / тканинні терморукавиці',
+  },
+  [PHOTO_NITRILE_LL]: {
+    alt: 'Засоби індивідуального захисту: нітрилові рукавички',
+    caption: 'Нітрилові рукавички',
+  },
+};
+
+const photo = (src: string): PpeScreenImage => ({
+  src,
+  alt: PPE_PHOTOS[src]?.alt ?? ppeDisplayLabel(src),
+  caption: PPE_PHOTOS[src]?.caption ?? src,
+});
+
+const labelsMatch = (labels: string[], ...needles: string[]): boolean =>
+  needles.every((needle) => labels.some((label) => label.includes(needle)));
+
+/**
+ * Обирає фото за набором засобів, а не за окремим пунктом: саме так
+ * операційна карта показує один знімок Ірини на групу ЗІЗ. Порядок правил
+ * від найспецифічнішого до загального.
+ */
+export const imagesForPpeItems = (labels: string[]): PpeScreenImage[] => {
+  const normalized = labels.map((label) => label.toLowerCase());
+  const hasAny = (...needles: string[]): boolean =>
+    needles.some((needle) => normalized.some((label) => label.includes(needle)));
+
+  // Ламінація: нітрилові рукавички разом із респіратором — окремий знімок.
+  if (labelsMatch(normalized, 'нітрилові', 'респіратор') && !hasAny('окуляри')) {
+    return [photo(PHOTO_NITRILE_RESPIRATOR)];
+  }
+
+  const images: PpeScreenImage[] = [];
+  if (hasAny('окуляри', 'навушники')) {
+    images.push(photo(PHOTO_GOGGLES_RESPIRATOR_EARMUFFS));
+  }
+  if (hasAny('латексні', 'терморукавиці')) {
+    images.push(photo(PHOTO_LATEX_THERMAL_GLOVES));
+  }
+  if (hasAny('нітрилові')) {
+    images.push(photo(PHOTO_NITRILE));
+  }
+  if (images.length > 0) return uniqueImages(images);
+  // Невідомий набір — по одному фото на пункт, без дублікатів.
+  return uniqueImages(
+    labels
+      .map((label) => imageForLabel(label))
+      .filter((image): image is PpeScreenImage => image !== null),
+  );
+};
+
 export function resolvePpeScreen({
   productType,
   stageId,
@@ -188,22 +274,35 @@ export function resolvePpeScreen({
   if (!isUpperLimbProductType(productType)) return null;
   const list = elements ?? [];
 
+  const titleMessage = list.find(
+    (el) => el.elementType === 'STEP_MESSAGE' && PPE_TITLE_PREFIX.test(el.label),
+  );
   const ppeCheckboxes = list.filter(
     (el) => el.elementType === 'CHECKBOX' && isPpeCheckbox(el.label),
   );
   if (ppeCheckboxes.length > 0) {
-    const images = uniqueImages(
-      ppeCheckboxes
-        .map((el) => imageForLabel(el.label))
-        .filter((image): image is PpeScreenImage => image !== null),
-    );
+    const items = ppeCheckboxes.map((el) => ppeDisplayLabel(el.label));
+    const explicitTitle = titleMessage ? ppeScreenTitle(titleMessage.label) : '';
     return {
-      title: ppeGroupHeader(stageId),
+      title: explicitTitle || ppeGroupHeader(stageId),
       text: 'Перед початком кроку переконайтеся, що використано засоби індивідуального захисту. Підтвердження фіксується натисканням кнопки «Готово».',
-      images,
-      items: ppeCheckboxes.map((el) => ppeDisplayLabel(el.label)),
+      images: imagesForPpeItems(items),
+      items,
       ackKeys: ppeCheckboxes.map((el) => el.id),
-      hiddenElementIds: ppeCheckboxes.map((el) => el.id),
+      hiddenElementIds: [
+        ...ppeCheckboxes.map((el) => el.id),
+        ...(titleMessage ? [titleMessage.id] : []),
+      ],
+    };
+  }
+  if (titleMessage) {
+    return {
+      title: ppeScreenTitle(titleMessage.label) || ppeGroupHeader(stageId),
+      text: 'Перед початком кроку переконайтеся, що використано засоби індивідуального захисту.',
+      images: [],
+      items: [],
+      ackKeys: [],
+      hiddenElementIds: [titleMessage.id],
     };
   }
 

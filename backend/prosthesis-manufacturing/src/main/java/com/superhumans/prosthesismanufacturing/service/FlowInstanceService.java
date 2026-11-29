@@ -128,6 +128,7 @@ public class FlowInstanceService {
      * the order/template enum does not (issue #488).
      */
     private static final String UPPER_LIMB_SIDE_KEY = "amputation_side";
+    private static final String UPPER_LIMB_BILATERAL_KEY = "bilateral";
     private static final Set<String> UPPER_LIMB_SIDES = Set.of("R", "L", "BILATERAL");
 
     /**
@@ -988,6 +989,7 @@ public class FlowInstanceService {
                     || LEGACY_UPPER_LIMB_MEASUREMENT_STEP_ID.equals(step.getId());
             if (upperLimbMeasurement) {
                 validateUpperLimbSide(values);
+                validateUpperLimbBilateral(values);
                 validateUpperLimbExtraMeasurements(values);
                 long filled = countUpperLimbMeasurementValues(values);
                 if (filled < MIN_MEASUREMENT_VALUES) {
@@ -1131,8 +1133,9 @@ public class FlowInstanceService {
 
     /**
      * The side is optional and stored as a single code. BILATERAL is supported
-     * here even though the order/template {@code LimbSide} enum only has
-     * LEFT/RIGHT (issue #488).
+     * here for legacy records even though the order/template {@code LimbSide}
+     * enum only has LEFT/RIGHT (issue #488). New input stores R/L only and
+     * reports «Білатеральний» as a separate boolean flag.
      */
     private void validateUpperLimbSide(Map<String, Object> values) {
         Object value = values.get(UPPER_LIMB_SIDE_KEY);
@@ -1148,6 +1151,17 @@ public class FlowInstanceService {
         }
         if (!UPPER_LIMB_SIDES.contains(side)) {
             throw invalidUpperLimbSide();
+        }
+    }
+
+    /** The bilateral flag is optional; when present it must be a boolean. */
+    private void validateUpperLimbBilateral(Map<String, Object> values) {
+        Object value = values.get(UPPER_LIMB_BILATERAL_KEY);
+        if (value == null) {
+            return;
+        }
+        if (!(value instanceof Boolean)) {
+            throw new BadRequestException("Ознака «Білатеральний» має бути так/ні");
         }
     }
 
