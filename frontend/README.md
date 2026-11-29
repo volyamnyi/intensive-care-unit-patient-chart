@@ -1,4 +1,4 @@
-# ICU Patient Chart — Frontend
+# Supercare — Frontend
 
 React 19 + TypeScript + Vite + MUI 9.
 

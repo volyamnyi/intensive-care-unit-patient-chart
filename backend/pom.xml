@@ -16,7 +16,7 @@
     <version>1.0.0</version>
     <packaging>pom</packaging>
     <name>patient-chart-backend</name>
-    <description>Intensive Care Unit Patient Chart - Backend Parent</description>
+    <description>Supercare - Backend Parent</description>
 
     <modules>
         <module>common</module>

@@ -14,11 +14,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class OpenApiConfig {
 
-    @Value("${app.api.title:Patient Chart API}")
+    @Value("${app.api.title:Supercare API}")
     String title;
     @Value("${app.api.version:1.0.0}")
     String version;
-    @Value("${app.api.description:API for the Patient Chart electronic medical record system}")
+    @Value("${app.api.description:API for the Supercare electronic medical record platform}")
     String description;
     @Value("${app.api.contact-name:Superhumans}")
     String contactName;

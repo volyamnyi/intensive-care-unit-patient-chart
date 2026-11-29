@@ -13,7 +13,7 @@
 
     <artifactId>app</artifactId>
     <name>app</name>
-    <description>Patient Chart - Deployable Application Shell (assembles common + feature modules)</description>
+    <description>Supercare - Deployable Application Shell (assembles common + feature modules)</description>
 
     <dependencies>
         <dependency>

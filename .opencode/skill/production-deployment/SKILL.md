@@ -1,11 +1,11 @@
 ---
 name: production-deployment
-description: Production operations, deployment and database-migration skill for the live ICU Patient Chart system at supercare.superhumans.com. Use whenever the user mentions deploying or releasing to production (продакшн, деплой, реліз), rebuilding or restarting the live backend/frontend, adding or changing a Liquibase changeset or migration (міграція), changing the DB schema of a live system, pg_dump backups or pg_restore (бекап, відновлення), point-in-time recovery, rolling back a failed release, DATABASECHANGELOG checksums or lock, seed data or demo users in prod, or safe SQL (idempotent changesets, CONCURRENTLY indexes, forward-fix vs rollback). Use it even when the user does not say "production" but is touching schema or migrations that will reach a live system. Detail lives in docs/Production-Deployment-Runbook.md.
+description: Production operations, deployment and database-migration skill for the live Supercare system at supercare.superhumans.com. Use whenever the user mentions deploying or releasing to production (продакшн, деплой, реліз), rebuilding or restarting the live backend/frontend, adding or changing a Liquibase changeset or migration (міграція), changing the DB schema of a live system, pg_dump backups or pg_restore (бекап, відновлення), point-in-time recovery, rolling back a failed release, DATABASECHANGELOG checksums or lock, seed data or demo users in prod, or safe SQL (idempotent changesets, CONCURRENTLY indexes, forward-fix vs rollback). Use it even when the user does not say "production" but is touching schema or migrations that will reach a live system. Detail lives in docs/Production-Deployment-Runbook.md.
 ---
 
 # Production Deployment Skill
 
-Governs **operating** the ICU Patient Chart in production and evolving its schema after
+Governs **operating** the Supercare system in production and evolving its schema after
 go-live. AGENTS.md continues to govern repository and development work; use this skill
 with the runbook for production operations. Higher-level instructions always take
 precedence.

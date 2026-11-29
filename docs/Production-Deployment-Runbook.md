@@ -1,6 +1,6 @@
 # Production Deployment Runbook
 
-ICU Patient Chart — пошаговий посібник із переведення застосунку в продакшн та подальшого вношення змін, які потребують зміни баз даних.
+Supercare — пошаговий посібник із переведення застосунку в продакшн та подальшого вношення змін, які потребують зміни баз даних.
 
 Останнє оновлення: 2026-08-20. Розглядає стан репозиторію станом на комміт, яким ви користуетесь (AGENTS.md описує стан на той момент).
 
@@ -793,7 +793,7 @@ A: Ні, і їх більше не існує: `MockMisServiceImpl`/`WireMockMis
 ### A.1 `/etc/environment-file-ictc` (systemd `EnvironmentFile=`)
 
 ```bash
-# === ICU Patient Chart — PRODUCTION ===
+# === Supercare — PRODUCTION ===
 # Вимірювання: APP_DATASOURCE_CORE_URL → app.datasource.core.url
 # (spring boot relaxed binding: _ → ., uppercase)
 
@@ -1040,7 +1040,7 @@ volumes:
 ```ini
 # /etc/systemd/system/ictc.service
 [Unit]
-Description=ICU Patient Chart (Spring Boot)
+Description=Supercare (Spring Boot)
 After=network.target postgresql.service
 Wants=postgresql.service
 
@@ -1311,7 +1311,7 @@ log "=== Backup complete ${TS} ==="
 ```ini
 # /etc/systemd/system/ictc-backup.service
 [Unit]
-Description=ICU Patient Chart Daily Backup
+Description=Supercare Daily Backup
 
 [Service]
 Type=oneshot

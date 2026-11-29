@@ -13,7 +13,7 @@
 
     <artifactId>icu-chart</artifactId>
     <name>icu-chart</name>
-    <description>Intensive Care Unit Patient Chart - ICU Chart Module</description>
+    <description>Supercare - ICU Chart Module</description>
 
     <dependencies>
         <dependency>

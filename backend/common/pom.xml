@@ -13,7 +13,7 @@
 
     <artifactId>common</artifactId>
     <name>common</name>
-    <description>Patient Chart - Shared Common Module</description>
+    <description>Supercare - Shared Common Module</description>
 
     <dependencies>
         <dependency>
