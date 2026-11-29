@@ -98,9 +98,18 @@ public class FlowInstanceService {
     private static final UUID UPPER_LIMB_MEASUREMENT_STEP_ID = UUID.fromString("e0000100-0000-0000-0000-000000000100");
 
     /**
-     * The 17 approved measurement diagram keys (TP-UL-02 step 1.1). Only
-     * these keys count towards the {@link #MIN_MEASUREMENT_VALUES} threshold;
-     * metadata, notes and PPE acknowledgments never count.
+     * TP-UL-01 measurement step (issue #488): the legacy upper-limb step now
+     * uses the same frontend-key contract as TP-UL-02, so both routes share
+     * the strict ≥3 diagram rule and the same side/extra-field validation.
+     */
+    private static final UUID LEGACY_UPPER_LIMB_MEASUREMENT_STEP_ID =
+            UUID.fromString("e0000002-0000-0000-0000-000000000002");
+
+    /**
+     * The 17 approved measurement diagram keys (TP-UL-01/TP-UL-02 step 1.1).
+     * Only these keys count towards the {@link #MIN_MEASUREMENT_VALUES}
+     * threshold; metadata, notes, the amputation side and the four additional
+     * millimetre fields never count.
      */
     private static final Set<String> UPPER_LIMB_MEASUREMENT_KEYS = Set.of(
             "chest_circumference", "axilla_circumference", "epicondyle_circumference",
@@ -109,6 +118,25 @@ public class FlowInstanceService {
             "styloid_to_thumb_tip", "forearm_width", "cast_height_at_epicondyle",
             "proximal_circumference", "distal_circumference", "distal_forearm_circumference",
             "mid_forearm_circumference", "proximal_forearm_circumference");
+
+    /**
+     * Amputation side is an optional frontend-defined value stored in the
+     * step JSON. It is deliberately a single code (not three booleans and not
+     * the {@code LimbSide} enum) because the blank supports BILATERAL, which
+     * the order/template enum does not (issue #488).
+     */
+    private static final String UPPER_LIMB_SIDE_KEY = "amputation_side";
+    private static final Set<String> UPPER_LIMB_SIDES = Set.of("R", "L", "BILATERAL");
+
+    /**
+     * Additional millimetre fields below the upper-limb blank (issue #488).
+     * Every value is stored verbatim as entered — no cm↔mm conversion.
+     */
+    private static final Set<String> UPPER_LIMB_EXTRA_MEASUREMENT_KEYS = Set.of(
+            "contralateral_forearm_length_mm",
+            "contralateral_palm_circumference_mm",
+            "epicondyle_cross_section_mm",
+            "above_epicondyle_cross_section_mm");
 
     // TP-LL-02 stage 7 step 1 — soft liner: exclusive transition rule (Phase 3)
     private static final UUID SOFT_LINER_STEP_ID = UUID.fromString("e0000029-0000-0000-0000-000000000029");
@@ -949,46 +977,24 @@ public class FlowInstanceService {
             return;
         }
         if ("MEASUREMENT".equals(step.getStepType())) {
-            // Detect the strict UL-02 measurement step: either the snapshot is
-            // the TP-UL-02 tree (issue #463) or the step id itself is the UL-02
-            // measurement step. For it, only the 17 approved diagram keys count,
-            // and each supplied value must be a valid (numeric) measurement.
-            boolean ul02Measurement = strictUl02
-                    || UPPER_LIMB_MEASUREMENT_STEP_ID.equals(step.getId());
-            if (ul02Measurement) {
-                long filled = 0;
-                for (Map.Entry<String, Object> entry : values.entrySet()) {
-                    if (!UPPER_LIMB_MEASUREMENT_KEYS.contains(entry.getKey())) {
-                        continue; // metadata, notes, PPE etc. never count
-                    }
-                    Object value = entry.getValue();
-                    if (value == null) {
-                        continue;
-                    }
-                    if (value instanceof Boolean) {
-                        throw new BadRequestException(
-                                "Значення вимірювань мають бути числовими");
-                    }
-                    String text = String.valueOf(value).trim();
-                    if (text.isBlank()) {
-                        continue;
-                    }
-                    // Validate the approved type: a number or a numeric string.
-                    try {
-                        new java.math.BigDecimal(text.replace(',', '.'));
-                    } catch (NumberFormatException e) {
-                        throw new BadRequestException(
-                                "Значення вимірювань мають бути числовими");
-                    }
-                    filled++;
-                }
+            // Both upper-limb routes share the same frontend-key contract
+            // (issue #488). UL-02 is also detected by the snapshot flag for
+            // historic/unknown measurement steps of that tree; UL-01 is
+            // detected explicitly because its snapshot flag is false.
+            boolean upperLimbMeasurement = strictUl02
+                    || UPPER_LIMB_MEASUREMENT_STEP_ID.equals(step.getId())
+                    || LEGACY_UPPER_LIMB_MEASUREMENT_STEP_ID.equals(step.getId());
+            if (upperLimbMeasurement) {
+                validateUpperLimbSide(values);
+                validateUpperLimbExtraMeasurements(values);
+                long filled = countUpperLimbMeasurementValues(values);
                 if (filled < MIN_MEASUREMENT_VALUES) {
                     throw new BadRequestException(
                             "Заповніть щонайменше " + MIN_MEASUREMENT_VALUES
                                     + " значення вимірювань для переходу до наступного кроку");
                 }
             } else {
-                // Legacy MEASUREMENT branch (UL-01 / LL) — unchanged.
+                // Legacy MEASUREMENT branch (LL-02 / other measurement templates).
                 // The measurement step collects values via the visual measurement
                 // forms: the transition rule is "at least MIN_MEASUREMENT_VALUES
                 // filled values" (any form field). Required CHECKBOX elements
@@ -1020,7 +1026,7 @@ public class FlowInstanceService {
             // wizard field (not a DB element): the step cannot advance without it.
             // This hardcoded gate applies only to the legacy UL-01 measurement
             // step (e0000002) — UL-02 has no PPE checkbox gate.
-            if (UUID.fromString("e0000002-0000-0000-0000-000000000002").equals(step.getId())
+            if (LEGACY_UPPER_LIMB_MEASUREMENT_STEP_ID.equals(step.getId())
                     && !Boolean.TRUE.equals(values.get("ppe-measurement-non-sterile-gloves"))) {
                 throw new BadRequestException(
                         "Поле «Нестерильні оглядові нітрилові рукавички» обов'язкове");
@@ -1091,6 +1097,90 @@ public class FlowInstanceService {
                 }
             }
         }
+    }
+
+    /**
+     * Counts only the 17 approved diagram keys (issue #488). The amputation
+     * side and the four additional millimetre fields are validated separately
+     * and never contribute to the «at least three measurements» rule.
+     */
+    private long countUpperLimbMeasurementValues(Map<String, Object> values) {
+        long filled = 0;
+        for (Map.Entry<String, Object> entry : values.entrySet()) {
+            if (!UPPER_LIMB_MEASUREMENT_KEYS.contains(entry.getKey())) {
+                continue;
+            }
+            Object value = entry.getValue();
+            if (value == null) {
+                continue;
+            }
+            if (value instanceof Boolean) {
+                throw new BadRequestException("Значення вимірювань мають бути числовими");
+            }
+            String text = String.valueOf(value).trim();
+            if (text.isBlank()) {
+                continue;
+            }
+            requireMeasurementDecimal(text);
+            filled++;
+        }
+        return filled;
+    }
+
+    /**
+     * The side is optional and stored as a single code. BILATERAL is supported
+     * here even though the order/template {@code LimbSide} enum only has
+     * LEFT/RIGHT (issue #488).
+     */
+    private void validateUpperLimbSide(Map<String, Object> values) {
+        Object value = values.get(UPPER_LIMB_SIDE_KEY);
+        if (value == null) {
+            return;
+        }
+        if (value instanceof Boolean) {
+            throw invalidUpperLimbSide();
+        }
+        String side = String.valueOf(value).trim();
+        if (side.isBlank()) {
+            return;
+        }
+        if (!UPPER_LIMB_SIDES.contains(side)) {
+            throw invalidUpperLimbSide();
+        }
+    }
+
+    /**
+     * The four additional millimetre fields are optional, but a supplied value
+     * must be numeric. Values are kept verbatim — no cm↔mm conversion.
+     */
+    private void validateUpperLimbExtraMeasurements(Map<String, Object> values) {
+        for (String key : UPPER_LIMB_EXTRA_MEASUREMENT_KEYS) {
+            Object value = values.get(key);
+            if (value == null) {
+                continue;
+            }
+            if (value instanceof Boolean) {
+                throw new BadRequestException("Значення вимірювань мають бути числовими");
+            }
+            String text = String.valueOf(value).trim();
+            if (text.isBlank()) {
+                continue;
+            }
+            requireMeasurementDecimal(text);
+        }
+    }
+
+    private void requireMeasurementDecimal(String text) {
+        try {
+            new BigDecimal(text.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            throw new BadRequestException("Значення вимірювань мають бути числовими");
+        }
+    }
+
+    private BadRequestException invalidUpperLimbSide() {
+        return new BadRequestException(
+                "Некоректне значення сторони ампутації: дозволено R, L або BILATERAL");
     }
 
     private boolean isUpperLimbSnapshot(SnapshotTemplate snapshot) {

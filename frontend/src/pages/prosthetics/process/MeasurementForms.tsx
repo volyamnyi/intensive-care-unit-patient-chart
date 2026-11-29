@@ -7,14 +7,55 @@ import type { CSSProperties } from 'react';
  * Sheet 1 (295×523): full-arm diagram, 5 circumference circles + 5 length squares.
  * Sheet 2 (343×264): epicondyle-detail diagram, 2 squares + 5 circles.
  *
- * Transition rule: the step completes when at least MIN_MEASUREMENT_VALUES fields
- * are filled (enforced in the wizard button gating and by the backend validator).
+ * Transition rule: the step completes when at least MIN_MEASUREMENT_VALUES
+ * diagram fields are filled (enforced by the backend validator). The
+ * amputation side and the four additional millimetre fields below the blank
+ * (issue #488) are optional and never count towards that threshold.
  */
 
 export const MIN_MEASUREMENT_VALUES = 3;
 
 /** Step display names (current + legacy snapshot) that render the measurement forms. */
 export const MEASUREMENT_FORMS_STEP_NAMES = new Set(['Вимірювання кукси', 'Зняття мірок (з пацієнтом)']);
+
+/**
+ * Backend contract (issue #488) — keep these keys in sync with
+ * FlowInstanceService.UPPER_LIMB_SIDE_KEY / UPPER_LIMB_EXTRA_MEASUREMENT_KEYS
+ * and ProstheticsPdfService.MEASUREMENT_KEY_LABELS.
+ */
+export const UPPER_LIMB_SIDE_KEY = 'amputation_side';
+export const UPPER_LIMB_SIDES = ['R', 'L', 'BILATERAL'] as const;
+export type UpperLimbSide = (typeof UPPER_LIMB_SIDES)[number];
+
+export const UPPER_LIMB_MEASUREMENT_STEP_IDS = [
+  'e0000002-0000-0000-0000-000000000002', // TP-UL-01
+  'e0000100-0000-0000-0000-000000000100', // TP-UL-02
+] as const;
+
+export interface UpperLimbExtraFieldDef {
+  key: string;
+  label: string;
+}
+
+/** Four optional millimetre fields below the blank (issue #488). */
+export const UPPER_LIMB_EXTRA_FIELDS: UpperLimbExtraFieldDef[] = [
+  {
+    key: 'contralateral_forearm_length_mm',
+    label: 'Довжина передпліччя контрлатеральної кінцівки (мм)',
+  },
+  {
+    key: 'contralateral_palm_circumference_mm',
+    label: "Обхват п'ястка контрлатеральної кінцівки (мм)",
+  },
+  {
+    key: 'epicondyle_cross_section_mm',
+    label: 'Поперечний переріз в зоні надвиростків (мм)',
+  },
+  {
+    key: 'above_epicondyle_cross_section_mm',
+    label: 'Поперечний переріз в зоні над надвиростками (мм)',
+  },
+];
 
 interface MeasurementFieldDef {
   key: string;

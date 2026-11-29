@@ -57,9 +57,10 @@ public class ProstheticsPdfService {
     private static final String LOWER_LIMB_SIDE_R_KEY = "f0000312-0000-0000-0000-000000000312";
 
     /**
-     * Frontend-defined measurement diagram keys (TP-UL-01/TP-UL-02, 17 fields) —
-     * these never exist as snapshot elements, so the report maps them to their
-     * human labels here instead of printing the raw key (issue #465).
+     * Frontend-defined measurement keys (TP-UL-01/TP-UL-02): the 17 diagram
+     * fields (issue #465) plus the four additional millimetre fields below the
+     * blank (issue #488). These never exist as snapshot elements, so the report
+     * maps them to their human labels here instead of printing the raw key.
      */
     private static final Map<String, String> MEASUREMENT_KEY_LABELS = Map.ofEntries(
             Map.entry("chest_circumference", "Обхват грудей"),
@@ -78,7 +79,23 @@ public class ProstheticsPdfService {
             Map.entry("distal_circumference", "Дистальний обхват"),
             Map.entry("distal_forearm_circumference", "Дистальний обхват передпліччя"),
             Map.entry("mid_forearm_circumference", "Обхват середньої третини передпліччя"),
-            Map.entry("proximal_forearm_circumference", "Проксимальний обхват передпліччя"));
+            Map.entry("proximal_forearm_circumference", "Проксимальний обхват передпліччя"),
+            Map.entry("contralateral_forearm_length_mm",
+                    "Довжина передпліччя контрлатеральної кінцівки (мм)"),
+            Map.entry("contralateral_palm_circumference_mm",
+                    "Обхват п'ястка контрлатеральної кінцівки (мм)"),
+            Map.entry("epicondyle_cross_section_mm",
+                    "Поперечний переріз в зоні надвиростків (мм)"),
+            Map.entry("above_epicondyle_cross_section_mm",
+                    "Поперечний переріз в зоні над надвиростками (мм)"));
+
+    /** Optional upper-limb amputation side, stored as a single frontend key. */
+    private static final String UPPER_LIMB_SIDE_KEY = "amputation_side";
+    private static final String UPPER_LIMB_SIDE_LABEL = "Сторона ампутації";
+    private static final Map<String, String> UPPER_LIMB_SIDE_LABELS = Map.of(
+            "R", "Права",
+            "L", "Ліва",
+            "BILATERAL", "Білатеральний");
     private static final String LOWER_LIMB_SIDE_L_KEY = "f0000313-0000-0000-0000-000000000313";
     private static final List<String> LOWER_LIMB_SIDE_KEYS =
             List.of(LOWER_LIMB_SIDE_R_KEY, LOWER_LIMB_SIDE_L_KEY);
@@ -231,6 +248,17 @@ public class ProstheticsPdfService {
                 result.put(element.getLabel(),
                         Boolean.TRUE.equals(values.get(sideKey)) ? "Так" : "Ні");
                 consumedKeys.add(sideKey);
+            }
+        }
+        // Upper-limb side (issue #488): a single R/L/BILATERAL code translated
+        // to a human label; absent or blank values are not printed.
+        Object upperLimbSide = values.get(UPPER_LIMB_SIDE_KEY);
+        if (upperLimbSide != null) {
+            String sideText = String.valueOf(upperLimbSide).trim();
+            if (!sideText.isEmpty()) {
+                result.put(UPPER_LIMB_SIDE_LABEL,
+                        UPPER_LIMB_SIDE_LABELS.getOrDefault(sideText, sideText));
+                consumedKeys.add(UPPER_LIMB_SIDE_KEY);
             }
         }
         for (Map.Entry<String, Object> entry : values.entrySet()) {
