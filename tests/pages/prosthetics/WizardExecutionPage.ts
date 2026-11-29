@@ -231,15 +231,39 @@ export class WizardExecutionPage {
     for (let i = 0; i < count; i++) {
       const dropdown = this.dropdowns.nth(i);
       if (await dropdown.isVisible() && await dropdown.isEnabled()) {
-        await dropdown.click();
-        const options = this.page.getByRole('option');
-        // Wait for the popup to render its options instead of a fixed sleep.
-        await options.first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
-        if (await options.count() > 0) {
-          await options.first().click();
-        }
+        await this.chooseDropdownOption(dropdown);
       }
     }
+  }
+
+  /**
+   * Picks the first non-empty option of a dropdown. Native `<select>` elements
+   * (e.g. the amputation side) expose their `<option>` nodes directly, so a
+   * popup click would never reach them — they are driven by `selectOption`.
+   */
+  private async chooseDropdownOption(dropdown: Locator): Promise<boolean> {
+    const tag = await dropdown.evaluate((el) => el.tagName.toLowerCase());
+    if (tag === 'select') {
+      const values = await dropdown
+        .locator('option')
+        .evaluateAll((options) =>
+          options
+            .map((option) => (option as HTMLOptionElement).value)
+            .filter((value) => value !== ''),
+        );
+      if (values.length === 0) return false;
+      await dropdown.selectOption(values[0]!);
+      return true;
+    }
+    await dropdown.click();
+    const options = this.page.getByRole('option');
+    // Wait for the popup to render its options instead of a fixed sleep.
+    await options.first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    if ((await options.count()) > 0) {
+      await options.first().click();
+      return true;
+    }
+    return false;
   }
 
   async selectAllRadioButtons() {
@@ -346,12 +370,7 @@ export class WizardExecutionPage {
     for (let i = 0; i < ddCount; i++) {
       const dd = this.dropdowns.nth(i);
       if (await dd.isVisible() && await dd.isEnabled()) {
-        await dd.click();
-        const opts = this.page.getByRole('option');
-        // Wait for the popup to render its options instead of a fixed sleep.
-        await opts.first().waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
-        if (await opts.count() > 0) {
-          await opts.first().click();
+        if (await this.chooseDropdownOption(dd)) {
           interacted = true;
         }
       }

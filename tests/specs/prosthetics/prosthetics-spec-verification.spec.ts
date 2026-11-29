@@ -980,6 +980,10 @@ async function fillRequiredFields(page: Page) {
   const selectCount = await selects.count();
   for (let i = 0; i < selectCount; i++) {
     const select = selects.nth(i);
+    // Read-only steps (e.g. the measurement review) render a disabled blank;
+    // selecting there would wait forever for the control to become enabled.
+    if (!(await select.isVisible().catch(() => false))) continue;
+    if (!(await select.isEnabled().catch(() => false))) continue;
     const options = await select.locator('option').count();
     if (options > 1) {
       await select.selectOption({ index: 1 });
