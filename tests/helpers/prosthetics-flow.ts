@@ -13,6 +13,9 @@ import { testUser } from './test-users';
 const BASE = 'http://localhost:8085/api/prosthesis-manufacturing';
 const AUTH = 'http://localhost:8085/api/auth/login';
 
+const UL01_MEASUREMENT_STEP = 'e0000002-0000-0000-0000-000000000002';
+const UL02_MEASUREMENT_STEP = 'e0000100-0000-0000-0000-000000000100';
+
 async function login(request: APIRequestContext, login: string, password: string): Promise<string> {
   const res = await request.post(AUTH, { data: { login, password } });
   if (!res.ok()) {
@@ -21,10 +24,67 @@ async function login(request: APIRequestContext, login: string, password: string
   return (await res.json()).token;
 }
 
+/**
+ * Creates and starts an instance on a free order for an ACTIVE template name.
+ * Returns the instance id; the caller owns the cleanup (complete or fail it).
+ */
+export async function createInstanceForTemplate(
+  request: APIRequestContext,
+  templateName: string,
+): Promise<string> {
+  const token = await login(request, testUser(7).login, testUser(7).password);
+  const headers = { Authorization: `Bearer ${token}` };
+
+  const [ordersRes, templatesRes] = await Promise.all([
+    request.get(`${BASE}/orders`, { headers }),
+    request.get(`${BASE}/templates`, { headers }),
+  ]);
+  if (!ordersRes.ok() || !templatesRes.ok()) {
+    throw new Error('Failed to load orders or templates');
+  }
+
+  const orders = (await ordersRes.json()) as Array<{ id: string }>;
+  const templates = (await templatesRes.json()) as Array<{
+    id: string;
+    name?: string;
+    status: string;
+  }>;
+
+  const template = templates.find((t) => t.name === templateName && t.status === 'ACTIVE');
+  if (!template) {
+    throw new Error(`${templateName} is not ACTIVE`);
+  }
+
+  // Try each order until the backend accepts the create. A 400 "active
+  // instance already exists" means another order is busy; the list endpoint is
+  // paginated, so filtering by it would miss active instances beyond page 1.
+  for (const order of orders) {
+    const createRes = await request.post(`${BASE}/instances`, {
+      headers,
+      data: { orderId: order.id, templateId: template.id },
+    });
+    if (createRes.ok()) {
+      const created = (await createRes.json()) as { id: string };
+      const startRes = await request.post(`${BASE}/instances/${created.id}/start`, { headers });
+      if (!startRes.ok()) {
+        throw new Error(`Start instance failed: ${startRes.status()}: ${await startRes.text()}`);
+      }
+      return created.id;
+    }
+    const body = await createRes.text();
+    if (createRes.status() === 400 && /active instance/i.test(body)) {
+      continue;
+    }
+    throw new Error(`Create instance failed: ${createRes.status()}: ${body}`);
+  }
+  throw new Error(`No free order for ${templateName}`);
+}
+
 /** Builds a values payload for a snapshot step, satisfying required elements. */
 export function buildValues(
   elements: Array<{ id: string; elementType: string; minValue?: number | null; maxValue?: number | null }> | undefined,
   stepType?: string,
+  stepId?: string,
 ): string {
   const values: Record<string, unknown> = {};
   for (const element of elements ?? []) {
@@ -48,12 +108,23 @@ export function buildValues(
   }
   if (stepType === 'MEASUREMENT') {
     // The measurement step collects values via the visual measurement forms
-    // (not DB elements) and requires ≥3 filled values + the ЗІЗ gloves
-    // acknowledgment. The step's only DB element is a STEP_MESSAGE, so inject
-    // the required inputs directly.
-    values['ppe-measurement-non-sterile-gloves'] = true;
+    // (not DB elements) and requires ≥3 diagram values. The step's only DB
+    // element is a STEP_MESSAGE, so inject the values directly.
     for (const key of ['chest_circumference', 'axilla_circumference', 'forearm_circumference']) {
       values[key] = '180';
+    }
+    const isUl01 = stepId === UL01_MEASUREMENT_STEP;
+    const isUl02 = stepId === UL02_MEASUREMENT_STEP;
+    if (isUl01) {
+      // UL-01 keeps its hardcoded ЗІЗ acknowledgment gate.
+      values['ppe-measurement-non-sterile-gloves'] = true;
+    }
+    if (isUl01 || isUl02) {
+      values['amputation_side'] = 'R';
+      values['contralateral_forearm_length_mm'] = '250';
+      values['contralateral_palm_circumference_mm'] = '210';
+      values['epicondyle_cross_section_mm'] = '95';
+      values['above_epicondyle_cross_section_mm'] = '100';
     }
   }
   return JSON.stringify(values);
@@ -98,7 +169,7 @@ export async function completeInstanceViaApi(request: APIRequestContext, instanc
       .find((candidate: { id: string }) => candidate.id === pending.stepId);
     const completeRes = await request.post(`${BASE}/instances/${instanceId}/steps/${pending.id}/complete`, {
       headers: prosthetistHeaders,
-      data: { values: buildValues(step?.elements, step?.stepType) },
+      data: { values: buildValues(step?.elements, step?.stepType, step?.id) },
     });
     if (!completeRes.ok()) {
       throw new Error(`Step complete failed: HTTP ${completeRes.status()}: ${await completeRes.text()}`);
@@ -131,7 +202,7 @@ export async function completeCurrentStepViaApi(
     .find((candidate: { id: string }) => candidate.id === pending.stepId);
   const completeRes = await request.post(`${BASE}/instances/${instanceId}/steps/${pending.id}/complete`, {
     headers,
-    data: { values: buildValues(step?.elements, step?.stepType) },
+    data: { values: buildValues(step?.elements, step?.stepType, step?.id) },
   });
   if (!completeRes.ok()) {
     throw new Error(`Step complete failed: HTTP ${completeRes.status()}: ${await completeRes.text()}`);

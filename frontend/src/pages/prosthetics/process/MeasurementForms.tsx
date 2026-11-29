@@ -242,6 +242,7 @@ export function MeasurementForms({
         }
       `}</style>
       <div
+        data-testid="upper-limb-side-group"
         role="group"
         aria-label="Сторона ампутації"
         className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2"

@@ -1,0 +1,327 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  completeCurrentStepViaApi,
+  createInstanceForTemplate,
+} from '../../helpers/prosthetics-flow';
+import { headersFor, login, PROSTH, terminateInstance } from '../../helpers/tp-ll-02-flow';
+import { testUser } from '../../helpers/test-users';
+
+/**
+ * #491 — TP-UL-01 / TP-UL-02 measurement form acceptance.
+ *
+ * Structure: left 10 fields, top-right 5 (2 squares + 3 circles, exact
+ * Lovable reference), bottom-right 7 original fields; 22 DOM inputs over 17
+ * unique keys. Side is exclusive; four mm fields are optional; #490 restore
+ * applies to the measurement step and to intermediate checklist steps.
+ */
+const UL01_STEP = 'e0000002-0000-0000-0000-000000000002';
+const UL02_STEP = 'e0000100-0000-0000-0000-000000000100';
+const UL02_REVIEW_STEP = 'e0000104-0000-0000-0000-000000000104';
+
+const EXTRA_FIELDS = [
+  { label: 'Довжина передпліччя контрлатеральної кінцівки (мм)', value: '250' },
+  { label: "Обхват п'ястка контрлатеральної кінцівки (мм)", value: '210' },
+  { label: 'Поперечний переріз в зоні надвиростків (мм)', value: '95' },
+  { label: 'Поперечний переріз в зоні над надвиростками (мм)', value: '100' },
+];
+
+const created: string[] = [];
+let ul02InstanceId = '';
+
+async function authHeaders(request: APIRequestContext) {
+  const token = await login(request, testUser(7).login, testUser(7).password);
+  return headersFor(token);
+}
+
+async function instanceJson(request: APIRequestContext, headers: Record<string, string>, id: string) {
+  const res = await request.get(`${PROSTH}/instances/${id}`, { headers });
+  expect(res.ok(), `GET instance failed: ${res.status()}`).toBeTruthy();
+  return res.json();
+}
+
+async function savedValues(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  id: string,
+  stepId: string,
+): Promise<Record<string, unknown>> {
+  const instance = await instanceJson(request, headers, id);
+  const raw = instance.priorStepValues?.[stepId];
+  expect(raw, `priorStepValues[${stepId}] must exist`).toBeTruthy();
+  return JSON.parse(raw);
+}
+
+async function openWizard(page: Page, instanceId: string) {
+  await page.goto(`/prosthetics/process/${instanceId}/wizard`);
+  await expect(page.getByTestId('upper-limb-side-group')).toBeVisible({ timeout: 20000 });
+}
+
+async function expectBlankPanels(page: Page) {
+  const form1 = page.getByTestId('upper-limb-form1-panel');
+  const stump = page.getByTestId('upper-limb-stump-panel');
+  const form2 = page.getByTestId('upper-limb-form2-panel');
+  await expect(form1).toBeVisible();
+  await expect(stump).toBeVisible();
+  await expect(form2).toBeVisible();
+  await expect(form1.getByRole('textbox')).toHaveCount(10);
+  await expect(stump.getByRole('textbox')).toHaveCount(5);
+  await expect(form2.getByRole('textbox')).toHaveCount(7);
+  await expect(page.locator('input.diagram-input')).toHaveCount(22);
+  for (const field of EXTRA_FIELDS) {
+    await expect(page.getByLabel(field.label, { exact: true })).toBeVisible();
+  }
+}
+
+async function fillMeasurement(page: Page, withPpe: boolean) {
+  await page.getByRole('checkbox', { name: 'Права (R)' }).click();
+  await page.getByLabel('Обхват грудей', { exact: true }).fill('95');
+  await page.getByLabel('Обхват пахви', { exact: true }).fill('35');
+  await page.getByLabel('Обхват передпліччя', { exact: true }).fill('25');
+
+  // The two right-hand views share five keys: type in the top view and verify
+  // the same value appears in the bottom form.
+  await page.getByLabel('Ширина передпліччя (схема кукси)', { exact: true }).fill('95');
+  await expect(page.getByLabel('Ширина передпліччя', { exact: true })).toHaveValue('95');
+
+  for (const field of EXTRA_FIELDS) {
+    await page.getByLabel(field.label, { exact: true }).fill(field.value);
+  }
+
+  if (withPpe) {
+    const ppeRow = page
+      .locator('label', { hasText: 'Нестерильні оглядові нітрилові рукавички' })
+      .first();
+    await ppeRow.getByRole('checkbox').click();
+  }
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
+  test.afterAll(async ({ playwright }) => {
+    if (created.length === 0) return;
+    const api = await playwright.request.newContext();
+    try {
+      const headers = await authHeaders(api);
+      for (const id of created) {
+        await terminateInstance(api, headers, id).catch(() => undefined);
+      }
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  test('UL-02: structure, exclusive side and responsive layout', async ({ page, request }) => {
+    ul02InstanceId = await createInstanceForTemplate(request, 'TP-UL-02');
+    created.push(ul02InstanceId);
+    await openWizard(page, ul02InstanceId);
+
+    await expect(page.getByRole('group', { name: 'Сторона ампутації' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Права (R)' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Ліва (L)' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Білатеральний' })).toBeVisible();
+    await expectBlankPanels(page);
+
+    const right = page.getByRole('checkbox', { name: 'Права (R)' });
+    const left = page.getByRole('checkbox', { name: 'Ліва (L)' });
+    const bilateral = page.getByRole('checkbox', { name: 'Білатеральний' });
+
+    await right.click();
+    await expect(right).toHaveAttribute('aria-checked', 'true');
+    await expect(left).toHaveAttribute('aria-checked', 'false');
+    await expect(bilateral).toHaveAttribute('aria-checked', 'false');
+
+    await left.click();
+    await expect(left).toHaveAttribute('aria-checked', 'true');
+    await expect(right).toHaveAttribute('aria-checked', 'false');
+
+    await bilateral.click();
+    await expect(bilateral).toHaveAttribute('aria-checked', 'true');
+    await expect(left).toHaveAttribute('aria-checked', 'false');
+
+    await bilateral.click();
+    await expect(bilateral).toHaveAttribute('aria-checked', 'false');
+
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByTestId('upper-limb-side-group')).toBeVisible();
+      for (const field of EXTRA_FIELDS) {
+        await expect(page.getByLabel(field.label, { exact: true })).toBeVisible();
+      }
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow, `horizontal overflow at ${width}px`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('UL-02: persists values, read-only review and restores on backward', async ({
+    page,
+    request,
+  }) => {
+    const headers = await authHeaders(request);
+    await openWizard(page, ul02InstanceId);
+    await fillMeasurement(page, false);
+
+    const completeResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /\/steps\/.+\/complete$/.test(response.url()),
+    );
+    await page.getByRole('button', { name: 'Готово →' }).click();
+    expect((await completeResponse).ok()).toBeTruthy();
+    await expect(page.getByText(/Виготовлення гіпсового негатива/).first()).toBeVisible({
+      timeout: 20000,
+    });
+
+    const saved = await savedValues(request, headers, ul02InstanceId, UL02_STEP);
+    expect(saved).toMatchObject({
+      amputation_side: 'R',
+      chest_circumference: '95',
+      axilla_circumference: '35',
+      forearm_circumference: '25',
+      forearm_width: '95',
+      contralateral_forearm_length_mm: '250',
+      contralateral_palm_circumference_mm: '210',
+      epicondyle_cross_section_mm: '95',
+      above_epicondyle_cross_section_mm: '100',
+    });
+
+    // Drive to the read-only review step (2.2) through the API.
+    for (let i = 0; i < 3; i++) {
+      await completeCurrentStepViaApi(request, ul02InstanceId);
+    }
+    const atReview = await instanceJson(request, headers, ul02InstanceId);
+    expect(atReview.currentStepId).toBe(UL02_REVIEW_STEP);
+
+    await openWizard(page, ul02InstanceId);
+    const reviewSideRight = page.getByRole('checkbox', { name: 'Права (R)' });
+    await expect(reviewSideRight).toHaveAttribute('aria-checked', 'true');
+    await expect(reviewSideRight).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByLabel('Обхват грудей', { exact: true })).toBeDisabled();
+    await expect(page.getByLabel('Обхват грудей', { exact: true })).toHaveValue('95');
+    for (const field of EXTRA_FIELDS) {
+      const input = page.getByLabel(field.label, { exact: true });
+      await expect(input).toBeDisabled();
+      await expect(input).toHaveValue(field.value);
+    }
+
+    // 2.2 -> 2.1 -> 1.3 -> 1.2 -> 1.1. #490 restores every step, so the 2.1
+    // checklist must be checked as well.
+    await page.getByRole('button', { name: /Попередній/ }).click();
+    await expect(page.getByText(/Виготовлення гіпсового позитива/).first()).toBeVisible({
+      timeout: 20000,
+    });
+    const positiveRow = page
+      .locator('label', { hasText: 'Гіпсовий позитив виготовлено' })
+      .first();
+    await expect(positiveRow.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+
+    for (const stepName of [
+      /Перевірка якості гіпсового негатива/,
+      /Виготовлення гіпсового негатива/,
+      /Зняття мірок/,
+    ]) {
+      await page.getByRole('button', { name: /Попередній/ }).click();
+      await expect(page.getByText(stepName).first()).toBeVisible({ timeout: 20000 });
+    }
+
+    await expect(page.getByRole('checkbox', { name: 'Права (R)' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(page.getByLabel('Обхват грудей', { exact: true })).toHaveValue('95');
+    await expect(page.getByLabel('Обхват пахви', { exact: true })).toHaveValue('35');
+    await expect(page.getByLabel('Обхват передпліччя', { exact: true })).toHaveValue('25');
+    for (const field of EXTRA_FIELDS) {
+      await expect(page.getByLabel(field.label, { exact: true })).toHaveValue(field.value);
+    }
+
+    const pdf = await request.post(`${PROSTH}/instances/${ul02InstanceId}/pdf`, { headers });
+    expect(pdf.ok()).toBeTruthy();
+    const bytes = await pdf.body();
+    expect(bytes.subarray(0, 4).toString()).toBe('%PDF');
+  });
+
+  test('UL-01: same blank, PPE gate and persistence', async ({ page, request }) => {
+    const instanceId = await createInstanceForTemplate(request, 'TP-UL-01');
+    created.push(instanceId);
+    await openWizard(page, instanceId);
+    await expect(page.getByText('ПЕРЕВІРТЕ ВСЕ НЕОБХІДНЕ').first()).toBeVisible();
+    await expectBlankPanels(page);
+
+    const completeButton = page.getByRole('button', { name: 'Готово →' });
+    // The wizard shows the validation alert on the first attempt and blocks
+    // the POST; after it is touched, the CTA becomes disabled while ЗІЗ is
+    // missing.
+    await completeButton.click();
+    await expect(page.getByText(/Заповніть обов/).first()).toBeVisible();
+    await expect(completeButton).toBeDisabled();
+
+    await fillMeasurement(page, false);
+    await expect(completeButton).toBeDisabled();
+
+    const ppeRow = page
+      .locator('label', { hasText: 'Нестерильні оглядові нітрилові рукавички' })
+      .first();
+    await ppeRow.getByRole('checkbox').click();
+    await expect(completeButton).toBeEnabled();
+
+    const completeResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        /\/steps\/.+\/complete$/.test(response.url()),
+    );
+    await completeButton.click();
+    expect((await completeResponse).ok()).toBeTruthy();
+    await expect(page.getByText(/Виготовлення гіпсового негатива/).first()).toBeVisible({
+      timeout: 20000,
+    });
+
+    const headers = await authHeaders(request);
+    const saved = await savedValues(request, headers, instanceId, UL01_STEP);
+    expect(saved).toMatchObject({
+      'ppe-measurement-non-sterile-gloves': true,
+      amputation_side: 'R',
+      chest_circumference: '95',
+      axilla_circumference: '35',
+      forearm_circumference: '25',
+      contralateral_forearm_length_mm: '250',
+      above_epicondyle_cross_section_mm: '100',
+    });
+  });
+
+  test('API: invalid side/extra are rejected, legacy payload passes', async ({ request }) => {
+    const instanceId = await createInstanceForTemplate(request, 'TP-UL-02');
+    created.push(instanceId);
+    const headers = await authHeaders(request);
+    const instance = await instanceJson(request, headers, instanceId);
+    expect(instance.currentStepId).toBe(UL02_STEP);
+    const executionId = instance.currentExecutionId;
+    expect(executionId).toBeTruthy();
+    const completeUrl = `${PROSTH}/instances/${instanceId}/steps/${executionId}/complete`;
+    const base = {
+      chest_circumference: '180',
+      axilla_circumference: '180',
+      forearm_circumference: '180',
+    };
+
+    const invalidSide = await request.post(completeUrl, {
+      headers,
+      data: { values: JSON.stringify({ ...base, amputation_side: 'INVALID' }) },
+    });
+    expect(invalidSide.status()).toBe(400);
+
+    const invalidExtra = await request.post(completeUrl, {
+      headers,
+      data: { values: JSON.stringify({ ...base, contralateral_forearm_length_mm: 'abc' }) },
+    });
+    expect(invalidExtra.status()).toBe(400);
+
+    const legacy = await request.post(completeUrl, {
+      headers,
+      data: { values: JSON.stringify(base) },
+    });
+    expect(legacy.ok()).toBeTruthy();
+  });
+});

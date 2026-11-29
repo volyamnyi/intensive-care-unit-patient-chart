@@ -41,6 +41,8 @@ export class WizardExecutionPage {
   // Web Elements (dynamic)
   readonly textInputs: Locator;
   readonly measurementInputs: Locator;
+  readonly sideGroup: Locator;
+  readonly extraMeasurementInputs: Locator;
   readonly numericInputs: Locator;
   readonly textareas: Locator;
   readonly checkboxes: Locator;
@@ -99,7 +101,9 @@ export class WizardExecutionPage {
     // strips non-digit chars), so they must be handled separately with numeric
     // values and excluded from the generic text-input fill.
     this.textInputs = page.locator('input[type="text"]:not([inputmode]), input:not([type])');
-    this.measurementInputs = page.locator('input.measurement-field, input[inputmode="decimal"]');
+    this.measurementInputs = page.locator('input.diagram-input, input[inputmode="decimal"]');
+    this.sideGroup = page.getByRole('group', { name: 'Сторона ампутації' });
+    this.extraMeasurementInputs = page.locator('input[aria-label$="(мм)"]');
     this.numericInputs = page.locator('input[type="number"]');
     this.textareas = page.locator('textarea');
     this.checkboxes = page.locator('[data-slot="checkbox"], input[type="checkbox"]');

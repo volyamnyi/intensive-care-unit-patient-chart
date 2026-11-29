@@ -949,6 +949,13 @@ async function fillRequiredFields(page: Page) {
   for (let i = 0; i < checkboxCount; i++) {
     const cb = checkboxes.nth(i);
     if (!(await cb.isVisible().catch(() => false))) continue;
+    // The upper-limb side checkboxes are mutually exclusive — a generic
+    // click-all pass would leave a nondeterministic side. Leave them empty
+    // (the side is optional) and let the dedicated spec test exclusivity.
+    const inSideGroup = await cb
+      .evaluate((el: HTMLElement) => el.closest('[data-testid="upper-limb-side-group"]') !== null)
+      .catch(() => false);
+    if (inSideGroup) continue;
     await cb.evaluate((el: HTMLElement) => el.click()).catch(() => {});
   }
 
