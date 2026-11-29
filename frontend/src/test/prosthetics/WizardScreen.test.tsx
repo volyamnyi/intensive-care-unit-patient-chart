@@ -272,6 +272,62 @@ describe('WizardScreen', () => {
     });
   });
 
+  it('restores the latest completed values when a step is re-entered with a fresh execution', async () => {
+    flowInstanceApiMock.listExecutions.mockResolvedValue({
+      data: [
+        { id: 'exec-1', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 2, status: 'IN_PROGRESS', startedAt: null, completedAt: null, activeSeconds: 0, values: null, completedBy: null },
+        { id: 'exec-prior-1', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 1, status: 'COMPLETED', startedAt: null, completedAt: '2026-11-29T09:00:00', activeSeconds: 0, values: '{"el-1":"10","el-2":"first"}', completedBy: null },
+        { id: 'exec-prior-2', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 2, status: 'COMPLETED', startedAt: null, completedAt: '2026-11-29T10:00:00', activeSeconds: 0, values: '{"el-1":"42","el-2":"latest"}', completedBy: null },
+      ],
+    });
+    renderWizard();
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('42')).toBeInTheDocument();
+    });
+    expect(screen.getByDisplayValue('latest')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('10')).not.toBeInTheDocument();
+  });
+
+  it('keeps the current execution draft ahead of completed values', async () => {
+    flowInstanceApiMock.listExecutions.mockResolvedValue({
+      data: [
+        { id: 'exec-1', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 2, status: 'IN_PROGRESS', startedAt: null, completedAt: null, activeSeconds: 0, values: '{"el-1":"99"}', completedBy: null },
+        { id: 'exec-prior', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 1, status: 'COMPLETED', startedAt: null, completedAt: '2026-11-29T09:00:00', activeSeconds: 0, values: '{"el-1":"42","el-2":"old"}', completedBy: null },
+      ],
+    });
+    renderWizard();
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('99')).toBeInTheDocument();
+    });
+    expect(screen.queryByDisplayValue('42')).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('old')).not.toBeInTheDocument();
+  });
+
+  it('restores completed values for a checklist step as well', async () => {
+    flowInstanceApiMock.getById.mockResolvedValue({
+      data: inProgressInstance({
+        currentStepId: 'step-2',
+        currentStepName: 'Збірка',
+        currentExecutionId: 'exec-2',
+      }),
+    });
+    flowInstanceApiMock.listExecutions.mockResolvedValue({
+      data: [
+        { id: 'exec-2', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-2', attemptNumber: 1, status: 'IN_PROGRESS', startedAt: null, completedAt: null, activeSeconds: 0, values: null, completedBy: null },
+        { id: 'exec-2-prior', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-2', attemptNumber: 1, status: 'COMPLETED', startedAt: null, completedAt: '2026-11-29T09:00:00', activeSeconds: 0, values: '{"el-3":true}', completedBy: null },
+      ],
+    });
+    renderWizard();
+    await waitFor(() => {
+      expect(screen.getByText('Підтвердити збірку')).toBeInTheDocument();
+    });
+    const row = screen.getByText('Підтвердити збірку').closest('label');
+    const checkbox = within(row!).getByRole('checkbox');
+    await waitFor(() => {
+      expect(checkbox).toHaveAttribute('aria-checked', 'true');
+    });
+  });
+
 
   it('disables the backward button on the first step of a stage', async () => {
     renderWizard();
