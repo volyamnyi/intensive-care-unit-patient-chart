@@ -2,7 +2,10 @@ package com.superhumans.shifthandover.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.superhumans.entity.core.User;
+import com.superhumans.entity.core.UserRole;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
+import com.superhumans.repository.core.UserRepository;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -125,5 +128,38 @@ class HandoverDepartmentServiceTest {
             }
         };
         return new HandoverDepartmentService(jdbc, () -> directory);
+    }
+
+    @org.junit.jupiter.api.Test
+    void registeringDepartmentAutoAssignsCounterpartRole() {
+        UserRepository users = org.mockito.Mockito.mock(UserRepository.class);
+        User hod = User.builder().id(100L).login("hod").role(UserRole.HEAD_OF_DEPARTMENT).deleted(false).build();
+        User admin = User.builder().id(200L).login("admin").role(UserRole.ADMINISTRATOR).deleted(false).build();
+        User doctor = User.builder().id(300L).login("doc").role(UserRole.DOCTOR).deleted(false).build();
+        // findByRole(HEAD_OF_DEPARTMENT) -> hod; findByRole(ADMINISTRATOR) -> admin
+        org.mockito.Mockito.when(users.findByRole(UserRole.HEAD_OF_DEPARTMENT)).thenReturn(List.of(hod));
+        org.mockito.Mockito.when(users.findByRole(UserRole.ADMINISTRATOR)).thenReturn(List.of(admin));
+        org.mockito.Mockito.when(users.findByRole(UserRole.DOCTOR)).thenReturn(List.of(doctor));
+        var perm = org.mockito.Mockito.mock(com.superhumans.service.PermissionService.class);
+        org.mockito.Mockito.when(perm.hasForRole(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true);
+        var svc = new HandoverDepartmentService(jdbc, () -> null,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), perm, users);
+
+        // Administrator registers -> all HODs are assigned automatically.
+        UUID deptAdmin = UUID.randomUUID();
+        svc.rename(new HandoverService.Actor(999, "ADMINISTRATOR"), deptAdmin,
+                new HandoverDepartmentService.NameInput("Тест", null, 999L));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members WHERE department_id = ? AND user_id = 100", Long.class, deptAdmin));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members WHERE department_id = ? AND user_id = 300", Long.class, deptAdmin));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members WHERE department_id = ? AND user_id = 200", Long.class, deptAdmin));
+
+        // HOD registers -> all administrators are assigned automatically.
+        UUID deptHod = UUID.randomUUID();
+        svc.rename(new HandoverService.Actor(100, "HEAD_OF_DEPARTMENT"), deptHod,
+                new HandoverDepartmentService.NameInput("Тест2", null, 888L));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members WHERE department_id = ? AND user_id = 200", Long.class, deptHod));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members WHERE department_id = ? AND user_id = 100", Long.class, deptHod));
+        assertEquals(0L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members WHERE department_id = ? AND user_id = 300", Long.class, deptHod));
     }
 }

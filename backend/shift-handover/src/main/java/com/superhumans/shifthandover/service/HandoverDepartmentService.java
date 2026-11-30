@@ -11,7 +11,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import com.superhumans.entity.core.PermissionCodes;
+import com.superhumans.entity.core.User;
 import com.superhumans.entity.core.UserRole;
+import com.superhumans.repository.core.UserRepository;
 import com.superhumans.service.PermissionService;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -32,22 +34,29 @@ public final class HandoverDepartmentService {
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
     private final Clock clock;
     private final PermissionService permissions;
+    private final UserRepository users;
 
     public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions) {
-        this(jdbc, prescriptions, Clock.systemUTC(), null);
+        this(jdbc, prescriptions, Clock.systemUTC(), null, null);
     }
 
     public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions,
             Clock clock) {
-        this(jdbc, prescriptions, clock, null);
+        this(jdbc, prescriptions, clock, null, null);
     }
 
     public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions,
             Clock clock, PermissionService permissions) {
+        this(jdbc, prescriptions, clock, permissions, null);
+    }
+
+    public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions,
+            Clock clock, PermissionService permissions, UserRepository users) {
         this.jdbc = jdbc;
         this.prescriptions = prescriptions;
         this.clock = clock;
         this.permissions = permissions;
+        this.users = users;
     }
 
     public List<Option> list(HandoverService.Actor actor) {
@@ -110,8 +119,36 @@ public final class HandoverDepartmentService {
             jdbc.update("INSERT INTO handover_departments (department_id, name, parent_name, mis_department_id, "
                             + "updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
                     departmentId, name, parentValue, misId, Timestamp.from(now), actor.id());
+            autoAssignCounterpart(actor, departmentId);
         }
         return new NameView(departmentId, name, parentValue, misId);
+    }
+
+    private void autoAssignCounterpart(HandoverService.Actor actor, UUID departmentId) {
+        if (users == null) {
+            return;
+        }
+        UserRole counterpart = "ADMINISTRATOR".equals(actor.role())
+                ? UserRole.HEAD_OF_DEPARTMENT
+                : "HEAD_OF_DEPARTMENT".equals(actor.role()) ? UserRole.ADMINISTRATOR : null;
+        if (counterpart == null) {
+            return;
+        }
+        for (User user : users.findByRole(counterpart)) {
+            if (Boolean.TRUE.equals(user.getDeleted())) {
+                continue;
+            }
+            jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments, version) "
+                    + "VALUES (?, ?, TRUE, TRUE, 0)", departmentId, user.getId());
+        }
+        // The registering user themselves, if a clinician, also gets access.
+        if (!"ADMINISTRATOR".equals(actor.role()) && !"HEAD_OF_DEPARTMENT".equals(actor.role())) {
+            return;
+        }
+        jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments, version) "
+                + "VALUES (?, ?, TRUE, ?, 0)",
+                departmentId, actor.id(),
+                "HEAD_OF_DEPARTMENT".equals(actor.role()));
     }
 
     public Long misDepartmentId(UUID departmentId) {

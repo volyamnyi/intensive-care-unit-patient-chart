@@ -188,8 +188,9 @@ public class HandoverDatabaseConfig {
     public HandoverDepartmentService handoverDepartmentService(
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions,
-            PermissionService permissions) {
-        return new HandoverDepartmentService(jdbc, prescriptions::getIfAvailable, Clock.systemUTC(), permissions);
+            PermissionService permissions,
+            UserRepository users) {
+        return new HandoverDepartmentService(jdbc, prescriptions::getIfAvailable, Clock.systemUTC(), permissions, users);
     }
 
     @Bean

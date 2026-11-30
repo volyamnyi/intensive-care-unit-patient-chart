@@ -31,6 +31,8 @@ export function HandoverDepartmentAdmin() {
   const [members, setMembers] = useState<Record<string, HandoverDepartmentMember[]>>({});
   const [drafts, setDrafts] = useState<Record<string, Record<number, { active: boolean; manages: boolean; version: number }>>>({});
 
+  const [notice, setNotice] = useState<string | null>(null);
+
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -56,12 +58,15 @@ export function HandoverDepartmentAdmin() {
     }
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await shiftHandoverApi.registerDepartment(crypto.randomUUID(), {
+      const created = await shiftHandoverApi.registerDepartment(crypto.randomUUID(), {
         name: trimmed, parentName: parentName.trim() || null, misDepartmentId: mis,
       });
       setName(''); setParentName('');
       await load();
+      await openMembers(created.departmentId);
+      setNotice(`Відділення «${created.name}» зареєстровано. Протилежна роль (HOD/адміністратори) призначена автоматично; перевірте список нижче.`);
     } catch (err) {
       setError(getErrorMessage(err, 'Не вдалося зареєструвати відділення'));
     } finally {
@@ -114,6 +119,7 @@ export function HandoverDepartmentAdmin() {
       <CardHeader><CardTitle>Керування відділеннями (адміністратор)</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+        {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="space-y-1">
