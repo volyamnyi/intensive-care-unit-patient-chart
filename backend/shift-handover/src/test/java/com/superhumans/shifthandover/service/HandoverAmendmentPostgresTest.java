@@ -36,7 +36,7 @@ class HandoverAmendmentPostgresTest {
         var jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         Clock clock = Clock.systemUTC();
-        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> null));
+        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc));
         var clinical = new HandoverClinicalService(core, jdbc, clock, () -> null);
         var users = mock(HandoverUserContext.class);
         var service = new HandoverAmendmentService(core, jdbc, tx, clock, users);
@@ -78,7 +78,7 @@ class HandoverAmendmentPostgresTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory journal failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_amendment_commands"), any(Object[].class));
-        var failingCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken, () -> null));
+        var failingCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken));
         var failing = new HandoverAmendmentService(failingCore, broken, tx, clock, users);
         assertThrows(IllegalStateException.class, () -> failing.acknowledge(replacement, acceptedParent.id(),
                 amendmentId, new HandoverAmendmentService.Action(UUID.randomUUID(), assigned.version())));
@@ -123,3 +123,4 @@ class HandoverAmendmentPostgresTest {
                 1, operation, "Synthetic empty handover", true, true, false, ""));
     }
 }
+

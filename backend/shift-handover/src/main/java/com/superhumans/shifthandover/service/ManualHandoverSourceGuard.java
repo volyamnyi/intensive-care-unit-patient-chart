@@ -1,29 +1,25 @@
 package com.superhumans.shifthandover.service;
 
-import com.superhumans.handovercontract.HandoverEpisodeReader;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Explicit manual-reserve verification, NOT an automatic MIS watermark or
- * complete automatic roster. No attestation means no confirmation.
+ * complete automatic roster. No attestation means no confirmation. The module is
+ * list-scoped: an ICU episode is never a handover source.
  */
 public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
     private final JdbcTemplate jdbc;
-    private final Supplier<HandoverEpisodeReader> reader;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
 
-    public ManualHandoverSourceGuard(JdbcTemplate jdbc, Supplier<HandoverEpisodeReader> reader) {
-        this(jdbc, reader, () -> null);
+    public ManualHandoverSourceGuard(JdbcTemplate jdbc) {
+        this(jdbc, () -> null);
     }
 
-    public ManualHandoverSourceGuard(JdbcTemplate jdbc, Supplier<HandoverEpisodeReader> reader,
-            Supplier<HandoverPrescriptionDirectory> prescriptions) {
+    public ManualHandoverSourceGuard(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions) {
         this.jdbc = jdbc;
-        this.reader = reader;
         this.prescriptions = prescriptions;
     }
 
@@ -51,27 +47,13 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
         }
         for (var card : cards) {
             UUID listId = (UUID) card.get("prescription_list_id");
-            if (listId != null) {
-                HandoverClinicalContent.requireComplete((String) card.get("content"),
-                        (String) card.get("inclusion_reason"), handoverDate);
-                verifyPrescriptionList(card, listId);
-                continue;
+            if (listId == null) {
+                throw new HandoverFailure(422, "BUSINESS_RULE",
+                        "Картка не має джерела — листка лікарських призначень. ICU-епізоди в передачі не використовуються.");
             }
             HandoverClinicalContent.requireComplete((String) card.get("content"),
                     (String) card.get("inclusion_reason"), handoverDate);
-            HandoverEpisodeReader port = reader.get();
-            if (port == null) {
-                throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Перевірка епізодів недоступна.");
-            }
-            var episode = read(port, (UUID) card.get("episode_id"));
-            if (episode == null || !Objects.equals(episode.departmentId(), card.get("department_id"))
-                    || episode.patientId() != ((Number) card.get("patient_id")).longValue()
-                    || episode.version() != ((Number) card.get("episode_version")).intValue()
-                    || !Objects.equals(episode.hospitalizationId(), card.get("hospitalization_id"))
-                    || !Objects.equals(episode.status(), card.get("episode_status"))) {
-                throw new HandoverFailure(409, "HANDOVER_SOURCE_CHANGED",
-                        "Дані епізоду змінилися. Потрібна актуалізація та нова здача.");
-            }
+            verifyPrescriptionList(card, listId);
             if ("ACCEPT".equals(operation)) {
                 var reviews = jdbc.query("SELECT reviewed FROM handover_patient_reviews WHERE snapshot_id = ? "
                                 + "AND actor_id = ? AND assignment_epoch = ? ORDER BY aggregate_version DESC",
@@ -112,14 +94,6 @@ public final class ManualHandoverSourceGuard implements HandoverSourceGuard {
         if (stored == null || stored.intValue() != list.version()) {
             throw new HandoverFailure(409, "HANDOVER_SOURCE_CHANGED",
                     "Листок лікарських призначень змінився. Оновіть картку перед здачею.");
-        }
-    }
-
-    static HandoverEpisodeReader.Episode read(HandoverEpisodeReader reader, UUID id) {
-        try {
-            return reader.find(id).orElse(null);
-        } catch (RuntimeException unavailable) {
-            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів тимчасово недоступне.");
         }
     }
 }

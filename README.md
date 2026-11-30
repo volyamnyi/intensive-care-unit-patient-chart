@@ -561,7 +561,7 @@ icu-patient-chart/
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | Oxlint |
 | `npx tsc --noEmit` | Type-check without build |
-| `npm t` | Run Vitest tests (1239 across 145 files) |
+| `npm t` | Run Vitest tests (1249 across 146 files) |
 
 #### E2E Tests (`cd tests`)
 | Command | Action |
@@ -588,9 +588,9 @@ icu-patient-chart/
 CI jobs run in parallel when triggered; if any fails, fix and repeat until every check passes.
 
 ### Testing Summary
-- **Backend tests**: 255 test files across the multi-module reactor — common (66) + icu-chart (96) + medication-sheet (32) + prosthesis-manufacturing (59) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
+- **Backend tests**: 285 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (61) + shift-handover (26) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
 - **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1239 tests (145 files) — includes responsive + prosthetics suites
+- **Frontend Vitest tests**: 1249 tests (146 files) — includes responsive + prosthetics + shift-handover suites
 - **E2E Playwright tests**: 111 files (537 tests: 110 configured specs + auth setup), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 

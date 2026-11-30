@@ -79,7 +79,7 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
     try {
       await shiftHandoverApi.savePatientCard(handover.id, {
         requestKey: key, expectedVersion: handover.version, revision: handover.revision,
-      }, null, inclusion.trim(), content, listId.trim());
+      }, inclusion.trim(), content, listId.trim());
       await onChanged();
     } catch (failure) {
       setError((failure as { response?: { data?: { message?: string } } })?.response?.data?.message
@@ -99,7 +99,7 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
     <CardContent className="space-y-3" aria-busy={busy}>
       <p>Відкриття картки не є підтвердженням перегляду. Фільтр не змінює загальний прогрес і склад PDF.</p>
       <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Завантажити картки</Button>
-      <Label htmlFor="handover-patient-search">Пошук за номером пацієнта, епізодом, палатою або причиною</Label>
+      <Label htmlFor="handover-patient-search">Пошук за номером пацієнта, листком, палатою або причиною</Label>
       <Input id="handover-patient-search" value={query} onChange={event => setQuery(event.target.value)} />
       <Label htmlFor="handover-review-filter">Фільтр карток</Label>
       <select id="handover-review-filter" value={filter} onChange={event => setFilter(event.target.value)}
@@ -112,7 +112,7 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
       {canEdit && <details className="rounded border p-3">
         <summary className="min-h-11 cursor-pointer">Додати або редагувати ручну картку</summary>
         <form className="space-y-3" onSubmit={event => { event.preventDefault(); void save(); }}>
-          <p>Використовуйте чинний епізод цього відділення. Пацієнта й госпіталізацію визначає сервер. Це не виставляє ознаку ППР.</p>
+          <p>Використовуйте чинний листок лікарських призначень цього відділення. Пацієнта й госпіталізацію визначає сервер. Це не виставляє ознаку ППР.</p>
           <Label htmlFor="handover-card-list">Листок лікарських призначень для картки</Label>
           <select id="handover-card-list" required disabled={busy} value={listId}
             onChange={event => setListId(event.target.value)}
@@ -336,7 +336,7 @@ export function HandoverPatients({ handover, departmentId, canReview, canEdit = 
           <p><a className="underline" href={`/prescriptions/doctor/${card.prescriptionListId}`} target="_blank"
             rel="noreferrer">Відкрити листок лікарських призначень</a></p>
           <PrescriptionSnapshotReadOnly value={card.prescriptionSnapshot} />
-        </> : <p>ICU-епізод: {card.episodeId}; палата: {card.ward ?? NOT_AVAILABLE}; ліжко: {card.bed ?? NOT_AVAILABLE}</p>}
+        </> : <p>Джерело картки недоступне: ICU-епізоди в передачі не використовуються.</p>}
         <p>Причина включення: {inclusionReasonLabel(card.inclusionReason)}</p>
         {canEdit && <Button type="button" variant="outline" disabled={busy || !card.prescriptionListId} onClick={() => {
           setListId(card.prescriptionListId ?? ''); setInclusion(card.inclusionReason); setContent({ ...card.content });

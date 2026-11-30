@@ -1,6 +1,6 @@
 package com.superhumans.shifthandover.service;
 
-import com.superhumans.handovercontract.HandoverEpisodeReader;
+import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -13,23 +13,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Stable task IDs, separate live status and immutable submitted snapshots; no clinical completion side effects. */
 public final class HandoverTaskService {
-    public record TaskCreate(UUID taskId, UUID episodeId, Long patientId, String source, String action,
+    public record TaskCreate(UUID taskId, Long patientId, String source, String action,
             Instant dueAt, String dueCondition, String responsible, String status, String reason, UUID sourceEventId,
-            String risks, UUID prescriptionListId) {
-        public TaskCreate(UUID taskId, UUID episodeId, Long patientId, String source, String action,
-                Instant dueAt, String dueCondition, String responsible, String status, String reason, UUID sourceEventId,
-                String risks) {
-            this(taskId, episodeId, patientId, source, action, dueAt, dueCondition, responsible, status, reason,
-                    sourceEventId, risks, null);
-        }
-    }
+            String risks, UUID prescriptionListId) {}
     public record TaskUpdate(long expectedVersion, String status, String reason, String responsible, Instant dueAt,
             String dueCondition, String risks) {}
-    public record TaskView(UUID taskId, UUID handoverId, UUID episodeId, UUID prescriptionListId, Long patientId,
+    public record TaskView(UUID taskId, UUID handoverId, UUID prescriptionListId, Long patientId,
             String source, String action, Instant dueAt, String dueCondition, String responsible, String status,
             boolean overdue, String reason, long version, Instant createdAt, Instant updatedAt, UUID sourceEventId,
             String risks) {}
-    public record TaskSnapshot(UUID taskId, UUID handoverId, int revision, Long patientId, UUID episodeId,
+    public record TaskSnapshot(UUID taskId, UUID handoverId, int revision, Long patientId,
             UUID prescriptionListId, String source, String action, Instant dueAt, String dueCondition,
             String responsible, String status, String reason, long taskVersion, String snapshotJson, String risks) {}
 
@@ -37,26 +30,18 @@ public final class HandoverTaskService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
-    private final Supplier<HandoverEpisodeReader> episodes;
     private final Supplier<com.superhumans.handovercontract.HandoverPrescriptionDirectory> prescriptions;
 
     public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, () -> null, () -> null);
+        this(core, jdbc, tx, clock, () -> null);
     }
 
     public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes) {
-        this(core, jdbc, tx, clock, episodes, () -> null);
-    }
-
-    public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes,
             Supplier<com.superhumans.handovercontract.HandoverPrescriptionDirectory> prescriptions) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
-        this.episodes = episodes;
         this.prescriptions = prescriptions;
     }
 
@@ -74,7 +59,6 @@ public final class HandoverTaskService {
             if (!existing.isEmpty()) {
                 var previous = task(taskId);
                 if (!previous.handoverId().equals(handoverId) || previous.version() != 0
-                        || !Objects.equals(previous.episodeId(), input.episodeId())
                         || !Objects.equals(previous.patientId(), input.patientId())
                         || !Objects.equals(previous.source(), input.source().trim())
                         || !Objects.equals(previous.action(), input.action().trim())
@@ -91,9 +75,9 @@ public final class HandoverTaskService {
                 return previous;
             }
             Timestamp now = Timestamp.from(clock.instant());
-            jdbc.update("INSERT INTO handover_tasks (task_id, handover_id, episode_id, prescription_list_id, patient_id, source, action, due_at, "
+            jdbc.update("INSERT INTO handover_tasks (task_id, handover_id, prescription_list_id, patient_id, source, action, due_at, "
                             + "due_condition, responsible, status, reason, source_event_id, risks, version, created_at, updated_at) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)", taskId, handoverId, input.episodeId(),
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)", taskId, handoverId,
                     input.prescriptionListId(), input.patientId(), input.source().trim(), input.action().trim(),
                     timestamp(input.dueAt()), input.dueCondition(), input.responsible(), taskStatus(input.status()),
                     input.reason(), input.sourceEventId(), input.risks(), now, now);
@@ -155,7 +139,7 @@ public final class HandoverTaskService {
             core.access(actor, core.row(handoverId, false));
             return jdbc.query("SELECT * FROM handover_task_snapshots WHERE handover_id = ? AND revision = ? ORDER BY task_id",
                     (rs, index) -> new TaskSnapshot(rs.getObject("task_id", UUID.class), rs.getObject("handover_id", UUID.class),
-                            rs.getInt("revision"), rs.getObject("patient_id", Long.class), rs.getObject("episode_id", UUID.class),
+                            rs.getInt("revision"), rs.getObject("patient_id", Long.class),
                             rs.getObject("prescription_list_id", UUID.class), rs.getString("source"), rs.getString("action"), instant(rs.getTimestamp("due_at")),
                             rs.getString("due_condition"), rs.getString("responsible"), rs.getString("status"), rs.getString("reason"),
                             rs.getLong("task_version"), rs.getString("snapshot_json"), rs.getString("risks")), handoverId, revision);
@@ -163,39 +147,14 @@ public final class HandoverTaskService {
     }
 
     /**
-     * An episode-scoped open task is an explicit non-PPR inclusion reason. It never
+     * A list-scoped open task is an explicit non-PPR inclusion reason. It never
      * changes the PPR flag and it never completes or creates a clinical prescription.
      */
     private void includePatientCard(HandoverService.Row row, TaskCreate input) {
-        if (input.prescriptionListId() != null) {
-            includeListCard(row, input);
+        if (input.prescriptionListId() == null) {
             return;
         }
-        if (input.episodeId() == null) {
-            return;
-        }
-        HandoverEpisodeReader reader = episodes.get();
-        if (reader == null) {
-            throw failure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів недоступне.");
-        }
-        var episode = ManualHandoverSourceGuard.read(reader, input.episodeId());
-        if (episode == null || !input.episodeId().equals(episode.id())
-                || !row.department().equals(episode.departmentId())
-                || input.patientId() != null && input.patientId() != episode.patientId()) {
-            throw failure(404, "NOT_FOUND", "Епізод не знайдено у відділенні передачі.");
-        }
-        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots "
-                + "WHERE handover_id = ? AND revision = ? AND episode_id = ?", Integer.class,
-                row.id(), row.revision(), episode.id());
-        if (exists != null && exists > 0) {
-            return;
-        }
-        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
-                        + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'TASK', ?)",
-                UUID.randomUUID(), row.id(), row.revision(), episode.id(), episode.patientId(), episode.departmentId(),
-                episode.hospitalizationId(), episode.version(), episode.status(), episode.ward(), episode.bed(),
-                HandoverClinicalContent.encode(java.util.Map.of()));
+        includeListCard(row, input);
     }
 
     private void includeListCard(HandoverService.Row row, TaskCreate input) {
@@ -203,8 +162,19 @@ public final class HandoverTaskService {
         if (directory == null) {
             throw failure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело листків недоступне.");
         }
-        var list = directory.load(input.prescriptionListId()).orElseThrow(() ->
-                failure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено."));
+        HandoverPrescriptionDirectory.ListSnapshot list;
+        try {
+            list = directory.load(input.prescriptionListId()).orElseThrow(() ->
+                    failure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено."));
+        } catch (RuntimeException unavailable) {
+            if (unavailable instanceof HandoverFailure handoverFailure) {
+                throw handoverFailure;
+            }
+            throw failure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело листків тимчасово недоступне.");
+        }
+        if (!input.prescriptionListId().equals(list.id())) {
+            throw failure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено.");
+        }
         if ("Finished".equals(list.status())) {
             throw failure(422, "BUSINESS_RULE", "Завершений листок не можна включити в передачу.");
         }
@@ -242,7 +212,7 @@ public final class HandoverTaskService {
             String status = rs.getString("status");
             boolean overdue = due != null && due.isBefore(clock.instant()) && !status.equals("COMPLETED") && !status.equals("CANCELLED");
             return new TaskView(rs.getObject("task_id", UUID.class), rs.getObject("handover_id", UUID.class),
-                    rs.getObject("episode_id", UUID.class), rs.getObject("prescription_list_id", UUID.class),
+                    rs.getObject("prescription_list_id", UUID.class),
                     rs.getObject("patient_id", Long.class), rs.getString("source"),
                     rs.getString("action"), due, rs.getString("due_condition"), rs.getString("responsible"), status, overdue,
                     rs.getString("reason"), rs.getLong("version"), rs.getTimestamp("created_at").toInstant(), updated,

@@ -35,14 +35,13 @@ class HandoverRecipientServiceTest {
     private HandoverService.Result current;
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-27T06:00:00Z"), ZoneOffset.UTC);
     private final UUID department = UUID.randomUUID();
-    private final UUID episodeId = UUID.randomUUID();
+    private final UUID listId = UUID.randomUUID();
+    private final StubHandoverPrescriptionDirectory lists = new StubHandoverPrescriptionDirectory()
+            .add(listId, 900001, 19, "Saved", 1);
     private final HandoverService.Actor outgoing = new HandoverService.Actor(1, "DOCTOR");
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
     private final HandoverService.Actor head = new HandoverService.Actor(3, "HEAD_OF_DEPARTMENT");
     private final HandoverService.Actor replacement = new HandoverService.Actor(4, "DOCTOR");
-    private final HandoverEpisodeReader reader = id -> id.equals(episodeId)
-            ? Optional.of(new HandoverEpisodeReader.Episode(episodeId, 900001, department, null, 1, "ACTIVE", "Demo", "1"))
-            : Optional.empty();
 
     @BeforeEach
     void setup() throws Exception {
@@ -57,14 +56,16 @@ class HandoverRecipientServiceTest {
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         users = mock(HandoverUserContext.class);
         core = core(jdbc);
-        clinical = new HandoverClinicalService(core, jdbc, clock, () -> reader);
+        clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
         service = service(jdbc);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)", department, java.sql.Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
                 + "VALUES (?, 1, TRUE), (?, 2, FALSE), (?, 3, TRUE), (?, 4, FALSE)", department, department, department, department);
         current = core.create(outgoing, department, LocalDate.of(2026, 11, 27), 1, 2);
         transition(outgoing, "EDIT");
         current = clinical.putCard(outgoing, current.id(), new HandoverClinicalService.CardInput(
-                mutation(), episodeId, "Synthetic manual inclusion", HandoverClinicalContent.FIELDS.stream()
+                mutation(), listId, "Synthetic manual inclusion", HandoverClinicalContent.FIELDS.stream()
                 .collect(Collectors.toMap(key -> key, key -> "Синтетичні дані / не застосовується."))));
         attestAndSubmit();
     }
@@ -233,7 +234,7 @@ class HandoverRecipientServiceTest {
     }
 
     private HandoverService core(JdbcTemplate template) {
-        return new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template, () -> reader));
+        return new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template, () -> lists), () -> lists);
     }
 
     private HandoverRecipientService service(JdbcTemplate template) {

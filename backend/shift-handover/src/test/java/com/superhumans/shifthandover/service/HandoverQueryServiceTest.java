@@ -50,7 +50,7 @@ class HandoverQueryServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, clock,
-                new ManualHandoverSourceGuard(jdbc, () -> null));
+                new ManualHandoverSourceGuard(jdbc));
         service = new HandoverQueryService(core, jdbc, tx, clock);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments) "
                 + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, FALSE)", department, department);
@@ -277,7 +277,7 @@ class HandoverQueryServiceTest {
     }
 
     private HandoverQueryService scoped(HandoverPrescriptionDirectory directory) {
-        return new HandoverQueryService(core, jdbc, tx, clock, () -> null, () -> directory, null);
+        return new HandoverQueryService(core, jdbc, tx, clock, () -> directory, null);
     }
 
     /** Test double for the read-only medication-sheet contract; it never writes. */

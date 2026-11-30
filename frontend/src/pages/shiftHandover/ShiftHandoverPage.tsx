@@ -182,9 +182,10 @@ export default function ShiftHandoverPage() {
   const handover = current?.handover;
   const result = handover?.handover;
   const progress = current?.progress;
-  const departmentOption = departments.find(option => option.id === handover?.departmentId);
-  const departmentName = departmentOption
-    ? departmentOption.parentName ? `${departmentOption.parentName} → ${departmentOption.name}` : departmentOption.name
+  const selectedDepartment = departments.find(option => option.id === loadedDepartment)
+    ?? departments.find(option => option.id === handover?.departmentId);
+  const departmentName = selectedDepartment
+    ? selectedDepartment.parentName ? `${selectedDepartment.parentName} → ${selectedDepartment.name}` : selectedDepartment.name
     : 'Обране відділення';
   const doctorName = (doctorId: number) => doctors.find(doctor => doctor.userId === doctorId)?.fullName
     ?? `Лікар № ${doctorId}`;

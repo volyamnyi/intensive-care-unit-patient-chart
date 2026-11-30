@@ -47,8 +47,20 @@ public final class HandoverListPprService {
         if (directory == null) {
             throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело листків недоступне.");
         }
-        var list = directory.load(listId).orElseThrow(() ->
-                new HandoverFailure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено."));
+        HandoverPrescriptionDirectory.ListSnapshot list;
+        try {
+            list = directory.load(listId).orElseThrow(() ->
+                    new HandoverFailure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено."));
+        } catch (RuntimeException unavailable) {
+            if (unavailable instanceof HandoverFailure failure) {
+                throw failure;
+            }
+            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
+                    "Джерело листків лікарських призначень тимчасово недоступне.");
+        }
+        if (!listId.equals(list.id())) {
+            throw new HandoverFailure(404, "NOT_FOUND", "Листок лікарських призначень не знайдено.");
+        }
         if (input.active() && "Finished".equals(list.status())) {
             throw new HandoverFailure(422, "BUSINESS_RULE", "Завершений листок не можна позначити як ППР.");
         }

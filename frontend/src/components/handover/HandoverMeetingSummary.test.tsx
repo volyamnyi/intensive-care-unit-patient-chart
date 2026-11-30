@@ -23,9 +23,9 @@ beforeEach(() => {
     outgoingEnd: '2026-11-28T06:00:00Z',
     metrics: [
       {
-        code: 'PPR_ACTIVE_EPISODES', label: 'Пацієнти ППР', value: 3, unit: 'episodes',
+        code: 'PPR_ACTIVE_EPISODES', label: 'Пацієнти ППР', value: 3, unit: 'patients',
         status: 'LOCAL_MEASURED', source: 'LOCAL_PPR_REGISTRY', asOf: '2026-11-27T06:00:00Z',
-        note: 'Унікальні активні епізоди локального реєстру ППР.',
+        note: 'Унікальні пацієнти з активним ППР листка лікарських призначень.',
       },
       {
         code: 'ICU_PATIENTS', label: 'Пацієнти в ПІТ', value: null, unit: 'patients',

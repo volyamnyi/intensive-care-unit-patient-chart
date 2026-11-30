@@ -62,7 +62,7 @@ class HandoverRecipientUpgradeTest {
             assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_recipient_source_acks "
                     + "WHERE id = ? AND assignment_epoch = 0 AND acknowledged_at = ?", Integer.class, ack, time));
             var core = new HandoverService(jdbc, new TransactionTemplate(new JdbcTransactionManager(ds)),
-                    clock, new ManualHandoverSourceGuard(jdbc, () -> null));
+                    clock, new ManualHandoverSourceGuard(jdbc));
             var incoming = new HandoverService.Actor(2, "DOCTOR");
             var result = core.execute(incoming, handover, new HandoverService.Command(UUID.randomUUID(),
                     3, 1, "ACCEPT", null, false, true, false, null));
@@ -72,3 +72,4 @@ class HandoverRecipientUpgradeTest {
         }
     }
 }
+

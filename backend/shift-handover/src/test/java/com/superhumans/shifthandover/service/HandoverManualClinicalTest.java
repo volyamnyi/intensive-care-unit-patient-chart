@@ -3,29 +3,33 @@ package com.superhumans.shifthandover.service;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.startsWith;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
-import com.superhumans.handovercontract.HandoverEpisodeReader;
+import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import liquibase.integration.spring.SpringLiquibase;
 import org.h2.jdbcx.JdbcDataSource;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Real persisted manual guard, not a no-op source adapter. All data is synthetic. */
+/** Manual clinical capture is list-scoped; ICU episodes are not a handover source. */
 class HandoverManualClinicalTest {
+    private static final long MIS_DEPARTMENT = 19L;
     private SingleConnectionDataSource ds;
     private JdbcTemplate jdbc;
     private TransactionTemplate tx;
@@ -37,8 +41,7 @@ class HandoverManualClinicalTest {
     private final HandoverService.Actor outgoing = new HandoverService.Actor(1, "DOCTOR");
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
     private final UUID department = UUID.randomUUID();
-    private final Map<UUID, HandoverEpisodeReader.Episode> episodes = new HashMap<>();
-    private final HandoverEpisodeReader reader = id -> Optional.ofNullable(episodes.get(id));
+    private final StubHandoverPrescriptionDirectory lists = new StubHandoverPrescriptionDirectory();
 
     @BeforeEach
     void setup() throws Exception {
@@ -51,9 +54,12 @@ class HandoverManualClinicalTest {
         migration.afterPropertiesSet();
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        guard = new ManualHandoverSourceGuard(jdbc, () -> reader);
-        core = new HandoverService(jdbc, tx, clock, guard);
-        clinical = new HandoverClinicalService(core, jdbc, clock, () -> reader);
+        guard = new ManualHandoverSourceGuard(jdbc, () -> lists);
+        core = new HandoverService(jdbc, tx, clock, guard, () -> lists);
+        clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                        + "VALUES (?, 'Синтетичне відділення', ?, ?, 1)", department, MIS_DEPARTMENT,
+                java.sql.Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_department_members "
                 + "(department_id, user_id, manages_assignments) VALUES (?, 1, TRUE), (?, 2, FALSE)",
                 department, department);
@@ -88,8 +94,8 @@ class HandoverManualClinicalTest {
     @Test
     void everyCardRequiresActualAcceptingActorsExplicitReviewAndUnreviewBlocksAcceptance() {
         edit(false);
-        addCard(episode(), complete());
-        addCard(episode(), complete());
+        addCard(list(), complete());
+        addCard(list(), complete());
         attest();
         transition(outgoing, "READY", false);
         transition(outgoing, "SUBMIT", false);
@@ -109,11 +115,11 @@ class HandoverManualClinicalTest {
     @Test
     void contentEditInvalidatesAttestationAndIncompleteSectionsDoNotPassReadiness() {
         edit(false);
-        UUID episode = episode();
-        addCard(episode, Map.of("state", "Synthetic state"));
+        UUID list = list();
+        addCard(list, Map.of("state", "Synthetic state"));
         attest();
         failure(422, () -> transition(outgoing, "READY", false));
-        addCard(episode, complete());
+        addCard(list, complete());
         failure(503, () -> transition(outgoing, "READY", false));
         attest();
         transition(outgoing, "READY", false);
@@ -123,10 +129,10 @@ class HandoverManualClinicalTest {
     }
 
     @Test
-    void episodeVersionChangeBlocksOldAcceptAndReturnRequiresNewSourceAndReviews() {
+    void listVersionChangeBlocksOldAcceptAndReturnRequiresNewSourceAndReviews() {
         edit(false);
-        UUID episode = episode();
-        addCard(episode, complete());
+        UUID list = list();
+        addCard(list, complete());
         attest();
         var originalSource = clinical.source(outgoing, current.id(), 1);
         transition(outgoing, "READY", false);
@@ -134,9 +140,7 @@ class HandoverManualClinicalTest {
         var originalCard = clinical.cards(incoming, current.id(), 1).getFirst();
         review(incoming, originalCard.id(), true);
         acknowledge(incoming);
-        var old = episodes.get(episode);
-        episodes.put(episode, new HandoverEpisodeReader.Episode(old.id(), old.patientId(), old.departmentId(),
-                old.hospitalizationId(), 2, old.status(), old.ward(), old.bed()));
+        lists.add(list, 900001, MIS_DEPARTMENT, "Saved", 2);
         failure(409, () -> transition(incoming, "ACCEPT", false));
         transition(incoming, "RETURN", false);
         assertEquals(2, current.revision());
@@ -144,7 +148,7 @@ class HandoverManualClinicalTest {
         var cloned = clinical.cards(outgoing, current.id(), 2).getFirst();
         assertNotEquals(originalCard.id(), cloned.id());
         assertFalse(cloned.reviewed());
-        addCard(episode, complete()); // Explicitly refresh the local episode version.
+        addCard(list, complete()); // Explicitly refresh the local list version.
         attest();
         transition(outgoing, "READY", false);
         transition(outgoing, "SUBMIT", false);
@@ -157,7 +161,7 @@ class HandoverManualClinicalTest {
     @Test
     void explicitAdministrativeBothSidesStillNeedAdministratorsOwnCardReviewAndSourceAcknowledgement() {
         edit(false);
-        addCard(episode(), complete());
+        addCard(list(), complete());
         attest();
         transition(outgoing, "READY", false);
         var admin = new HandoverService.Actor(10, "ADMINISTRATOR");
@@ -176,13 +180,11 @@ class HandoverManualClinicalTest {
     }
 
     @Test
-    void scopedIdentityReadRejectsForeignEpisodeAndFrozenCardsCannotBeEdited() {
+    void scopedIdentityReadRejectsForeignListAndFrozenCardsCannotBeEdited() {
         edit(false);
-        UUID id = UUID.randomUUID();
-        episodes.put(id, new HandoverEpisodeReader.Episode(id, 900001, UUID.randomUUID(), null, 1, "ACTIVE", "", ""));
-        failure(404, () -> addCard(id, complete()));
+        failure(404, () -> addCard(UUID.randomUUID(), complete()));
         assertTrue(clinical.cards(outgoing, current.id(), 1).isEmpty());
-        UUID valid = episode();
+        UUID valid = list();
         addCard(valid, complete());
         attest();
         transition(outgoing, "READY", false);
@@ -204,8 +206,8 @@ class HandoverManualClinicalTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory audit failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_events"), any(Object[].class));
-        var brokenCore = new HandoverService(broken, tx, clock, guard);
-        var brokenClinical = new HandoverClinicalService(brokenCore, broken, clock, () -> reader);
+        var brokenCore = new HandoverService(broken, tx, clock, guard, () -> lists);
+        var brokenClinical = new HandoverClinicalService(brokenCore, broken, clock, () -> lists);
         assertThrows(IllegalStateException.class, () -> brokenClinical.attest(outgoing, current.id(),
                 new HandoverClinicalService.Attest(mutation(), "Reason", "Provenance", true)));
         assertNull(jdbc.queryForObject("SELECT source_attestation_id FROM handovers WHERE id = ?", UUID.class, current.id()));
@@ -215,14 +217,14 @@ class HandoverManualClinicalTest {
     @Test
     void cardEditingCannotForgeOrReplaceServerOwnedInclusionReason() {
         edit(false);
-        UUID episode = episode();
-        var forged = new HandoverClinicalService.CardInput(mutation(), episode, "PPR", complete());
+        UUID list = list();
+        var forged = new HandoverClinicalService.CardInput(mutation(), list, "PPR", complete());
         failure(422, () -> clinical.putCard(outgoing, current.id(), forged));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, current.id()));
 
-        addCard(episode, complete());
-        var relabel = new HandoverClinicalService.CardInput(mutation(), episode, "TASK", complete());
+        addCard(list, complete());
+        var relabel = new HandoverClinicalService.CardInput(mutation(), list, "TASK", complete());
         failure(422, () -> clinical.putCard(outgoing, current.id(), relabel));
         assertEquals("Ручне включення для синтетичної перевірки",
                 jdbc.queryForObject("SELECT inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ?",
@@ -230,30 +232,40 @@ class HandoverManualClinicalTest {
 
         jdbc.update("UPDATE handover_patient_snapshots SET inclusion_reason = 'PPR' WHERE handover_id = ?", current.id());
         failure(422, () -> clinical.putCard(outgoing, current.id(), new HandoverClinicalService.CardInput(
-                mutation(), episode, "Ручне включення для синтетичної перевірки", complete())));
+                mutation(), list, "Ручне включення для синтетичної перевірки", complete())));
         current = clinical.putCard(outgoing, current.id(), new HandoverClinicalService.CardInput(
-                mutation(), episode, "PPR", complete()));
+                mutation(), list, "PPR", complete()));
         assertEquals("PPR", jdbc.queryForObject("SELECT inclusion_reason FROM handover_patient_snapshots WHERE handover_id = ?",
                 String.class, current.id()));
     }
 
     @Test
-    void cardCannotUseIdentityReturnedForAnotherEpisode() {
+    void cardCannotUseIdentityReturnedForAnotherList() {
         edit(false);
-        UUID actual = episode();
+        UUID actual = list();
         UUID requested = UUID.randomUUID();
-        var substitutedReader = (HandoverEpisodeReader) id -> Optional.of(episodes.get(actual));
+        HandoverPrescriptionDirectory substituted = new HandoverPrescriptionDirectory() {
+            @Override
+            public List<ListRef> listActiveByDepartment(long misDepartmentId) {
+                return List.of();
+            }
+
+            @Override
+            public Optional<ListSnapshot> load(UUID listId) {
+                return lists.load(actual);
+            }
+        };
         var unsafeInput = new HandoverClinicalService.CardInput(mutation(), requested,
                 "Ручна картка", complete());
-        var scopedClinical = new HandoverClinicalService(core, jdbc, clock, () -> substitutedReader);
+        var scopedClinical = new HandoverClinicalService(core, jdbc, clock, () -> substituted);
         failure(404, () -> scopedClinical.putCard(outgoing, current.id(), unsafeInput));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, current.id()));
     }
 
-    private UUID episode() {
+    private UUID list() {
         UUID id = UUID.randomUUID();
-        episodes.put(id, new HandoverEpisodeReader.Episode(id, 900001, department, UUID.randomUUID(), 1, "ACTIVE", "Demo", "1"));
+        lists.add(id, 900001, MIS_DEPARTMENT, "Saved", 1);
         return id;
     }
 
@@ -265,9 +277,9 @@ class HandoverManualClinicalTest {
         return new HandoverClinicalService.Mutation(UUID.randomUUID(), current.version(), current.revision());
     }
 
-    private void addCard(UUID episode, Map<String, String> content) {
+    private void addCard(UUID list, Map<String, String> content) {
         current = clinical.putCard(outgoing, current.id(), new HandoverClinicalService.CardInput(
-                mutation(), episode, "Ручне включення для синтетичної перевірки", content));
+                mutation(), list, "Ручне включення для синтетичної перевірки", content));
     }
 
     private void attest() {

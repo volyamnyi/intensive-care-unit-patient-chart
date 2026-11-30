@@ -7,7 +7,7 @@ vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: { tasks: vi.fn(), taskSnapshots: vi.fn(), updateTask: vi.fn(), departmentPrescriptionLists: vi.fn() },
 }));
 vi.mocked(shiftHandoverApi.departmentPrescriptionLists).mockResolvedValue([]);
-const task = { taskId: 't1', handoverId: 'h1', episodeId: null, patientId: null, source: 'MANUAL',
+const task = { taskId: 't1', handoverId: 'h1', patientId: null, source: 'MANUAL',
   action: 'Перевірити результат', dueAt: null, dueCondition: null, responsible: 'DOCTOR',
   status: 'SCHEDULED', overdue: false, reason: null, version: 3 };
 beforeEach(() => vi.clearAllMocks());
@@ -40,3 +40,4 @@ it('does not offer writes without server permission', async () => {
   await screen.findByText('Перевірити результат');
   expect(screen.queryByRole('button', { name: 'Підтвердити виконання' })).not.toBeInTheDocument();
 });
+

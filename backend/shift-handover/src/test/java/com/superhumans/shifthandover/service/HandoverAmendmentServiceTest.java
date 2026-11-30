@@ -48,7 +48,7 @@ class HandoverAmendmentServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         users = mock(HandoverUserContext.class);
-        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> null));
+        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc));
         clinical = new HandoverClinicalService(core, jdbc, clock, () -> null);
         service = service(jdbc);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
@@ -195,7 +195,7 @@ class HandoverAmendmentServiceTest {
     }
 
     private HandoverAmendmentService service(JdbcTemplate template) {
-        var eventCore = new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template, () -> null));
+        var eventCore = new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template));
         return new HandoverAmendmentService(eventCore, template, tx, clock, users);
     }
 
@@ -238,3 +238,4 @@ class HandoverAmendmentServiceTest {
         assertEquals(status, assertThrows(HandoverFailure.class, action).status());
     }
 }
+

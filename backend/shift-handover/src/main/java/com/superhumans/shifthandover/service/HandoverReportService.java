@@ -14,7 +14,6 @@ import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
-import com.superhumans.handovercontract.HandoverEpisodeReader;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -115,26 +114,18 @@ public final class HandoverReportService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
-    private final Supplier<HandoverEpisodeReader> episodes;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
 
     public HandoverReportService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, () -> null, () -> null);
+        this(core, jdbc, tx, clock, () -> null);
     }
 
     public HandoverReportService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes) {
-        this(core, jdbc, tx, clock, episodes, () -> null);
-    }
-
-    public HandoverReportService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes,
             Supplier<HandoverPrescriptionDirectory> prescriptions) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
-        this.episodes = episodes;
         this.prescriptions = prescriptions;
     }
 
@@ -404,10 +395,10 @@ public final class HandoverReportService {
      private void huddle(Document document, UUID id) {
         document.add(new Paragraph("1.1 ЩОДЕННА 5-ХВИЛИННА НАРАДА").setBold().setFontSize(13));
         document.add(new Paragraph("Показники наради з явним джерелом і часом; невідоме не друкується як нуль."));
-        Long ppr = jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_flags WHERE department_id = "
+        Long ppr = jdbc.queryForObject("SELECT COUNT(DISTINCT patient_id) FROM handover_list_ppr_flags WHERE department_id = "
                 + "(SELECT department_id FROM handovers WHERE id = ?) AND active = TRUE", Long.class, id);
-        metric(document, id, "PPR_ACTIVE_EPISODES", "Пацієнти ППР", "епізодів", ppr,
-                "Локальний реєстр ППР", null, null);
+        metric(document, id, "PPR_ACTIVE_EPISODES", "Пацієнти ППР", "пацієнтів", ppr,
+                "Локальний реєстр ППР листків", null, null);
         metric(document, id, "NEW_HOSPITALIZATIONS", "Нові госпіталізації", "подій", null, null, null, null);
         metric(document, id, "DISCHARGES", "Виписки", "подій", null, null, null, null);
         metric(document, id, "ICU_TRANSFERS", "Переведення у ВАІТ", "подій", null, null, null, null);
@@ -444,21 +435,20 @@ public final class HandoverReportService {
 
     private void structuredSections(Document document, UUID id, int revision) {
         document.add(new Paragraph("3.1 СТРУКТУРОВАНІ РОЗДІЛИ 2.2–2.4").setBold().setFontSize(13));
-        var cards = jdbc.query("SELECT patient_id, episode_id, prescription_list_id, content FROM handover_patient_snapshots "
-                        + "WHERE handover_id = ? AND revision = ? ORDER BY patient_id, episode_id",
+        var cards = jdbc.query("SELECT patient_id, prescription_list_id, content FROM handover_patient_snapshots "
+                        + "WHERE handover_id = ? AND revision = ? ORDER BY patient_id, prescription_list_id NULLS LAST",
                 (rs, index) -> new Object[] {rs.getLong(1), rs.getObject(2, UUID.class),
-                        rs.getObject(3, UUID.class), rs.getString(4)}, id, revision);
+                        rs.getString(3)}, id, revision);
         boolean any = false;
         for (Object[] card : cards) {
             long patientId = (Long) card[0];
-            UUID episodeId = (UUID) card[1];
-            UUID listId = (UUID) card[2];
-            var content = HandoverClinicalContent.decode((String) card[3]);
-            any |= structured(document, patientId, episodeId, listId, "2.2 Позапланові призначення", content.get("unscheduledOrders"),
+            UUID listId = (UUID) card[1];
+            var content = HandoverClinicalContent.decode((String) card[2]);
+            any |= structured(document, patientId, listId, "2.2 Позапланові призначення", content.get("unscheduledOrders"),
                     "order", "reason", "prescribedAt", "performedAt", "followUp", "owner");
-            any |= structured(document, patientId, episodeId, listId, "2.3 Консультації та обстеження", content.get("consultationRecords"),
+            any |= structured(document, patientId, listId, "2.3 Консультації та обстеження", content.get("consultationRecords"),
                     "urgency", "requestedAt", "performedAt", "result", "resultStatus", "nextAction", "responsible");
-            any |= structured(document, patientId, episodeId, listId, "2.4 Процедури та перев’язки", content.get("procedureRecords"),
+            any |= structured(document, patientId, listId, "2.4 Процедури та перев’язки", content.get("procedureRecords"),
                     "type", "performedAt", "result", "nextReviewAt", "nextReviewCondition", "responsible", "unresolved");
         }
         if (!any) {
@@ -466,13 +456,13 @@ public final class HandoverReportService {
         }
     }
 
-    private boolean structured(Document document, long patientId, UUID episodeId, UUID listId, String title,
+    private boolean structured(Document document, long patientId, UUID listId, String title,
             String json, String... fields) {
         var rows = HandoverClinicalContent.decodeList(json);
         if (rows.isEmpty()) {
             return false;
         }
-        document.add(new Paragraph(title + " · " + patientLabel(episodeId, listId, patientId)).setBold());
+        document.add(new Paragraph(title + " · " + patientLabel(listId, patientId)).setBold());
         for (var row : rows) {
             var line = new StringBuilder();
             for (String field : fields) {
@@ -488,11 +478,11 @@ public final class HandoverReportService {
 
     private void acceptanceBrief(Document document, UUID id, int revision) {
         document.add(new Paragraph("9. ЩО МАЄ ЗНАТИ ПРИЙМАЮЧИЙ").setBold().setFontSize(13));
-        var cards = jdbc.query("SELECT patient_id, episode_id, prescription_list_id, inclusion_reason, content "
+        var cards = jdbc.query("SELECT patient_id, prescription_list_id, inclusion_reason, content "
                         + "FROM handover_patient_snapshots WHERE handover_id = ? AND revision = ? "
-                        + "ORDER BY patient_id, episode_id",
+                        + "ORDER BY patient_id, prescription_list_id NULLS LAST",
                 (rs, index) -> new Object[] {rs.getLong(1), rs.getObject(2, UUID.class),
-                        rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5)}, id, revision);
+                        rs.getString(3), rs.getString(4)}, id, revision);
         var special = new java.util.ArrayList<String>();
         var unresolved = new java.util.ArrayList<String>();
         var incomplete = new java.util.ArrayList<String>();
@@ -500,11 +490,10 @@ public final class HandoverReportService {
         var evacuations = new java.util.ArrayList<String>();
         for (Object[] card : cards) {
             long patientId = (Long) card[0];
-            UUID episodeId = (UUID) card[1];
-            UUID listId = (UUID) card[2];
-            var content = HandoverClinicalContent.decode((String) card[4]);
-            String patient = patientLabel(episodeId, listId, patientId);
-            if ("PPR".equalsIgnoreCase((String) card[3])
+            UUID listId = (UUID) card[1];
+            var content = HandoverClinicalContent.decode((String) card[3]);
+            String patient = patientLabel(listId, patientId);
+            if ("PPR".equalsIgnoreCase((String) card[2])
                     || "APPLICABLE".equals(content.get("attentionApplicability"))) {
                 special.add(patient);
             }
@@ -551,7 +540,7 @@ public final class HandoverReportService {
         return value == null || value.isBlank();
     }
 
-    private String patientLabel(UUID episodeId, UUID listId, long patientId) {
+    private String patientLabel(UUID listId, long patientId) {
         HandoverPrescriptionDirectory directory = prescriptions.get();
         if (listId != null && directory != null) {
             try {
@@ -562,19 +551,6 @@ public final class HandoverReportService {
                 }
             } catch (RuntimeException unavailable) {
                 // Keep the number-only label; never invent a name.
-            }
-        }
-        if (episodeId != null) {
-            HandoverEpisodeReader reader = episodes.get();
-            if (reader != null) {
-                try {
-                    String name = reader.find(episodeId).map(HandoverEpisodeReader.Episode::patientName).orElse(null);
-                    if (name != null && !name.isBlank()) {
-                        return "Пацієнт № " + patientId + " — " + name;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Keep the number-only label; never invent a name.
-                }
             }
         }
         return "Пацієнт № " + patientId;
@@ -608,21 +584,22 @@ public final class HandoverReportService {
     }
 
     private void patients(Document document, UUID id, int revision) {
-        var cards = jdbc.query("SELECT id, episode_id, patient_id, hospitalization_id, episode_version, episode_status, "
+        var cards = jdbc.query("SELECT id, patient_id, hospitalization_id, episode_status, "
                         + "ward, bed, inclusion_reason, content, prescription_list_id, prescription_snapshot "
                         + "FROM handover_patient_snapshots WHERE handover_id = ? "
-                        + "AND revision = ? ORDER BY patient_id, episode_id", (rs, index) -> new PatientCard(rs.getObject(1, UUID.class),
-                        rs.getObject(2, UUID.class), rs.getLong(3), rs.getObject(4, UUID.class), rs.getInt(5), rs.getString(6),
-                        rs.getString(7), rs.getString(8), rs.getString(9), rs.getString(10),
-                        rs.getObject(11, UUID.class), rs.getString(12)), id, revision);
+                        + "AND revision = ? ORDER BY patient_id, prescription_list_id NULLS LAST",
+                (rs, index) -> new PatientCard(rs.getObject(1, UUID.class),
+                        rs.getLong(2), rs.getObject(3, UUID.class), rs.getString(4),
+                        rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
+                        rs.getObject(9, UUID.class), rs.getString(10)), id, revision);
         if (cards.isEmpty()) {
             document.add(new Paragraph("Немає карток пацієнтів. Джерело явно підтверджує відсутність питань; це не числове твердження про нуль."));
         }
         for (PatientCard card : cards) {
-            document.add(new Paragraph("КАРТКА ПАЦІЄНТА " + card.id() + "\nЕпізод № " + card.episodeId() + "\n"
-                    + patientLabel(card.episodeId(), card.prescriptionListId(), card.patientId())
-                    + "\nЛисток № " + value(card.prescriptionListId()) + "\nГоспіталізація № " + card.hospitalizationId() + "\nВерсія епізоду: "
-                    + card.episodeVersion() + "\nСтатус епізоду: " + text(card.episodeStatus()) + "\nПалата: " + text(card.ward())
+            document.add(new Paragraph("КАРТКА ПАЦІЄНТА " + card.id() + "\n"
+                    + patientLabel(card.prescriptionListId(), card.patientId())
+                    + "\nЛисток № " + value(card.prescriptionListId()) + "\nГоспіталізація № " + card.hospitalizationId()
+                    + "\nСтатус листка: " + text(card.listStatus()) + "\nПалата: " + text(card.ward())
                     + "\nЛіжко: " + text(card.bed()) + "\nПричина включення: " + text(card.inclusionReason())).setKeepTogether(false));
             var prescriptionItems = HandoverPrescriptionSnapshot.decode(card.prescriptionSnapshot());
             if (!prescriptionItems.isEmpty()) {
@@ -706,13 +683,13 @@ public final class HandoverReportService {
     }
 
      private void tasks(Document document, UUID id, int revision) {
-        var rows = jdbc.query("SELECT task_id, patient_id, episode_id, prescription_list_id, source, action, due_at, due_condition, responsible, "
+        var rows = jdbc.query("SELECT task_id, patient_id, prescription_list_id, source, action, due_at, due_condition, responsible, "
                         + "status, reason, task_version, risks FROM handover_task_snapshots WHERE handover_id = ? AND revision = ? "
                         + "ORDER BY due_at NULLS LAST, task_id",
                 (rs, index) -> new TaskSnapshotRow(rs.getObject(1, UUID.class), rs.getObject(2, Long.class),
-                        rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6),
-                        rs.getTimestamp(7) == null ? null : rs.getTimestamp(7).toInstant(), rs.getString(8),
-                        rs.getString(9), rs.getString(10), rs.getString(11), rs.getLong(12), rs.getString(13)),
+                        rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5),
+                        rs.getTimestamp(6) == null ? null : rs.getTimestamp(6).toInstant(), rs.getString(7),
+                        rs.getString(8), rs.getString(9), rs.getString(10), rs.getLong(11), rs.getString(12)),
                 id, revision);
         if (rows.isEmpty()) {
             document.add(new Paragraph("Жодного завдання не було зафіксовано в цій редакції. Це не означає, що клінічних "
@@ -721,7 +698,7 @@ public final class HandoverReportService {
         }
         for (TaskSnapshotRow task : rows) {
             document.add(new Paragraph("Завдання № " + task.taskId() + "\nПацієнт № " + value(task.patientId())
-                    + "\nЕпізод № " + value(task.episodeId()) + "\nЛисток № " + value(task.prescriptionListId())
+                    + "\nЛисток № " + value(task.prescriptionListId())
                     + "\nДжерело: " + text(task.source())
                     + "\nДія: " + text(task.action()) + "\nСтрок: " + value(task.dueAt())
                     + "\nУмова: " + text(task.dueCondition()) + "\nВідповідальний: " + text(task.responsible())
@@ -749,10 +726,10 @@ public final class HandoverReportService {
                 + "джерела недоступна, тому відсотки були б вигаданими. Відсутні значення друкуються як «Недоступно», "
                 + "ніколи як нуль."));
 
-        var changes = jdbc.query("SELECT id, source_event_id, episode_id, change_type, status, created_at, resolved_at, "
+        var changes = jdbc.query("SELECT id, source_event_id, prescription_list_id, change_type, status, created_at, resolved_at, "
                         + "resolved_by, reason FROM handover_source_changes WHERE handover_id = ? AND revision = ? "
                         + "ORDER BY created_at, id", (rs, index) -> "Зміна джерела " + rs.getObject(1, UUID.class)
-                        + "; подія джерела=" + rs.getObject(2, UUID.class) + "; епізод=" + value(rs.getObject(3, UUID.class))
+                        + "; подія джерела=" + rs.getObject(2, UUID.class) + "; листок=" + value(rs.getObject(3, UUID.class))
                         + "; тип=" + rs.getString(4) + "; стан=" + rs.getString(5) + "; зафіксовано=" + rs.getTimestamp(6)
                         + "; вирішено=" + value(rs.getTimestamp(7)) + "; вирішив користувач № " + value(rs.getObject(8, Long.class))
                         + "; причина=" + text(rs.getString(9)), id, revision);
@@ -834,13 +811,13 @@ public final class HandoverReportService {
     private record RevisionSource(String summary, boolean noIssues, Instant frozenAt, UUID sourceAttestationId) {}
     private record Confirmation(String side, long actorId, String actorRole, long replacedDoctorId,
             boolean administrative, String reason, Instant confirmedAt) {}
-    private record PatientCard(UUID id, UUID episodeId, long patientId, UUID hospitalizationId, int episodeVersion,
-            String episodeStatus, String ward, String bed, String inclusionReason, String content,
+    private record PatientCard(UUID id, long patientId, UUID hospitalizationId, String listStatus,
+            String ward, String bed, String inclusionReason, String content,
             UUID prescriptionListId, String prescriptionSnapshot) {}
     private record Amendment(UUID id, int originalRevision, long authorId, String authorRole, long responsibleDoctorId,
             String reason, String content, Instant createdAt, Instant submittedAt, long acknowledgedBy,
             String acknowledgedRole, Instant acknowledgedAt) {}
-    private record TaskSnapshotRow(UUID taskId, Long patientId, UUID episodeId, UUID prescriptionListId, String source,
+    private record TaskSnapshotRow(UUID taskId, Long patientId, UUID prescriptionListId, String source,
             String action, Instant dueAt, String dueCondition, String responsible, String status, String reason,
             long taskVersion, String risks) {}
 }

@@ -43,7 +43,7 @@ class HandoverReportServiceTest {
         jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                new ManualHandoverSourceGuard(jdbc, () -> null));
+                new ManualHandoverSourceGuard(jdbc));
         service = new HandoverReportService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC));
         this.tx = tx;
         Timestamp timestamp = Timestamp.from(NOW);
@@ -221,3 +221,4 @@ class HandoverReportServiceTest {
         return id;
     }
 }
+

@@ -65,7 +65,7 @@ export function HandoverSourceChanges({ handover, canResolve, onResolved }: {
         : changes === null ? 'Зміни ще не завантажено.' : `Записаних змін: ${changes.length}`}</div>
       {changes?.map(change => <section key={change.id} aria-label={`Зміна ${change.id}`} className="space-y-2 rounded border p-3 [overflow-wrap:anywhere]">
         <p>{sourceChangeTypeLabel(change.changeType)} · {sourceChangeStatusLabel(change.status)} · {change.createdAt}</p>
-        <p>Подія джерела: {change.sourceEventId}; епізод: {change.episodeId ?? NOT_AVAILABLE}</p>
+        <p>Подія джерела: {change.sourceEventId}; листок: {change.prescriptionListId ?? NOT_AVAILABLE}</p>
         {change.reason && <p>Рішення: {change.reason}; автор: {change.resolvedBy ?? NOT_AVAILABLE}</p>}
         {canResolve && change.status === 'PENDING' && <>
           <Label htmlFor={`source-reason-${change.id}`}>Причина рішення</Label>

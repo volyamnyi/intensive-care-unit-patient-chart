@@ -13,7 +13,6 @@ import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverReportService;
 import com.superhumans.shifthandover.service.HandoverSourceChangeService;
 import com.superhumans.shifthandover.service.HandoverMaterialityService;
-import com.superhumans.shifthandover.service.HandoverPprService;
 import com.superhumans.shifthandover.service.HandoverListPprService;
 import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
@@ -25,9 +24,7 @@ import com.superhumans.shifthandover.service.HandoverDirectoryService;
 import com.superhumans.shifthandover.service.HandoverNotificationService;
 import com.superhumans.shifthandover.service.HandoverNotificationTransport;
 import com.superhumans.shifthandover.service.UnconfiguredHandoverNotificationTransport;
-import com.superhumans.handovercontract.HandoverEpisodeReader;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
-import com.superhumans.handovercontract.HandoverEpisodeDirectory;
 import com.superhumans.repository.core.UserRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
@@ -103,17 +100,19 @@ public class HandoverDatabaseConfig {
     @Bean
     @ConditionalOnMissingBean(HandoverSourceGuard.class)
     public ManualHandoverSourceGuard handoverManualSources(
-            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc, ObjectProvider<HandoverEpisodeReader> readers,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
-        return new ManualHandoverSourceGuard(jdbc, readers::getIfAvailable, prescriptions::getIfAvailable);
+        return new ManualHandoverSourceGuard(jdbc, prescriptions::getIfAvailable);
     }
 
     @Bean
     public HandoverService handoverService(
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            HandoverSourceGuard sources) {
-        return new HandoverService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), sources);
+            HandoverSourceGuard sources,
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+        return new HandoverService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), sources,
+                prescriptions::getIfAvailable);
     }
 
     @Bean
@@ -126,10 +125,9 @@ public class HandoverDatabaseConfig {
 
     @Bean
     public HandoverClinicalService handoverClinicalService(HandoverService core,
-            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc, ObjectProvider<HandoverEpisodeReader> readers,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
-        return new HandoverClinicalService(core, jdbc, Clock.systemUTC(), readers::getIfAvailable,
-                prescriptions::getIfAvailable);
+        return new HandoverClinicalService(core, jdbc, Clock.systemUTC(), prescriptions::getIfAvailable);
     }
 
     @Bean
@@ -150,21 +148,19 @@ public class HandoverDatabaseConfig {
     public HandoverQueryService handoverQueryService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverEpisodeReader> readers,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions,
             UserRepository users) {
         return new HandoverQueryService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
-                readers::getIfAvailable, prescriptions::getIfAvailable, users);
+                prescriptions::getIfAvailable, users);
     }
 
     @Bean
     public HandoverReportService handoverReportService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverEpisodeReader> readers,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
         return new HandoverReportService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
-                readers::getIfAvailable, prescriptions::getIfAvailable);
+                prescriptions::getIfAvailable);
     }
 
     @Bean
@@ -178,10 +174,8 @@ public class HandoverDatabaseConfig {
     public HandoverDirectoryService handoverDirectoryService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             UserRepository users,
-            ObjectProvider<HandoverEpisodeDirectory> episodes,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
-        return new HandoverDirectoryService(core, jdbc, users, episodes::getIfAvailable,
-                prescriptions::getIfAvailable);
+        return new HandoverDirectoryService(core, jdbc, users, prescriptions::getIfAvailable);
     }
 
     @Bean
@@ -212,17 +206,9 @@ public class HandoverDatabaseConfig {
             HandoverSourceChangeService changes, HandoverMaterialityService materiality,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverEpisodeReader> readers) {
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
         return new HandoverSourceEventService(core, changes, jdbc, new TransactionTemplate(manager),
-                Clock.systemUTC(), readers::getIfAvailable, materiality);
-    }
-
-    @Bean
-    public HandoverPprService handoverPprService(HandoverService core, HandoverSourceEventService sources,
-            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverEpisodeReader> readers) {
-        return new HandoverPprService(core, sources, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), readers::getIfAvailable);
+                Clock.systemUTC(), materiality, prescriptions::getIfAvailable);
     }
 
     @Bean
@@ -238,10 +224,9 @@ public class HandoverDatabaseConfig {
     public HandoverTaskService handoverTaskService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverEpisodeReader> readers,
             ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
         return new HandoverTaskService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
-                readers::getIfAvailable, prescriptions::getIfAvailable);
+                prescriptions::getIfAvailable);
     }
 
     @Bean

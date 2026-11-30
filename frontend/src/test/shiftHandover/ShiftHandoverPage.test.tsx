@@ -14,7 +14,7 @@ vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
     current: vi.fn(), list: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
-     draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentEpisodes: vi.fn(), departmentPrescriptionLists: vi.fn(),
+     draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentPrescriptionLists: vi.fn(),
      acceptanceBrief: vi.fn(), noShowEscalations: vi.fn(), acknowledgeNoShowEscalation: vi.fn(),
   },
 }));
@@ -50,7 +50,6 @@ beforeEach(() => {
     activeEpisodes: 3, lastHandoverDate: null }]);
   api.departmentDoctors.mockResolvedValue([{ userId: 2, login: 'incoming', fullName: 'Incoming Doctor',
     managesAssignments: false }]);
-  api.departmentEpisodes.mockResolvedValue([]);
   api.departmentPrescriptionLists.mockResolvedValue([]);
   api.acceptanceBrief.mockResolvedValue({
     specialAttentionPatients: [], unresolvedProblems: [], incompleteOrders: [],
@@ -160,3 +159,4 @@ describe('ShiftHandoverPage', () => {
     expect(await screen.findByText(/synthetic backend failure/)).toBeInTheDocument();
   });
 });
+

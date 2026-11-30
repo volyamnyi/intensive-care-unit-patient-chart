@@ -12,7 +12,7 @@ vi.mocked(shiftHandoverApi.departmentPrescriptionLists).mockResolvedValue([{
 
 it('opening and filtering cards do not create personal reviews', async () => {
   vi.mocked(shiftHandoverApi.patientCards).mockResolvedValue([{
-    id: 's1', episodeId: null, prescriptionListId: 'list-1', patientId: 123, hospitalizationId: null, ward: null, bed: null,
+    id: 's1', prescriptionListId: 'list-1', patientId: 123, hospitalizationId: null, ward: null, bed: null,
     inclusionReason: 'MANUAL', content: { state: 'Синтетичний стан' }, reviewed: false,
   }]);
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'AWAITING_ACCEPTANCE' }}
@@ -29,9 +29,9 @@ it('opening and filtering cards do not create personal reviews', async () => {
 
 it('separates PPR cards from other significant questions without creating reviews', async () => {
   vi.mocked(shiftHandoverApi.patientCards).mockResolvedValue([
-    { id: 's1', episodeId: null, prescriptionListId: 'list-1', patientId: 201, hospitalizationId: null, ward: null, bed: null,
+    { id: 's1', prescriptionListId: 'list-1', patientId: 201, hospitalizationId: null, ward: null, bed: null,
       inclusionReason: 'PPR', content: {}, reviewed: false },
-    { id: 's2', episodeId: null, prescriptionListId: 'list-2', patientId: 202, hospitalizationId: null, ward: null, bed: null,
+    { id: 's2', prescriptionListId: 'list-2', patientId: 202, hospitalizationId: null, ward: null, bed: null,
       inclusionReason: 'TASK', content: {}, reviewed: false },
   ]);
   render(<HandoverPatients handover={{ id: 'h1', version: 1, revision: 1, status: 'AWAITING_ACCEPTANCE' }}
@@ -64,7 +64,7 @@ it('keeps conditional sections unknown until an explicit applicability decision'
   expect(screen.getByLabelText('Евакуація')).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Зберегти ручну картку' }));
   await waitFor(() => expect(shiftHandoverApi.savePatientCard).toHaveBeenCalledWith(
-    'h1', expect.anything(), null, 'Ручне включення',
+    'h1', expect.anything(), 'Ручне включення',
     expect.objectContaining({ evacuationApplicability: 'NOT_APPLICABLE' }), 'list-1',
   ));
 });
@@ -87,7 +87,7 @@ it('exposes evacuation details only when the clinician marks the section applica
   fireEvent.change(screen.getAllByLabelText('Очікуваний час бригади').find(element => element.tagName === 'SELECT')!, { target: { value: 'UNKNOWN' } });
   fireEvent.click(screen.getByRole('button', { name: 'Зберегти ручну картку' }));
   await waitFor(() => expect(shiftHandoverApi.savePatientCard).toHaveBeenCalledWith(
-    'h1', expect.anything(), null, 'Ручне включення',
+    'h1', expect.anything(), 'Ручне включення',
     expect.objectContaining({ evacuationApplicability: 'APPLICABLE',
       evacuationPlanStatus: 'PLANNED', evacuationEtaStatus: 'UNKNOWN' }), 'list-1',
   ));
@@ -111,9 +111,11 @@ it('records an explicit unresolved reason when joint reconstruction review did n
     { target: { value: 'Очікує огляду' } });
   fireEvent.click(screen.getByRole('button', { name: 'Зберегти ручну картку' }));
   await waitFor(() => expect(shiftHandoverApi.savePatientCard).toHaveBeenCalledWith(
-    'h1', expect.anything(), null, 'Ручне включення',
+    'h1', expect.anything(), 'Ручне включення',
     expect.objectContaining({ reconstructionApplicability: 'APPLICABLE',
       reconstructionJointReviewStatus: 'NOT_PERFORMED',
       reconstructionJointReviewReason: 'Очікує огляду' }), 'list-1',
   ));
 });
+
+

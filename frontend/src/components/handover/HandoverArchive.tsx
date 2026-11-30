@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { shiftHandoverApi, type HandoverArchiveFilters, type HandoverDoctorOption,
-  type HandoverEpisodeOption, type HandoverPage, type HandoverResult } from '@/api/shiftHandover';
+  type HandoverPage, type HandoverPrescriptionListOption, type HandoverResult } from '@/api/shiftHandover';
 import { handoverStatusLabel, HANDOVER_STATUS_LABELS } from '@/lib/handoverStatus';
 import { patientLabel } from '@/lib/handoverLabels';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -18,24 +18,24 @@ export function HandoverArchive({ departmentId, departmentName, initial, onOpen 
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<HandoverArchiveFilters>({});
   const [doctors, setDoctors] = useState<HandoverDoctorOption[]>([]);
-  const [episodes, setEpisodes] = useState<HandoverEpisodeOption[]>([]);
+  const [lists, setLists] = useState<HandoverPrescriptionListOption[]>([]);
   const sequence = useRef(0);
 
   useEffect(() => {
     let active = true;
     Promise.all([
       shiftHandoverApi.departmentDoctors(departmentId),
-      shiftHandoverApi.departmentEpisodes(departmentId),
-    ]).then(([doctorOptions, episodeOptions]) => {
+      shiftHandoverApi.departmentPrescriptionLists(departmentId),
+    ]).then(([doctorOptions, listOptions]) => {
       if (!active) return;
       setDoctors(doctorOptions);
-      setEpisodes(episodeOptions);
+      setLists(listOptions);
     }).catch(() => {
-      if (active) { setDoctors([]); setEpisodes([]); }
+      if (active) { setDoctors([]); setLists([]); }
     });
     return () => { active = false; };
   }, [departmentId]);
-  const patients = [...new Map(episodes.map(item => [item.patientId, item])).values()]
+  const patients = [...new Map(lists.map(item => [item.patientId, item])).values()]
     .sort((left, right) => left.patientId - right.patientId);
 
   async function load(nextPage: number, nextFilters: HandoverArchiveFilters) {
@@ -57,7 +57,7 @@ export function HandoverArchive({ departmentId, departmentName, initial, onOpen 
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const next: HandoverArchiveFilters = {};
-    for (const field of ['from', 'to', 'status', 'episodeId'] as const) {
+    for (const field of ['from', 'to', 'status', 'prescriptionListId'] as const) {
       const value = String(data.get(field) ?? '').trim();
       if (value) next[field] = value;
     }
@@ -113,11 +113,11 @@ export function HandoverArchive({ departmentId, departmentName, initial, onOpen 
               {patientLabel(patient.patientId, patient.patientName)}
             </option>)}
           </select></div>
-        <div><Label htmlFor="archive-episode">Епізод</Label>
-          <select id="archive-episode" name="episodeId" className="min-h-11 w-full rounded border bg-background p-2">
-            <option value="">Усі епізоди</option>
-            {episodes.map(episode => <option key={episode.episodeId} value={episode.episodeId}>
-              {`${patientLabel(episode.patientId, episode.patientName)} · палата ${episode.ward ?? '—'} · ліжко ${episode.bed ?? '—'}`}
+        <div><Label htmlFor="archive-list">Листок призначень</Label>
+          <select id="archive-list" name="prescriptionListId" className="min-h-11 w-full rounded border bg-background p-2">
+            <option value="">Усі листки</option>
+            {lists.map(list => <option key={list.listId} value={list.listId}>
+              {`${patientLabel(list.patientId, list.patientName)} · ${list.documentName ?? 'Листок'} · ${list.status}`}
             </option>)}
           </select></div>
         <Button type="submit" disabled={busy}>Застосувати фільтри архіву</Button>

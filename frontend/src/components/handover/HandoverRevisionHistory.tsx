@@ -60,7 +60,7 @@ export function HandoverRevisionHistory({ id, latest }: { id: string; latest: nu
         })}
         {cards.map(card => <details key={card.id} className="rounded border p-3 [overflow-wrap:anywhere]">
           <summary className="min-h-11 cursor-pointer">Історична картка · {patientLabel(card.patientId, card.patientName)} · картка {card.id}</summary>
-          <p>Епізод: {card.episodeId}; палата: {card.ward ?? NOT_AVAILABLE}; ліжко: {card.bed ?? NOT_AVAILABLE}</p>
+          <p>Листок: {card.prescriptionListId ?? NOT_AVAILABLE}; статус: {card.prescriptionStatus ?? NOT_AVAILABLE}</p>
           <p>Причина включення: {inclusionReasonLabel(card.inclusionReason)}</p>
           <dl>{Object.entries(card.content).map(([key, value]) => <div key={key}><dt className="font-medium">{cardFieldLabel(key)}</dt>
             <dd className="whitespace-pre-wrap">{cardValueLabel(key, value)}</dd></div>)}</dl>

@@ -31,15 +31,11 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
     });
     if (path === '/api/users/me/permissions') return json(['MODULE_ICU_ACCESS', 'PATIENT_VIEW']);
     if (path === '/api/handovers/departments') return json([{ id: department,
-      name: 'ICU (інтенсивна терапія)', parentName: 'Хірургія', member: true,
+      name: 'Хірургія', parentName: null, member: true,
       managesAssignments: mode === 'incoming', activeEpisodes: 1, lastHandoverDate: null }]);
     if (path === `/api/handovers/departments/${department}/doctors`) return json([{
       userId: mode === 'outgoing' ? 1 : 2, login: 'synthetic', fullName: 'Synthetic test doctor',
       managesAssignments: mode === 'outgoing',
-    }]);
-    if (path === `/api/handovers/departments/${department}/episodes`) return json([{
-      episodeId: '40000000-0000-4000-8000-000000000001', patientId: 900001, patientName: 'Синтетичний Пацієнт', ward: null, bed: null,
-      status: 'ACTIVE', version: 1,
     }]);
     if (path === `/api/handovers/departments/${department}/prescription-lists`) return json([{
       listId: '60000000-0000-4000-8000-000000000001', patientId: 900001, patientName: 'Синтетичний Пацієнт',
@@ -78,7 +74,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
       createdAt: '2026-11-28T08:00:00Z', acknowledgedAt: null, acknowledgedBy: null,
     }] : []);
     if (path.endsWith('/revisions/2/patients')) return json([{
-      id: snapshot, episodeId: null, prescriptionListId: '60000000-0000-4000-8000-000000000001',
+      id: snapshot, prescriptionListId: '60000000-0000-4000-8000-000000000001',
       prescriptionDocumentName: 'Листок', prescriptionStatus: 'Saved',
       prescriptionSnapshot: JSON.stringify([{ medicineName: 'Морфін', method: 'В/В', regime: '10 мг 4 р/д', status: 'Active' }]),
       patientId: 900001, patientName: 'Синтетичний Пацієнт',

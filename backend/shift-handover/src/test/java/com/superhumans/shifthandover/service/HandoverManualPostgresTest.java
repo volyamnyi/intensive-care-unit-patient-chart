@@ -2,12 +2,9 @@ package com.superhumans.shifthandover.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.superhumans.handovercontract.HandoverEpisodeReader;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.Test;
@@ -33,14 +30,13 @@ class HandoverManualPostgresTest {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         Clock clock = Clock.systemUTC();
         UUID department = UUID.randomUUID();
-        UUID episodeId = UUID.randomUUID();
-        UUID hospitalization = UUID.randomUUID();
-        var episode = new AtomicReference<>(new HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, hospitalization, 1, "ACTIVE", "Demo", "1"));
-        HandoverEpisodeReader reader = id -> id.equals(episodeId) ? Optional.of(episode.get()) : Optional.empty();
-        var guard = new ManualHandoverSourceGuard(jdbc, () -> reader);
-        var core = new HandoverService(jdbc, tx, clock, guard);
-        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> reader);
+        UUID listId = UUID.randomUUID();
+        var lists = new StubHandoverPrescriptionDirectory().add(listId, 900001, 19, "Saved", 1);
+        var guard = new ManualHandoverSourceGuard(jdbc, () -> lists);
+        var core = new HandoverService(jdbc, tx, clock, guard, () -> lists);
+        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)", department, java.sql.Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
                 + "VALUES (?, 1, TRUE), (?, 2, FALSE)", department, department);
         var outgoing = new HandoverService.Actor(1, "DOCTOR");
@@ -50,7 +46,7 @@ class HandoverManualPostgresTest {
         var content = HandoverClinicalContent.FIELDS.stream()
                 .collect(Collectors.toMap(key -> key, key -> "Синтетичні дані / не застосовується."));
         state = clinical.putCard(outgoing, state.id(),
-                new HandoverClinicalService.CardInput(mutation(state), episodeId, "Ручне включення (тест)", content));
+                new HandoverClinicalService.CardInput(mutation(state), listId, "Ручне включення (тест)", content));
         state = clinical.attest(outgoing, state.id(), new HandoverClinicalService.Attest(
                 mutation(state), "Недоступні автоматичні джерела (тест).", "Ручний огляд відділення (тест).", true));
         var source = clinical.source(outgoing, state.id(), 1);
@@ -60,8 +56,7 @@ class HandoverManualPostgresTest {
         var card = clinical.cards(incoming, state.id(), 1).getFirst();
         state = clinical.review(incoming, state.id(), card.id(), mutation(state), true);
         state = clinical.acknowledge(incoming, state.id(), mutation(state));
-        episode.set(new HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, hospitalization, 2, "ACTIVE", "Demo", "2"));
+        lists.add(listId, 900001, 19, "Updated", 2);
         var changed = state;
         assertEquals(409, assertThrows(HandoverFailure.class,
                 () -> core.execute(incoming, changed.id(), command(changed, "ACCEPT"))).status());
@@ -70,13 +65,13 @@ class HandoverManualPostgresTest {
         assertEquals(source.id(), clinical.source(incoming, state.id(), 1).id());
         assertFalse(clinical.cards(incoming, state.id(), 2).getFirst().reviewed());
         state = clinical.putCard(outgoing, state.id(),
-                new HandoverClinicalService.CardInput(mutation(state), episodeId, "Ручне включення (тест)", content));
+                new HandoverClinicalService.CardInput(mutation(state), listId, "Ручне включення (тест)", content));
         state = clinical.attest(outgoing, state.id(), new HandoverClinicalService.Attest(
                 mutation(state), "Ручний резерв (тест).", "Повторна перевірка відділення (тест).", true));
         state = core.execute(outgoing, state.id(), command(state, "READY"));
         state = core.execute(outgoing, state.id(), command(state, "SUBMIT"));
         var newCard = clinical.cards(incoming, state.id(), 2).getFirst();
-        assertEquals("2", newCard.bed());
+        assertEquals("Updated", newCard.prescriptionStatus());
         state = clinical.review(incoming, state.id(), newCard.id(), mutation(state), true);
         var notAcknowledged = state;
         assertEquals("HANDOVER_MANUAL_ACK_REQUIRED", assertThrows(HandoverFailure.class,
@@ -88,7 +83,7 @@ class HandoverManualPostgresTest {
         assertEquals(completed, core.execute(incoming, completed.id(), accept));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "UPDATE handover_patient_snapshots SET content = '{}' WHERE id = ?", newCard.id()));
-        assertEquals("1", clinical.cards(incoming, completed.id(), 1).getFirst().bed());
+        assertEquals("Saved", clinical.cards(incoming, completed.id(), 1).getFirst().prescriptionStatus());
     }
 
     private HandoverClinicalService.Mutation mutation(HandoverService.Result value) {

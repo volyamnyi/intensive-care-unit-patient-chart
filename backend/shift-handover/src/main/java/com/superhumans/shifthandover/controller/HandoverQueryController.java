@@ -58,10 +58,10 @@ public class HandoverQueryController {
             @RequestParam(required = false) Long outgoingDoctorId,
             @RequestParam(required = false) Long incomingDoctorId,
             @RequestParam(required = false) Long patientId,
-            @RequestParam(required = false) UUID episodeId,
+            @RequestParam(required = false) UUID prescriptionListId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return service.list(users.actor(auth), departmentId, from, to, status, outgoingDoctorId,
-                incomingDoctorId, patientId, episodeId, page, size);
+                incomingDoctorId, patientId, prescriptionListId, page, size);
     }
 
     @GetMapping("/{id}/history")

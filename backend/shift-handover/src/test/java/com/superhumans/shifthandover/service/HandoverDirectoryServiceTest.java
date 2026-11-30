@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.superhumans.entity.core.User;
 import com.superhumans.entity.core.UserRole;
-import com.superhumans.handovercontract.HandoverEpisodeDirectory;
 import com.superhumans.repository.core.UserRepository;
 import java.util.List;
 import java.util.UUID;
@@ -45,6 +44,9 @@ class HandoverDirectoryServiceTest {
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments) "
                         + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, TRUE), (?, 3, TRUE, FALSE), (?, 4, TRUE, TRUE)",
                 department, department, department, otherDepartment);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                        + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)",
+                department, java.sql.Timestamp.from(java.time.Instant.parse("2026-11-27T06:00:00Z")));
         users = mock(UserRepository.class);
         User beta = user(1, "beta", "Beta Doctor", UserRole.DOCTOR, false);
         User nurse = user(2, "nurse", "Nurse", UserRole.NURSE, false);
@@ -60,52 +62,56 @@ class HandoverDirectoryServiceTest {
 
     @Test
     void doctorGetsOnlyClinicalMembersOfOwnDepartmentInStableOrder() {
-        var service = service(List.of(episode(900002, "2"), episode(900001, "1")));
+        var service = service(directory().add(UUID.randomUUID(), 900002, 19, "Saved", 1)
+                .add(UUID.randomUUID(), 900001, 19, "Saved", 1));
         var doctors = service.doctors(new HandoverService.Actor(1, "DOCTOR"), department);
         assertEquals(List.of("Alpha Head", "Beta Doctor"), doctors.stream()
                 .map(HandoverDirectoryService.Doctor::fullName).toList());
         assertEquals(3L, doctors.getFirst().userId());
-        assertEquals(2, service.episodes(new HandoverService.Actor(1, "DOCTOR"), department).size());
+        assertEquals(2, service.prescriptionLists(new HandoverService.Actor(1, "DOCTOR"), department).size());
         verify(users).findAllById(any());
     }
 
     @Test
-    void episodesAreActiveOnlyAndSortedByPatientThenId() {
-        var service = service(List.of(episode(900002, "2"), episode(900001, "1")));
-        var episodes = service.episodes(new HandoverService.Actor(1, "DOCTOR"), department);
-        assertEquals(List.of(900001L, 900002L), episodes.stream()
-                .map(HandoverDirectoryService.Episode::patientId).toList());
-        assertEquals("ACTIVE", episodes.getFirst().status());
-        assertEquals(1, episodes.getFirst().version());
+    void prescriptionListsAreActiveOnlyAndSortedByPatientThenId() {
+        var service = service(directory().add(UUID.randomUUID(), 900002, 19, "Finished", 1)
+                .add(UUID.randomUUID(), 900001, 19, "Saved", 2)
+                .add(UUID.randomUUID(), 900003, 19, "Saved", 1));
+        var lists = service.prescriptionLists(new HandoverService.Actor(1, "DOCTOR"), department);
+        assertEquals(2, lists.size());
+        assertEquals(900001L, lists.getFirst().patientId());
+        assertEquals("Saved", lists.getFirst().status());
+        assertEquals(2, lists.getFirst().version());
+        assertEquals(900003L, lists.getLast().patientId());
     }
 
     @Test
     void outsiderAndForeignDepartmentAreNotFoundButAdministratorHasAccess() {
-        var service = service(List.of(episode(900001, "1")));
+        var service = service(directory().add(UUID.randomUUID(), 900001, 19, "Saved", 1));
         assertEquals(404, assertThrows(HandoverFailure.class, () -> service.doctors(
                 new HandoverService.Actor(99, "DOCTOR"), department)).status());
-        assertEquals(404, assertThrows(HandoverFailure.class, () -> service.episodes(
+        assertEquals(404, assertThrows(HandoverFailure.class, () -> service.prescriptionLists(
                 new HandoverService.Actor(99, "DOCTOR"), department)).status());
         assertEquals(2, service.doctors(new HandoverService.Actor(10, "ADMINISTRATOR"), department).size());
-        assertEquals(1, service.episodes(new HandoverService.Actor(10, "ADMINISTRATOR"), department).size());
+        assertEquals(1, service.prescriptionLists(
+                new HandoverService.Actor(10, "ADMINISTRATOR"), department).size());
     }
 
     @Test
-    void episodeDirectoryCarriesPatientNameForDisplayAfterTheNumber() {
-        var service = service(List.of(new HandoverEpisodeDirectory.Episode(UUID.randomUUID(), 900001,
-                "Петренко Іван", "Ward", "1", "ACTIVE", 1)));
-        var episode = service.episodes(new HandoverService.Actor(1, "DOCTOR"), department).getFirst();
-        assertEquals(900001L, episode.patientId());
-        assertEquals("Петренко Іван", episode.patientName());
+    void listDirectoryCarriesPatientNameForDisplayAfterTheNumber() {
+        var service = service(directory().add(UUID.randomUUID(), 900001, 19, "Saved", 1));
+        var list = service.prescriptionLists(new HandoverService.Actor(1, "DOCTOR"), department).getFirst();
+        assertEquals(900001L, list.patientId());
+        assertEquals("Пацієнт 900001", list.patientName());
     }
 
     @Test
     void missingSourceOrEmptyMembershipReturnsNoInventedRows() {
-        var noSource = new HandoverDirectoryService(core, jdbc, users, () -> null);
-        assertEquals(503, assertThrows(HandoverFailure.class, () -> noSource.episodes(
+        var noSource = new HandoverDirectoryService(core, jdbc, users);
+        assertEquals(503, assertThrows(HandoverFailure.class, () -> noSource.prescriptionLists(
                 new HandoverService.Actor(1, "DOCTOR"), department)).status());
         jdbc.update("DELETE FROM handover_department_members WHERE department_id = ?", department);
-        var service = service(List.of());
+        var service = service(directory());
         assertTrue(service.doctors(new HandoverService.Actor(10, "ADMINISTRATOR"), UUID.randomUUID()).isEmpty());
     }
 
@@ -115,19 +121,18 @@ class HandoverDirectoryServiceTest {
         User nurse = user(2, "nurse", "Nurse", UserRole.NURSE, false);
         User alpha = user(3, "alpha", "Alpha Head", UserRole.HEAD_OF_DEPARTMENT, false);
         when(users.findAllById(any())).thenReturn(List.of(beta, nurse, alpha));
-        var service = service(List.of());
+        var service = service(directory());
         var doctors = service.doctors(new HandoverService.Actor(1, "DOCTOR"), department);
         assertEquals(1, doctors.size());
         assertEquals(3L, doctors.getFirst().userId());
     }
 
-    private HandoverDirectoryService service(List<HandoverEpisodeDirectory.Episode> episodes) {
-        HandoverEpisodeDirectory directory = departmentId -> episodes;
+    private HandoverDirectoryService service(StubHandoverPrescriptionDirectory directory) {
         return new HandoverDirectoryService(core, jdbc, users, () -> directory);
     }
 
-    private static HandoverEpisodeDirectory.Episode episode(long patientId, String bed) {
-        return new HandoverEpisodeDirectory.Episode(UUID.randomUUID(), patientId, "Ward", bed, "ACTIVE", 1);
+    private static StubHandoverPrescriptionDirectory directory() {
+        return new StubHandoverPrescriptionDirectory();
     }
 
     private static User user(long id, String login, String fullName, UserRole role, boolean deleted) {

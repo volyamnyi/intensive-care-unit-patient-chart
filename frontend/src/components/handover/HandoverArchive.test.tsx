@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { shiftHandoverApi } from '@/api/shiftHandover';
 import { HandoverArchive } from './HandoverArchive';
 vi.mock('@/api/shiftHandover', () => ({ shiftHandoverApi: {
-  list: vi.fn(), departmentDoctors: vi.fn(), departmentEpisodes: vi.fn(),
+  list: vi.fn(), departmentDoctors: vi.fn(), departmentPrescriptionLists: vi.fn(),
 } }));
 const initial = { items: [{ id: 'h1', revision: 1, version: 0, status: 'RETURNED' }], total: 21, page: 0, size: 20 };
 beforeEach(() => {
@@ -11,8 +11,9 @@ beforeEach(() => {
   vi.mocked(shiftHandoverApi.departmentDoctors).mockResolvedValue([
     { userId: 123, login: 'doctor', fullName: 'Doctor', managesAssignments: true },
   ]);
-  vi.mocked(shiftHandoverApi.departmentEpisodes).mockResolvedValue([
-    { episodeId: 'e1', patientId: 123, ward: null, bed: null, status: 'ACTIVE', version: 1 },
+  vi.mocked(shiftHandoverApi.departmentPrescriptionLists).mockResolvedValue([
+    { listId: 'list-1', patientId: 123, patientName: null, departmentId: 19, hospitalizationId: null,
+      documentName: 'Листок', status: 'Saved', version: 1, itemCount: 2 },
   ]);
 });
 
@@ -27,6 +28,17 @@ it('paginates on the server and preserves submitted filters', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Наступна сторінка' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: 'Наступна сторінка' }));
   await waitFor(() => expect(shiftHandoverApi.list).toHaveBeenLastCalledWith('department-1', 1, 20, { patientId: 123, status: 'RETURNED' }));
+});
+
+it('filters the archive by prescription list', async () => {
+  vi.mocked(shiftHandoverApi.list).mockResolvedValue(initial);
+  render(<HandoverArchive departmentId="department-1" initial={initial} />);
+  const option = await screen.findByRole('option', { name: /Пацієнт № 123 · Листок/ });
+  expect(option).toHaveValue('list-1');
+  fireEvent.change(screen.getByLabelText('Листок призначень'), { target: { value: 'list-1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Застосувати фільтри архіву' }));
+  await waitFor(() => expect(shiftHandoverApi.list).toHaveBeenCalledWith('department-1', 0, 20,
+    { prescriptionListId: 'list-1' }));
 });
 
 it('rejects an inverted date range without fetching', () => {

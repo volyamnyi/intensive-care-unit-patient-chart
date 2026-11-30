@@ -50,3 +50,6 @@ databaseChangeLog:
   - include:
       file: 017-prescription-list-source.sql
       relativeToChangelogFile: true
+  - include:
+      file: 018-list-only-sources.sql
+      relativeToChangelogFile: true

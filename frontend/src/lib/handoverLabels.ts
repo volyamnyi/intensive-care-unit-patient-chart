@@ -147,8 +147,9 @@ export const SOURCE_TYPE_LABELS: Record<string, string> = {
 export const SOURCE_CHANGE_TYPE_LABELS: Record<string, string> = {
   PPR_ADDED: 'Додано ППР',
   PPR_REMOVED: 'Знято ППР',
-  STATUS_CHANGED: 'Змінено статус епізоду',
-  EPISODE_CHANGED: 'Змінено епізод',
+  LIST_CHANGED: 'Змінено листок',
+  STATUS_CHANGED: 'Змінено статус листка',
+  EPISODE_CHANGED: 'Змінено листок',
   PATIENT_CHANGED: 'Змінено пацієнта',
   CARD_EDIT: 'Відредаговано картку',
   TASK_CREATED: 'Створено завдання',

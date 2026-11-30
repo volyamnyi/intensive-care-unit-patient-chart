@@ -16,16 +16,20 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/** Handover sources are prescription lists only; ICU episodes are not part of this module. */
 class HandoverExtendedSourceTaskTest {
     private static final Instant NOW = Instant.parse("2026-11-27T06:00:00Z");
+    private static final long MIS_DEPARTMENT = 19L;
     private SingleConnectionDataSource ds;
     private JdbcTemplate jdbc;
     private HandoverService core;
     private HandoverSourceEventService sources;
     private HandoverTaskService tasks;
+    private StubHandoverPrescriptionDirectory directory;
     private UUID handover;
     private UUID department;
-    private HandoverService.Actor actor = new HandoverService.Actor(1, "DOCTOR");
+    private UUID listId;
+    private final HandoverService.Actor actor = new HandoverService.Actor(1, "DOCTOR");
 
     @BeforeEach
     void setup() throws Exception {
@@ -39,15 +43,17 @@ class HandoverExtendedSourceTaskTest {
         jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> null));
+        directory = new StubHandoverPrescriptionDirectory();
+        listId = UUID.randomUUID();
+        directory.add(listId, 900001, MIS_DEPARTMENT, "Saved", 1);
+        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> directory),
+                () -> directory);
         department = UUID.randomUUID();
         var policy = new HandoverMaterialityService(core, jdbc, tx, clock);
         sources = new HandoverSourceEventService(core,
-                new HandoverSourceChangeService(core, jdbc, tx, clock), jdbc, tx, clock,
-                () -> id -> java.util.Optional.of(new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                        id, 900001, department, UUID.randomUUID(), 1, "ACTIVE", null, null)), policy);
+                new HandoverSourceChangeService(core, jdbc, tx, clock), jdbc, tx, clock, policy, () -> directory);
         policy.configure(new HandoverService.Actor(9, "ADMINISTRATOR"),
-                new HandoverMaterialityService.Decision(UUID.randomUUID(), "synthetic", "EPISODE_CHANGED", department,
+                new HandoverMaterialityService.Decision(UUID.randomUUID(), "synthetic", "LIST_CHANGED", department,
                         true, "Synthetic owner decision for source regression"));
         policy.configure(new HandoverService.Actor(9, "ADMINISTRATOR"),
                 new HandoverMaterialityService.Decision(UUID.randomUUID(), "MANUAL_PPR", "PPR_ADDED", department,
@@ -55,8 +61,10 @@ class HandoverExtendedSourceTaskTest {
         policy.configure(new HandoverService.Actor(9, "ADMINISTRATOR"),
                 new HandoverMaterialityService.Decision(UUID.randomUUID(), "MANUAL_PPR", "PPR_REMOVED", department,
                         true, "Synthetic owner decision for PPR removal"));
-        tasks = new HandoverTaskService(core, jdbc, tx, clock);
+        tasks = new HandoverTaskService(core, jdbc, tx, clock, () -> directory);
         handover = UUID.randomUUID();
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                + "VALUES (?, 'Синтетичне відділення', ?, ?, 1)", department, MIS_DEPARTMENT, Timestamp.from(NOW));
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 1, TRUE)", department);
         jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, revision, "
                         + "version, status, created_at) VALUES (?, ?, ?, 1, 2, 1, 0, 'DRAFT', ?)", handover, department,
@@ -114,7 +122,7 @@ class HandoverExtendedSourceTaskTest {
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
         var policy = new HandoverMaterialityService(core, jdbc, tx, clock);
         var changes = new HandoverSourceChangeService(core, jdbc, tx, clock);
-        var classified = new HandoverSourceEventService(core, changes, jdbc, tx, clock, () -> null, policy);
+        var classified = new HandoverSourceEventService(core, changes, jdbc, tx, clock, policy);
         var event = new HandoverSourceEventService.SourceEvent(handover, null, null, "synthetic", "policy-1",
                 "policy-source-1", 1, "CHANGED", NOW, null, null, null, null, null, false, "RECEIVED", "{}");
         classified.ingest(actor, event);
@@ -141,30 +149,25 @@ class HandoverExtendedSourceTaskTest {
     }
 
     @Test
-    void sourceEventCannotAttachForeignOrSubstitutedEpisodeOrPatientToHandover() {
-        UUID requested = UUID.randomUUID();
-        var input = new HandoverSourceEventService.SourceEvent(handover, requested, 900001L,
-                "synthetic", "scope-event", "scope-1", 1, "EPISODE_CHANGED", NOW, null,
+    void sourceEventCannotAttachForeignListOrPatientToHandover() {
+        insertCard(handover, 1, listId, 900001, "PPR");
+        var input = new HandoverSourceEventService.SourceEvent(handover, listId, 900001L,
+                "synthetic", "scope-event", "scope-1", 1, "LIST_CHANGED", NOW, null,
                 "Synthetic test", null, null, null, false, "RECEIVED", "{}");
-        var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        var changes = new HandoverSourceChangeService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC));
-        var foreign = new HandoverSourceEventService(core, changes, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                () -> id -> java.util.Optional.of(new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                        id, 900001, UUID.randomUUID(), null, 1, "ACTIVE", null, null)));
-        assertEquals(404, assertThrows(HandoverFailure.class, () -> foreign.ingest(actor, input)).status());
-        var substituted = new HandoverSourceEventService(core, changes, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                () -> id -> java.util.Optional.of(new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                        UUID.randomUUID(), 900001, department, null, 1, "ACTIVE", null, null)));
-        assertEquals(404, assertThrows(HandoverFailure.class, () -> substituted.ingest(actor, input)).status());
+        UUID foreignList = UUID.randomUUID();
         assertEquals(404, assertThrows(HandoverFailure.class, () -> sources.ingest(actor,
-                new HandoverSourceEventService.SourceEvent(handover, requested, 900002L,
-                        "synthetic", "patient-event", "scope-2", 1, "EPISODE_CHANGED", NOW, null,
+                new HandoverSourceEventService.SourceEvent(handover, foreignList, 900001L,
+                        "synthetic", "foreign-list", "scope-2", 1, "LIST_CHANGED", NOW, null,
+                        "Synthetic test", null, null, null, false, "RECEIVED", "{}"))).status());
+        assertEquals(400, assertThrows(HandoverFailure.class, () -> sources.ingest(actor,
+                new HandoverSourceEventService.SourceEvent(handover, null, 900001L,
+                        "synthetic", "patient-only", "scope-3", 1, "LIST_CHANGED", NOW, null,
                         "Synthetic test", null, null, null, false, "RECEIVED", "{}"))).status());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_events", Integer.class));
         var first = sources.ingest(actor, input);
         assertEquals(409, assertThrows(HandoverFailure.class, () -> sources.ingest(actor,
-                new HandoverSourceEventService.SourceEvent(handover, UUID.randomUUID(), 900001L,
-                        "synthetic", "scope-event", "scope-1", 1, "EPISODE_CHANGED", NOW, null,
+                new HandoverSourceEventService.SourceEvent(handover, foreignList, 900001L,
+                        "synthetic", "scope-event", "scope-1", 1, "LIST_CHANGED", NOW, null,
                         "Synthetic test", null, null, null, false, "RECEIVED", "{}"))).status());
         assertEquals(first.id(), sources.ingest(actor, input).id());
     }
@@ -186,25 +189,24 @@ class HandoverExtendedSourceTaskTest {
     }
 
     @Test
-    void newPprAfterSubmitBlocksOldCompositionAndAppearsOnlyInNewRevision() {
+    void listPprAfterSubmitDoesNotRewriteFrozenRevisionAndAppearsInNewRevision() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        UUID episodeId = UUID.randomUUID();
-        var episode = new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, UUID.randomUUID(), 1, "ACTIVE", null, null);
-        com.superhumans.handovercontract.HandoverEpisodeReader reader = id -> java.util.Optional.of(episode);
-        var ppr = new HandoverPprService(core, sources, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> reader);
+        var ppr = new HandoverListPprService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory);
         jdbc.update("UPDATE handovers SET status = 'AWAITING_ACCEPTANCE' WHERE id = ?", handover);
-        ppr.change(actor, episodeId, new HandoverPprService.Change(UUID.randomUUID(), 0, true,
+        ppr.change(actor, listId, new HandoverListPprService.Change(UUID.randomUUID(), 0, true,
                 "Synthetic PPR after submit", department));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
                 + "AND revision = 1", Integer.class, handover));
+        sources.ingest(actor, new HandoverSourceEventService.SourceEvent(handover, listId, 900001L,
+                "MANUAL_PPR", "ppr-after-submit", "ppr-source-1", 1, "PPR_ADDED", NOW, null,
+                "Synthetic PPR after submit", null, null, null, false, "RECEIVED", "{}"));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes WHERE handover_id = ? "
                 + "AND revision = 1 AND status = 'PENDING'", Integer.class, handover));
         var result = core.execute(actor, handover, new HandoverService.Command(UUID.randomUUID(), 0, 1,
                 "WITHDRAW", null, false, false, false, "Process new PPR"));
         assertEquals(2, result.revision());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
-                + "AND revision = 2 AND episode_id = ?", Integer.class, handover, episodeId));
+                + "AND revision = 2 AND prescription_list_id = ?", Integer.class, handover, listId));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
                 + "AND revision = 1", Integer.class, handover));
     }
@@ -212,31 +214,24 @@ class HandoverExtendedSourceTaskTest {
     @Test
     void pprSourceStateIsRetainedForAnExplicitlyCreatedFutureHandover() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        UUID episodeId = UUID.randomUUID();
-        var episode = new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, UUID.randomUUID(), 1, "ACTIVE", null, null);
-        com.superhumans.handovercontract.HandoverEpisodeReader reader = id -> java.util.Optional.of(episode);
-        var ppr = new HandoverPprService(core, sources, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> reader);
+        var ppr = new HandoverListPprService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory);
         jdbc.update("UPDATE handovers SET status = 'COMPLETED', accepted_at = ? WHERE id = ?", Timestamp.from(NOW), handover);
-        ppr.change(actor, episodeId, new HandoverPprService.Change(UUID.randomUUID(), 0, true, "Synthetic retained source", department));
+        ppr.change(actor, listId, new HandoverListPprService.Change(UUID.randomUUID(), 0, true,
+                "Synthetic retained source", department));
         jdbc.update("UPDATE handover_department_members SET manages_assignments = TRUE WHERE department_id = ?", department);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);
         var next = core.create(actor, department, LocalDate.of(2026, 11, 28), 1, 2);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
-                + "AND episode_id = ? AND inclusion_reason = 'PPR'", Integer.class, next.id(), episodeId));
+                + "AND prescription_list_id = ? AND inclusion_reason = 'PPR'", Integer.class, next.id(), listId));
         assertEquals("{}", jdbc.queryForObject("SELECT content FROM handover_patient_snapshots WHERE handover_id = ?",
                 String.class, next.id()));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?", Integer.class, next.id()));
     }
 
     @Test
-    void pprAddedAfterFutureDraftExistsIncludesPatientWithoutRewritingCompletedHandover() {
+    void pprAddedAfterFutureDraftExistsIncludesCardWithoutRewritingCompletedHandover() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        UUID episodeId = UUID.randomUUID();
-        var episode = new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, UUID.randomUUID(), 1, "ACTIVE", null, null);
-        com.superhumans.handovercontract.HandoverEpisodeReader reader = id -> java.util.Optional.of(episode);
-        var ppr = new HandoverPprService(core, sources, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> reader);
+        var ppr = new HandoverListPprService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory);
         jdbc.update("UPDATE handovers SET status = 'COMPLETED', accepted_at = ? WHERE id = ?", Timestamp.from(NOW), handover);
         jdbc.update("UPDATE handover_department_members SET manages_assignments = TRUE WHERE department_id = ?", department);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);
@@ -244,43 +239,36 @@ class HandoverExtendedSourceTaskTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, future.id()));
 
-        ppr.change(actor, episodeId, new HandoverPprService.Change(
+        ppr.change(actor, listId, new HandoverListPprService.Change(
                 UUID.randomUUID(), 0, true, "Synthetic PPR for existing future draft", department));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
-                + "AND episode_id = ? AND inclusion_reason = 'PPR'", Integer.class, future.id(), episodeId));
+                + "AND prescription_list_id = ? AND inclusion_reason = 'PPR'", Integer.class, future.id(), listId));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, handover));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes WHERE handover_id = ? "
-                + "AND status = 'PENDING'", Integer.class, future.id()));
     }
 
     @Test
-    void explicitPprIncludesEpisodeOnceAndRemovalPreservesCardAndEvidence() {
+    void explicitListPprIncludesCardOnceAndRemovalPreservesCardAndEvidence() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        UUID episodeId = UUID.randomUUID();
-        var episode = new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, UUID.randomUUID(), 1, "ACTIVE", null, null);
-        com.superhumans.handovercontract.HandoverEpisodeReader reader = id -> java.util.Optional.of(episode);
-        var ppr = new HandoverPprService(core, sources, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> reader);
+        var ppr = new HandoverListPprService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory);
         UUID key = UUID.randomUUID();
-        var activate = new HandoverPprService.Change(key, 0, true, "Synthetic explicit doctor decision", department);
-        var first = ppr.change(actor, episodeId, activate);
+        var activate = new HandoverListPprService.Change(key, 0, true, "Synthetic explicit doctor decision", department);
+        var first = ppr.change(actor, listId, activate);
         assertEquals(1, first.sourceVersion());
-        assertEquals(first, ppr.change(actor, episodeId, activate));
+        assertEquals(first, ppr.change(actor, listId, activate));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, handover));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_events", Integer.class));
-        assertEquals(409, assertThrows(HandoverFailure.class, () -> ppr.change(actor, episodeId,
-                new HandoverPprService.Change(UUID.randomUUID(), 0, false, "Stale version", department))).status());
-        ppr.change(actor, episodeId, new HandoverPprService.Change(UUID.randomUUID(), 1, false, "Synthetic explicit removal", department));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_list_ppr_events", Integer.class));
+        assertEquals(409, assertThrows(HandoverFailure.class, () -> ppr.change(actor, listId,
+                new HandoverListPprService.Change(UUID.randomUUID(), 0, false, "Stale version", department))).status());
+        ppr.change(actor, listId, new HandoverListPprService.Change(UUID.randomUUID(), 1, false,
+                "Synthetic explicit removal", department));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, handover));
-        assertEquals(2, ppr.history(actor, department, episodeId).size());
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes WHERE handover_id = ?",
-                Integer.class, handover));
+        assertEquals(2, ppr.history(actor, department, listId).size());
         assertEquals(404, assertThrows(HandoverFailure.class, () -> ppr.change(
-                new HandoverService.Actor(99, "DOCTOR"), episodeId,
-                new HandoverPprService.Change(UUID.randomUUID(), 2, true, "Unauthorized", department))).status());
+                new HandoverService.Actor(99, "DOCTOR"), listId,
+                new HandoverListPprService.Change(UUID.randomUUID(), 2, true, "Unauthorized", department))).status());
     }
 
     @Test
@@ -298,10 +286,11 @@ class HandoverExtendedSourceTaskTest {
 
     @Test
     void sourceChangeBlocksAcceptAndSurvivesWithdrawalWithoutConfirmation() {
+        insertCard(handover, 1, listId, 900001, "PPR");
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);
         jdbc.update("UPDATE handovers SET status = 'AWAITING_ACCEPTANCE' WHERE id = ?", handover);
-        sources.ingest(actor, new HandoverSourceEventService.SourceEvent(handover, null, null, "synthetic",
-                "after-submit", "event-after-submit", 1, "EPISODE_CHANGED", NOW, null,
+        sources.ingest(actor, new HandoverSourceEventService.SourceEvent(handover, listId, 900001L, "synthetic",
+                "after-submit", "event-after-submit", 1, "LIST_CHANGED", NOW, null,
                 "Synthetic source", null, null, null, false, "RECEIVED", "{}"));
         var incoming = new HandoverService.Actor(2, "DOCTOR");
         var accept = new HandoverService.Command(UUID.randomUUID(), 0, 1, "ACCEPT",
@@ -369,37 +358,27 @@ class HandoverExtendedSourceTaskTest {
     }
 
     @Test
-    void materialChangeInvalidatesAttestationAndRejectsOlderSourceVersion() {
-        UUID episode = UUID.randomUUID();
-        var first = new HandoverSourceEventService.SourceEvent(handover, episode, null, "synthetic", "newer", "source-2", 5,
-                "EPISODE_CHANGED", NOW, null, "Synthetic source", null, null, null, false, "RECEIVED", "{}");
+    void materialChangeInvalidatesAttestationAndDuplicateEventDoesNotDoubleCount() {
+        var first = new HandoverSourceEventService.SourceEvent(handover, null, null, "synthetic", "newer", "source-2", 5,
+                "LIST_CHANGED", NOW, null, "Synthetic source", null, null, null, false, "RECEIVED", "{}");
         sources.ingest(actor, first);
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes WHERE status = 'PENDING'", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT content_version FROM handovers WHERE id = ?", Integer.class, handover));
         sources.ingest(actor, first);
         assertEquals(1, jdbc.queryForObject("SELECT content_version FROM handovers WHERE id = ?", Integer.class, handover));
-        var older = new HandoverSourceEventService.SourceEvent(handover, episode, null, "synthetic", "older", "source-1", 4,
-                "EPISODE_CHANGED", NOW, null, "Synthetic source", null, null, null, false, "RECEIVED", "{}");
-        assertEquals("REJECTED", sources.ingest(actor, older).status());
-        assertEquals(5L, jdbc.queryForObject("SELECT event_version FROM handover_source_watermarks", Long.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes", Integer.class));
     }
 
     @Test
-    void episodeTaskIncludesNonPprPatientAndNextShiftCarriesSameTaskIdentity() {
+    void listTaskIncludesNonPprPatientAndNextShiftCarriesSameTaskIdentity() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        UUID episodeId = UUID.randomUUID();
-        var episode = new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, UUID.randomUUID(), 1, "ACTIVE", "Ward A", "1");
-        var taskService = new HandoverTaskService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                () -> id -> java.util.Optional.of(episode));
         UUID taskId = UUID.randomUUID();
-        taskService.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, episodeId, 900001L,
-                "MANUAL", "Synthetic unfinished action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null, "Synthetic risk"));
+        tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, 900001L,
+                "MANUAL", "Synthetic unfinished action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null,
+                "Synthetic risk", listId));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
-                + "AND episode_id = ? AND inclusion_reason = 'TASK'", Integer.class, handover, episodeId));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_flags WHERE episode_id = ?",
-                Integer.class, episodeId));
+                + "AND prescription_list_id = ? AND inclusion_reason = 'TASK'", Integer.class, handover, listId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_flags", Integer.class));
 
         jdbc.update("UPDATE handover_department_members SET manages_assignments = TRUE WHERE department_id = ?", department);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);
@@ -409,27 +388,20 @@ class HandoverExtendedSourceTaskTest {
                         1, 2, "Carry unfinished task", java.util.List.of(taskId)));
         assertEquals(java.util.List.of(taskId), next.taskIds());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ? "
-                + "AND episode_id = ? AND inclusion_reason = 'TASK'", Integer.class, next.nextHandoverId(), episodeId));
+                + "AND prescription_list_id = ? AND inclusion_reason = 'TASK'", Integer.class, next.nextHandoverId(), listId));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks WHERE task_id = ? AND handover_id = ?",
                 Integer.class, taskId, next.nextHandoverId()));
     }
 
     @Test
-    void episodeTaskRejectsForeignPatientOrSubstitutedEpisodeWithoutPersistingTask() {
+    void listTaskRejectsUnknownListWithoutPersistingTask() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        UUID requestedEpisode = UUID.randomUUID();
-        var episode = new com.superhumans.handovercontract.HandoverEpisodeReader.Episode(
-                requestedEpisode, 900001, department, UUID.randomUUID(), 1, "ACTIVE", null, null);
-        var taskService = new HandoverTaskService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                () -> id -> java.util.Optional.of(episode));
-        var wrongPatient = new HandoverTaskService.TaskCreate(UUID.randomUUID(), requestedEpisode, 900002L,
-                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null, "Synthetic risk");
+        var taskService = new HandoverTaskService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory);
+        var unknownList = new HandoverTaskService.TaskCreate(UUID.randomUUID(), 900001L,
+                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null,
+                "Synthetic risk", UUID.randomUUID());
         assertEquals(404, assertThrows(HandoverFailure.class,
-                () -> taskService.create(actor, handover, 1, wrongPatient)).status());
-        var wrongEpisode = new HandoverTaskService.TaskCreate(UUID.randomUUID(), UUID.randomUUID(), 900001L,
-                "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null, "Synthetic risk");
-        assertEquals(404, assertThrows(HandoverFailure.class,
-                () -> taskService.create(actor, handover, 1, wrongEpisode)).status());
+                () -> taskService.create(actor, handover, 1, unknownList)).status());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks WHERE handover_id = ?",
                 Integer.class, handover));
     }
@@ -437,12 +409,14 @@ class HandoverExtendedSourceTaskTest {
     @Test
     void stableTaskIdentityDoesNotRewriteSnapshotOrAutoCompleteHandover() {
         UUID taskId = UUID.randomUUID();
-        var created = tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null, null,
-                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null, "Synthetic risk"));
+        var created = tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null,
+                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null,
+                "Synthetic risk", null));
         assertEquals(taskId, created.taskId());
         assertEquals(0, created.version());
-        var replay = tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null, null,
-                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null, "Synthetic risk"));
+        var replay = tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null,
+                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null,
+                "Synthetic risk", null));
         assertEquals(created, replay);
         var updated = tasks.update(actor, taskId, new HandoverTaskService.TaskUpdate(0, "IN_PROGRESS", null, "DOCTOR", null, null, "Synthetic risk"));
         assertEquals(1, updated.version());
@@ -453,5 +427,13 @@ class HandoverExtendedSourceTaskTest {
         assertEquals(1, tasks.openTasks(actor, handover, 1).size());
         assertEquals(409, assertThrows(HandoverFailure.class, () -> tasks.update(actor, taskId,
                 new HandoverTaskService.TaskUpdate(0, "COMPLETED", null, "DOCTOR", null, null, "Synthetic risk"))).status());
+    }
+
+    private void insertCard(UUID handoverId, int revision, UUID list, long patientId, String inclusion) {
+        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, prescription_list_id, "
+                        + "patient_id, department_id, hospitalization_id, episode_version, episode_status, ward, bed, "
+                        + "inclusion_reason, content, prescription_snapshot, prescription_list_version) "
+                        + "VALUES (?, ?, ?, NULL, ?, ?, ?, NULL, 0, 'Saved', NULL, NULL, ?, '{}', '[]', 1)",
+                UUID.randomUUID(), handoverId, revision, list, patientId, department, inclusion);
     }
 }

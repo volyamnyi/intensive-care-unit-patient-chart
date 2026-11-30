@@ -42,11 +42,10 @@ class HandoverRecipientPostgresTest {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         Clock clock = Clock.systemUTC();
         UUID department = UUID.randomUUID();
-        UUID episodeId = UUID.randomUUID();
-        HandoverEpisodeReader reader = id -> id.equals(episodeId) ? Optional.of(new HandoverEpisodeReader.Episode(
-                episodeId, 900001, department, null, 1, "ACTIVE", "Demo", "1")) : Optional.empty();
-        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> reader));
-        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> reader);
+        UUID listId = UUID.randomUUID();
+        var lists = new StubHandoverPrescriptionDirectory().add(listId, 900001, 19, "Saved", 1);
+        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> lists), () -> lists);
+        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
         var users = mock(HandoverUserContext.class);
         var recipients = new HandoverRecipientService(core, jdbc, tx, users);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
@@ -57,7 +56,7 @@ class HandoverRecipientPostgresTest {
         var replacement = new HandoverService.Actor(4, "DOCTOR");
         var state = core.create(outgoing, department, LocalDate.of(2026, 11, 27), 1, 2);
         state = core.execute(outgoing, state.id(), command(state, "EDIT"));
-        state = clinical.putCard(outgoing, state.id(), new HandoverClinicalService.CardInput(mutation(state), episodeId,
+        state = clinical.putCard(outgoing, state.id(), new HandoverClinicalService.CardInput(mutation(state), listId,
                 "Synthetic manual inclusion", HandoverClinicalContent.FIELDS.stream()
                 .collect(Collectors.toMap(key -> key, key -> "Синтетичні дані / не застосовується."))));
         state = clinical.attest(outgoing, state.id(), new HandoverClinicalService.Attest(
@@ -77,7 +76,7 @@ class HandoverRecipientPostgresTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory assignment history failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_recipient_assignments"), any(Object[].class));
-        var brokenCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken, () -> reader));
+        var brokenCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken, () -> lists), () -> lists);
         var failing = new HandoverRecipientService(brokenCore, broken, tx, users);
         assertThrows(IllegalStateException.class, () -> failing.assign(head, noShow.id(), assign));
         assertTrue(core.get(head, state.id()).noShow());

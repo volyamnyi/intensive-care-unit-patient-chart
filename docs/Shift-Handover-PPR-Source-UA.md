@@ -1,5 +1,7 @@
 # ППР/source workflow
 
+> **Застаріло з 2026-11-30.** ICU-епізодів у «Передачі зміни» більше немає: episode-PPR (`/api/handovers/ppr/{episodeId}`) видалено, чинний контракт — list-scoped `PUT /api/handovers/ppr/lists/{listId}` (`handover_list_ppr_flags` / `handover_list_ppr_events`). Див. AGENTS.md, запис за 2026-11-30. Цей документ лишається як історичний опис.
+
 ## Реалізований контракт
 
 - ППР — явне локальне рішення лікаря для **UUID епізоду**, не автоматичний ризик.

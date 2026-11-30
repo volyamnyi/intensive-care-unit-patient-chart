@@ -8,7 +8,7 @@ vi.mock('@/api/shiftHandover', () => ({
 }));
 const handover = { id: 'handover-1', revision: 2, version: 7, status: 'RETURNED' };
 const change = { id: 'change-1', handoverId: handover.id, revision: 2, sourceEventId: 'source-1',
-  episodeId: null, changeType: 'EPISODE_CHANGED', status: 'PENDING' as const,
+  prescriptionListId: 'list-1', changeType: 'EPISODE_CHANGED', status: 'PENDING' as const,
   createdAt: '2026-11-27T06:00:00Z', resolvedAt: null, resolvedBy: null, reason: null };
 
 describe('HandoverSourceChanges', () => {
@@ -33,7 +33,7 @@ describe('HandoverSourceChanges', () => {
     vi.mocked(shiftHandoverApi.sourceChanges).mockResolvedValue([change]);
     render(<HandoverSourceChanges handover={handover} canResolve={false} onResolved={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Завантажити зміни джерел' }));
-    await screen.findByText(/Змінено епізод/);
+    await screen.findByText(/Змінено листок/);
     expect(screen.queryByLabelText('Причина рішення')).not.toBeInTheDocument();
     expect(shiftHandoverApi.resolveSourceChange).not.toHaveBeenCalled();
   });
@@ -46,3 +46,4 @@ describe('HandoverSourceChanges', () => {
     expect(screen.queryByText(/Немає записаних змін/)).not.toBeInTheDocument();
   });
 });
+

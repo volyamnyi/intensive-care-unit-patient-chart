@@ -2,7 +2,6 @@ package com.superhumans.shifthandover.service;
 
 import com.superhumans.entity.core.User;
 import com.superhumans.entity.core.UserRole;
-import com.superhumans.handovercontract.HandoverEpisodeDirectory;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.repository.core.UserRepository;
 import java.util.ArrayList;
@@ -18,29 +17,23 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /** Read-only department directories for handover dropdowns; no ids are typed by the user. */
 public final class HandoverDirectoryService {
     public record Doctor(long userId, String login, String fullName, boolean managesAssignments) {}
-    public record Episode(UUID episodeId, long patientId, String patientName, String ward, String bed, String status,
-            int version) {}
     public record PrescriptionList(UUID listId, long patientId, String patientName, long departmentId,
             UUID hospitalizationId, String documentName, String status, int version, int itemCount) {}
 
     private final HandoverService core;
     private final JdbcTemplate jdbc;
     private final UserRepository users;
-    private final Supplier<HandoverEpisodeDirectory> episodes;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
 
-    public HandoverDirectoryService(HandoverService core, JdbcTemplate jdbc, UserRepository users,
-            Supplier<HandoverEpisodeDirectory> episodes) {
-        this(core, jdbc, users, episodes, () -> null);
+    public HandoverDirectoryService(HandoverService core, JdbcTemplate jdbc, UserRepository users) {
+        this(core, jdbc, users, () -> null);
     }
 
     public HandoverDirectoryService(HandoverService core, JdbcTemplate jdbc, UserRepository users,
-            Supplier<HandoverEpisodeDirectory> episodes,
             Supplier<HandoverPrescriptionDirectory> prescriptions) {
         this.core = core;
         this.jdbc = jdbc;
         this.users = users;
-        this.episodes = episodes;
         this.prescriptions = prescriptions;
     }
 
@@ -69,19 +62,6 @@ public final class HandoverDirectoryService {
                 .thenComparing(Doctor::login, Comparator.nullsLast(String::compareToIgnoreCase))
                 .thenComparingLong(Doctor::userId));
         return List.copyOf(doctors);
-    }
-
-    public List<Episode> episodes(HandoverService.Actor actor, UUID departmentId) {
-        requireAccess(actor, departmentId);
-        HandoverEpisodeDirectory directory = episodes.get();
-        if (directory == null) {
-            throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Джерело епізодів недоступне.");
-        }
-        return directory.listActiveByDepartment(departmentId).stream()
-                .map(value -> new Episode(value.id(), value.patientId(), value.patientName(), value.ward(), value.bed(),
-                        value.status(), value.version()))
-                .sorted(Comparator.comparingLong(Episode::patientId).thenComparing(Episode::episodeId))
-                .toList();
     }
 
     /** Active medication lists in the MIS department mapped to this handover department. */

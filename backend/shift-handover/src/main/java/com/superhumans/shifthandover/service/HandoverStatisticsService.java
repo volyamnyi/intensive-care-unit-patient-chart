@@ -69,12 +69,12 @@ public final class HandoverStatisticsService {
             core.huddleAccess(actor, row);
             Instant measuredAt = clock.instant();
             var outgoing = new com.superhumans.shifthandover.domain.DailyShift(row.date()).previous();
-            Long ppr = jdbc.queryForObject("SELECT COUNT(*) FROM handover_ppr_flags "
+            Long ppr = jdbc.queryForObject("SELECT COUNT(DISTINCT patient_id) FROM handover_list_ppr_flags "
                     + "WHERE department_id = ? AND active = TRUE", Long.class, row.department());
             return new Summary(row.department(), measuredAt, outgoing.start(), outgoing.end(),
-                    List.of(new Metric("PPR_ACTIVE_EPISODES", "Пацієнти ППР", ppr, "episodes", MEASURED,
+                    List.of(new Metric("PPR_ACTIVE_EPISODES", "Пацієнти ППР", ppr, "patients", MEASURED,
                                     PPR_REGISTRY, measuredAt,
-                                    "Унікальні активні епізоди локального реєстру ППР; це не кількість карток і не "
+                                    "Унікальні пацієнти з активним ППР листка лікарських призначень; це не кількість карток і не "
                                             + "клінічне охоплення.", null, null),
                             attestedOrUnavailable(handoverId, "NEW_HOSPITALIZATIONS", "Нові госпіталізації", "events",
                                     "Джерело госпіталізацій за вихідний інтервал не підключене."),

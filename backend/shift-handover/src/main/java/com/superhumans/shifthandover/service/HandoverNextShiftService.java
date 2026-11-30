@@ -97,32 +97,34 @@ public final class HandoverNextShiftService {
      * outgoing doctor must fill and attest the new revision before it can be submitted.
      */
     private void includeTaskPatient(UUID nextHandover, UUID originalHandover, UUID taskId) {
-        var tasks = jdbc.query("SELECT episode_id FROM handover_tasks WHERE task_id = ?", (rs, index) ->
+        var tasks = jdbc.query("SELECT prescription_list_id FROM handover_tasks WHERE task_id = ?", (rs, index) ->
                 rs.getObject(1, UUID.class), taskId);
         if (tasks.isEmpty() || tasks.getFirst() == null) {
             return;
         }
-        UUID episodeId = tasks.getFirst();
+        UUID listId = tasks.getFirst();
         Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots "
-                + "WHERE handover_id = ? AND revision = 1 AND episode_id = ?", Integer.class, nextHandover, episodeId);
+                + "WHERE handover_id = ? AND revision = 1 AND prescription_list_id = ?", Integer.class, nextHandover, listId);
         if (exists != null && exists > 0) {
             return;
         }
-        var cards = jdbc.query("SELECT patient_id, department_id, hospitalization_id, episode_version, episode_status, "
-                        + "ward, bed FROM handover_patient_snapshots WHERE handover_id = ? AND revision = 1 AND episode_id = ?",
+        var cards = jdbc.query("SELECT patient_id, department_id, hospitalization_id, episode_status, prescription_snapshot, "
+                        + "prescription_list_version FROM handover_patient_snapshots "
+                        + "WHERE handover_id = ? AND revision = 1 AND prescription_list_id = ?",
                 (rs, index) -> new TaskPatient(rs.getLong(1), rs.getObject(2, UUID.class),
-                        rs.getObject(3, UUID.class), rs.getInt(4), rs.getString(5), rs.getString(6), rs.getString(7)),
-                originalHandover, episodeId);
+                        rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), rs.getInt(6)),
+                originalHandover, listId);
         if (cards.isEmpty()) {
             throw new HandoverFailure(422, "BUSINESS_RULE", "Картка пацієнта для завдання не знайдена у вихідній передачі.");
         }
         TaskPatient patient = cards.getFirst();
-        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, patient_id, "
-                        + "department_id, hospitalization_id, episode_version, episode_status, ward, bed, inclusion_reason, content) "
-                        + "VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, 'TASK', ?)",
-                UUID.randomUUID(), nextHandover, episodeId, patient.patientId(), patient.departmentId(),
-                patient.hospitalizationId(), patient.episodeVersion(), patient.episodeStatus(), patient.ward(), patient.bed(),
-                HandoverClinicalContent.encode(java.util.Map.of()));
+        jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, prescription_list_id, "
+                        + "patient_id, department_id, hospitalization_id, episode_version, episode_status, ward, bed, "
+                        + "inclusion_reason, content, prescription_snapshot, prescription_list_version) "
+                        + "VALUES (?, ?, 1, NULL, ?, ?, ?, ?, 0, ?, NULL, NULL, 'TASK', ?, ?, ?)",
+                UUID.randomUUID(), nextHandover, listId, patient.patientId(), patient.departmentId(),
+                patient.hospitalizationId(), patient.listStatus(), HandoverClinicalContent.encode(java.util.Map.of()),
+                patient.prescriptionSnapshot(), patient.listVersion());
         core.touchContent(nextHandover);
     }
 
@@ -135,8 +137,8 @@ public final class HandoverNextShiftService {
                         rs.getObject(3, UUID.class), rs.getInt(4), rs.getString(5), tasks), link).getFirst();
     }
 
-    private record TaskPatient(long patientId, UUID departmentId, UUID hospitalizationId, int episodeVersion,
-            String episodeStatus, String ward, String bed) {}
+    private record TaskPatient(long patientId, UUID departmentId, UUID hospitalizationId, String listStatus,
+            String prescriptionSnapshot, int listVersion) {}
 
     private static String hash(NextShiftRequest input) {
         try {

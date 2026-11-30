@@ -41,7 +41,7 @@ class HandoverStatisticsTest {
         jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> null));
+        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc));
         service = new HandoverStatisticsService(core, jdbc, tx, clock);
         department = UUID.randomUUID();
         handover = UUID.randomUUID();
@@ -181,11 +181,14 @@ class HandoverStatisticsTest {
         return summary.metrics().stream().filter(metric -> code.equals(metric.code())).findFirst().orElseThrow();
     }
 
+    private int pprSequence;
+
     private void ppr(boolean active) {
-        UUID episode = UUID.randomUUID();
-        jdbc.update("INSERT INTO handover_ppr_flags (episode_id, department_id, patient_id, episode_version, "
-                        + "episode_status, active, source_version, reason, actor_id, recorded_at) "
-                        + "VALUES (?, ?, 900001, 1, 'ACTIVE', ?, 1, 'Synthetic', 1, ?)",
-                episode, department, active, Timestamp.from(NOW));
+        UUID list = UUID.randomUUID();
+        long patientId = 900001 + pprSequence++;
+        jdbc.update("INSERT INTO handover_list_ppr_flags (prescription_list_id, department_id, patient_id, "
+                        + "list_version, status, active, source_version, reason, actor_id, recorded_at) "
+                        + "VALUES (?, ?, ?, 1, 'Saved', ?, 1, 'Synthetic', 1, ?)",
+                list, department, patientId, active, Timestamp.from(NOW));
     }
 }

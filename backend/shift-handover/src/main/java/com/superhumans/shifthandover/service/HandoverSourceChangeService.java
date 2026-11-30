@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A dismissal is a recorded decision, never a claim that the source did not change.
  */
 public final class HandoverSourceChangeService {
-    public record Change(UUID id, UUID handoverId, int revision, UUID sourceEventId, UUID episodeId,
+    public record Change(UUID id, UUID handoverId, int revision, UUID sourceEventId, UUID prescriptionListId,
             String changeType, String status, Instant createdAt, Instant resolvedAt, Long resolvedBy, String reason) {}
     public record Resolve(UUID requestKey, int expectedVersion, int revision, String status, String reason) {}
 
@@ -65,16 +65,17 @@ public final class HandoverSourceChangeService {
      * Called inside the source-ingest transaction. The unique key makes redelivery of
      * the same event idempotent; an older source version is rejected before this point.
      */
-    void record(UUID handoverId, int revision, UUID eventId, UUID episodeId, String changeType) {
+    void record(UUID handoverId, int revision, UUID eventId, UUID prescriptionListId, String changeType) {
         Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes "
                 + "WHERE handover_id = ? AND revision = ? AND source_event_id = ?", Integer.class,
                 handoverId, revision, eventId);
         if (existing != null && existing > 0) {
             return;
         }
-        jdbc.update("INSERT INTO handover_source_changes (id, handover_id, revision, source_event_id, episode_id, "
+        jdbc.update("INSERT INTO handover_source_changes (id, handover_id, revision, source_event_id, prescription_list_id, "
                         + "change_type, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)",
-                UUID.randomUUID(), handoverId, revision, eventId, episodeId, changeType, Timestamp.from(clock.instant()));
+                UUID.randomUUID(), handoverId, revision, eventId, prescriptionListId, changeType,
+                Timestamp.from(clock.instant()));
     }
 
     public HandoverService.Result resolve(HandoverService.Actor actor, UUID handoverId, UUID changeId, Resolve input) {
@@ -109,7 +110,7 @@ public final class HandoverSourceChangeService {
     }
 
     private List<Change> query(UUID handoverId, Integer revision) {
-        String sql = "SELECT id, handover_id, revision, source_event_id, episode_id, change_type, status, created_at, "
+        String sql = "SELECT id, handover_id, revision, source_event_id, prescription_list_id, change_type, status, created_at, "
                 + "resolved_at, resolved_by, reason FROM handover_source_changes WHERE handover_id = ?"
                 + (revision == null ? "" : " AND revision = ?") + " ORDER BY created_at, id";
         Object[] params = revision == null ? new Object[] {handoverId} : new Object[] {handoverId, revision};

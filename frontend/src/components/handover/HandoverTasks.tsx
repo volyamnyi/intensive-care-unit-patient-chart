@@ -70,7 +70,7 @@ export function HandoverTasks({ id, revision, departmentId, canEdit, onChanged }
     setError(null);
     try {
       await shiftHandoverApi.createTask(id, revision, identity, action.trim(), responsible.trim(), condition.trim(),
-        createReason.trim(), undefined, risks.trim(), prescriptionListId.trim());
+        createReason.trim(), risks.trim(), prescriptionListId.trim());
       await onChanged();
     } catch {
       setError('Створення не підтверджено. Перезавантажте список і перевірте завдання перед повторенням; дубль автоматично не створюється.');
@@ -94,7 +94,7 @@ export function HandoverTasks({ id, revision, departmentId, canEdit, onChanged }
               {`${patientLabel(item.patientId, item.patientName)} · ${item.documentName ?? 'Листок'} · ${item.status}`}
             </option>)}
           </select>
-          <p>Завдання з чинним епізодом додає пацієнта до «Інших питань передачі» з причиною TASK. Це не встановлює ППР.</p>
+          <p>Завдання з чинним листком додає пацієнта до «Інших питань передачі» з причиною TASK. Це не встановлює ППР.</p>
           <Label htmlFor="handover-new-task-action">Дія завдання</Label>
           <Input id="handover-new-task-action" value={action} maxLength={2000} disabled={busy || taskId !== null} onChange={event => setAction(event.target.value)} />
           <Label htmlFor="handover-new-task-responsible">Відповідальний за завдання</Label>

@@ -1,7 +1,6 @@
 package com.superhumans.shifthandover.service;
 
 import com.superhumans.entity.core.User;
-import com.superhumans.handovercontract.HandoverEpisodeReader;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.repository.core.UserRepository;
 import com.superhumans.shifthandover.domain.DailyShift;
@@ -55,34 +54,25 @@ public final class HandoverQueryService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
-    private final Supplier<HandoverEpisodeReader> episodes;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
     private final UserRepository users;
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, () -> null, () -> null, null);
+        this(core, jdbc, tx, clock, () -> null, null);
     }
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes) {
-        this(core, jdbc, tx, clock, episodes, () -> null, null);
-    }
-
-    public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes,
             Supplier<HandoverPrescriptionDirectory> prescriptions) {
-        this(core, jdbc, tx, clock, episodes, prescriptions, null);
+        this(core, jdbc, tx, clock, prescriptions, null);
     }
 
     public HandoverQueryService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverEpisodeReader> episodes,
             Supplier<HandoverPrescriptionDirectory> prescriptions,
             UserRepository users) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
-        this.episodes = episodes;
         this.prescriptions = prescriptions;
         this.users = users;
     }
@@ -203,7 +193,7 @@ public final class HandoverQueryService {
     }
 
     public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
-            String status, Long outgoingDoctorId, Long incomingDoctorId, Long patientId, UUID episodeId,
+            String status, Long outgoingDoctorId, Long incomingDoctorId, Long patientId, UUID prescriptionListId,
             int page, int size) {
         if (departmentId == null || page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE
                 || from != null && to != null && to.isBefore(from)
@@ -228,7 +218,7 @@ public final class HandoverQueryService {
                     + "AND p.patient_id = CAST(? AS BIGINT))) "
                     + "AND (CAST(? AS UUID) IS NULL OR EXISTS (SELECT 1 FROM handover_patient_snapshots p "
                     + "WHERE p.handover_id = handovers.id AND p.revision = handovers.revision "
-                    + "AND p.episode_id = CAST(? AS UUID)))";
+                    + "AND p.prescription_list_id = CAST(? AS UUID)))";
             var params = new ArrayList<Object>();
             params.add(departmentId);
             params.add(from); params.add(from); params.add(to); params.add(to);
@@ -236,7 +226,7 @@ public final class HandoverQueryService {
             params.add(outgoingDoctorId); params.add(outgoingDoctorId);
             params.add(incomingDoctorId); params.add(incomingDoctorId);
             params.add(patientId); params.add(patientId);
-            params.add(episodeId); params.add(episodeId);
+            params.add(prescriptionListId); params.add(prescriptionListId);
             // Scope was checked explicitly above; no caller-controlled SQL is accepted.
             long total = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE " + filters, Long.class, params.toArray());
             var queryParams = new ArrayList<>(params);
@@ -320,11 +310,11 @@ public final class HandoverQueryService {
         return tx.execute(status -> {
             var row = core.row(id, false);
             core.access(actor, row);
-            var cards = jdbc.query("SELECT patient_id, episode_id, prescription_list_id, inclusion_reason, content "
+            var cards = jdbc.query("SELECT patient_id, prescription_list_id, inclusion_reason, content "
                             + "FROM handover_patient_snapshots WHERE handover_id = ? AND revision = ? "
-                            + "ORDER BY patient_id, episode_id",
+                            + "ORDER BY patient_id, prescription_list_id",
                     (rs, index) -> new Object[] {rs.getLong(1), rs.getObject(2, UUID.class),
-                            rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5)},
+                            rs.getString(3), rs.getString(4)},
                     id, row.revision());
             var special = new ArrayList<String>();
             var unresolved = new ArrayList<String>();
@@ -333,11 +323,10 @@ public final class HandoverQueryService {
             var evacuations = new ArrayList<String>();
             for (Object[] card : cards) {
                 long patientId = (Long) card[0];
-                UUID episodeId = (UUID) card[1];
-                UUID listId = (UUID) card[2];
-                String inclusion = (String) card[3];
-                var content = HandoverClinicalContent.decode((String) card[4]);
-                String patient = patientLabel(episodeId, listId, patientId);
+                UUID listId = (UUID) card[1];
+                String inclusion = (String) card[2];
+                var content = HandoverClinicalContent.decode((String) card[3]);
+                String patient = patientLabel(listId, patientId);
                 if ("PPR".equalsIgnoreCase(inclusion == null ? "" : inclusion.trim())
                         || "APPLICABLE".equals(content.get("attentionApplicability"))) {
                     special.add(patient);
@@ -538,7 +527,7 @@ public final class HandoverQueryService {
     private record RevisionInfo(String summary, boolean noIssues, Instant frozenAt, UUID sourceAttestationId) {}
     private record AttestationInfo(int revision, int contentVersion, Instant attestedAt) {}
 
-    private String patientLabel(UUID episodeId, UUID listId, long patientId) {
+    private String patientLabel(UUID listId, long patientId) {
         HandoverPrescriptionDirectory directory = prescriptions.get();
         if (listId != null && directory != null) {
             try {
@@ -549,19 +538,6 @@ public final class HandoverQueryService {
                 }
             } catch (RuntimeException unavailable) {
                 // Keep the number-only label; never invent a name.
-            }
-        }
-        if (episodeId != null) {
-            HandoverEpisodeReader reader = episodes.get();
-            if (reader != null) {
-                try {
-                    String name = reader.find(episodeId).map(HandoverEpisodeReader.Episode::patientName).orElse(null);
-                    if (name != null && !name.isBlank()) {
-                        return "Пацієнт № " + patientId + " — " + name;
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Keep the number-only label; never invent a name.
-                }
             }
         }
         return "Пацієнт № " + patientId;

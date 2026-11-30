@@ -14,7 +14,7 @@ it('requires a verified task list and carries only explicitly selected task IDs'
     { userId: 3, login: 'incoming3', fullName: 'Incoming Three', managesAssignments: false },
   ]);
   vi.mocked(shiftHandoverApi.tasks).mockResolvedValue([{
-    taskId: 't1', handoverId: 'h1', episodeId: null, patientId: null, source: 'MANUAL', action: 'Synthetic task',
+    taskId: 't1', handoverId: 'h1', patientId: null, source: 'MANUAL', action: 'Synthetic task',
     dueAt: null, dueCondition: null, responsible: null, status: 'UNKNOWN', overdue: false, reason: null, version: 1,
   }]);
   vi.mocked(shiftHandoverApi.nextShift).mockResolvedValue({ nextHandoverId: 'h2', originalHandoverId: 'h1', taskIds: ['t1'] });
@@ -32,3 +32,4 @@ it('requires a verified task list and carries only explicitly selected task IDs'
     outgoingDoctorId: 2, incomingDoctorId: 3, reason: 'Продовження контролю', taskIds: ['t1'],
   }));
 });
+
