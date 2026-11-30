@@ -50,3 +50,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: core/017-handover-permissions.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/018-handover-department-manage.sql
