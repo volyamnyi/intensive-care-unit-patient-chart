@@ -210,6 +210,12 @@ export interface HandoverDepartmentOption {
 export interface HandoverDoctorOption {
   userId: number; login: string; fullName: string; managesAssignments: boolean;
 }
+export interface HandoverDepartmentMember {
+  departmentId: string; userId: number; active: boolean; managesAssignments: boolean; version: number;
+}
+export interface HandoverDepartmentNameView {
+  departmentId: string; name: string; parentName: string | null; misDepartmentId: number | null;
+}
 export interface HandoverPrescriptionListOption {
   listId: string; patientId: number; patientName?: string | null; departmentId: number;
   hospitalizationId: string | null; documentName: string | null; status: string;
@@ -307,6 +313,22 @@ export const shiftHandoverApi = {
   },
   async departments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments')).data;
+  },
+  async registerDepartment(departmentId: string, input: { name: string; parentName?: string | null; misDepartmentId: number }): Promise<HandoverDepartmentNameView> {
+    return (await client.put<HandoverDepartmentNameView>(`/handovers/departments/${departmentId}/name`, {
+      name: input.name, parentName: input.parentName ?? null, misDepartmentId: input.misDepartmentId,
+    })).data;
+  },
+  async departmentMembers(departmentId: string): Promise<HandoverDepartmentMember[]> {
+    return (await client.get<HandoverDepartmentMember[]>(`/handovers/authority/departments/${departmentId}/members`)).data;
+  },
+  async assignDepartmentMember(departmentId: string, userId: number, change: {
+    active: boolean; managesAssignments: boolean; expectedVersion: number; requestKey: string; reason: string;
+  }): Promise<{ id: string; version: number }> {
+    return (await client.put<{ id: string; version: number }>(`/handovers/authority/departments/${departmentId}/members/${userId}`, {
+      requestKey: change.requestKey, expectedVersion: change.expectedVersion, active: change.active,
+      managesAssignments: change.managesAssignments, reason: change.reason,
+    })).data;
   },
   async departmentDoctors(departmentId: string): Promise<HandoverDoctorOption[]> {
     return (await client.get<HandoverDoctorOption[]>(

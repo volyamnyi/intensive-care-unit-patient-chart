@@ -17,6 +17,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageContainer } from '@/layouts/PageContainer';
+import { HandoverDepartmentAdmin } from '@/components/handover/HandoverDepartmentAdmin';
+import { useAuth } from '@/services/AuthContext';
 import { HandoverSourceChanges } from '@/components/handover/HandoverSourceChanges';
 import { HandoverTasks } from '@/components/handover/HandoverTasks';
 import { HandoverArchive } from '@/components/handover/HandoverArchive';
@@ -46,6 +48,8 @@ import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowE
 
 export default function ShiftHandoverPage() {
   const [searchParams] = useSearchParams();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMINISTRATOR';
   // Deep link from the prescription list strip; loaded once the department list is available.
   const requestedDepartment = useRef(searchParams.get('department') ?? '');
   const [department, setDepartment] = useState(requestedDepartment.current);
@@ -298,6 +302,7 @@ export default function ShiftHandoverPage() {
 
   return (
     <PageContainer className="py-4 sm:py-6">
+  {isAdmin && <HandoverDepartmentAdmin />}
       <div className="mb-5">
         <h1 className="text-2xl font-semibold">Передача зміни</h1>
         <p className="mt-1 text-sm text-muted-foreground">

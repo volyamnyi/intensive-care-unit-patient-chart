@@ -2,6 +2,7 @@ package com.superhumans.shifthandover.controller;
 
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +27,12 @@ public class HandoverAuthorityController {
     public HandoverAuthorityService.Membership member(Authentication authentication,
             @PathVariable UUID department, @PathVariable long userId) {
         return service.membership(users.administrator(authentication), department, userId);
+    }
+
+    @GetMapping("/departments/{department}/members")
+    public List<HandoverAuthorityService.Membership> members(Authentication authentication,
+            @PathVariable UUID department) {
+        return service.members(users.administrator(authentication), department);
     }
 
     @PutMapping("/departments/{department}/members/{userId}")

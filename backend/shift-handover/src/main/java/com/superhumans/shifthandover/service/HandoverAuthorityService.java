@@ -47,6 +47,17 @@ public final class HandoverAuthorityService {
                 .orElseThrow(() -> failure(404, "NOT_FOUND", "Повноваження не знайдено."));
     }
 
+    public List<Membership> members(HandoverService.Actor actor, UUID department) {
+        admin(actor);
+        if (department == null) {
+            throw failure(400, "VALIDATION_ERROR", "Вкажіть відділення.");
+        }
+        return jdbc.query("SELECT department_id, user_id, active, manages_assignments, version "
+                        + "FROM handover_department_members WHERE department_id = ? ORDER BY user_id",
+                (rs, index) -> new Membership(rs.getObject(1, UUID.class), rs.getLong(2),
+                        rs.getBoolean(3), rs.getBoolean(4), rs.getInt(5)), department);
+    }
+
     public Grant grant(HandoverService.Actor actor, UUID id) {
         admin(actor);
         return jdbc.query("SELECT id, user_id, department_id, valid_from, valid_until, revoked_at, version "
