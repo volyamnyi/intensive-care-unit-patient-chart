@@ -47,3 +47,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: core/016-actual-time-edit-permission.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/017-handover-permissions.sql

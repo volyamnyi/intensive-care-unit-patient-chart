@@ -2,6 +2,7 @@ package com.superhumans.shifthandover.controller;
 
 import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
+import com.superhumans.service.PermissionService;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -18,14 +19,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/handovers/departments")
 @ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
-@PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR','NURSE')")
+@PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR','NURSE') or @permissionService.has('MODULE_HANDOVER_ACCESS')")
 public class HandoverDepartmentController {
     private final HandoverDepartmentService service;
     private final HandoverUserContext users;
+    private final PermissionService permissionService;
 
-    public HandoverDepartmentController(HandoverDepartmentService service, HandoverUserContext users) {
+    public HandoverDepartmentController(HandoverDepartmentService service, HandoverUserContext users,
+            PermissionService permissionService) {
         this.service = service;
         this.users = users;
+        this.permissionService = permissionService;
     }
 
     @GetMapping
@@ -34,9 +38,9 @@ public class HandoverDepartmentController {
     }
 
     @PutMapping("/{departmentId}/name")
-    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_DEPARTMENT_RENAME')")
     public HandoverDepartmentService.NameView rename(Authentication authentication,
             @PathVariable UUID departmentId, @RequestBody HandoverDepartmentService.NameInput input) {
-        return service.rename(users.actor(authentication), departmentId, input);
+        return service.rename(users.administratorOrPermission(authentication, "HANDOVER_DEPARTMENT_RENAME"), departmentId, input);
     }
 }

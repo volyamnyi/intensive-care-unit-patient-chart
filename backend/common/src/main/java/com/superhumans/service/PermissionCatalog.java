@@ -63,6 +63,16 @@ public final class PermissionCatalog {
     public static final String MODULE_MEDICATION_ACCESS = PermissionCodes.MODULE_MEDICATION_ACCESS;
     public static final String MODULE_PROSTHETICS_ACCESS = PermissionCodes.MODULE_PROSTHETICS_ACCESS;
     public static final String MODULE_ADMIN_ACCESS = PermissionCodes.MODULE_ADMIN_ACCESS;
+    public static final String MODULE_HANDOVER_ACCESS = PermissionCodes.MODULE_HANDOVER_ACCESS;
+
+    // Shift handover (Передача зміни)
+    public static final String HANDOVER_VIEW = PermissionCodes.HANDOVER_VIEW;
+    public static final String HANDOVER_CREATE = PermissionCodes.HANDOVER_CREATE;
+    public static final String HANDOVER_SUBMIT_ACCEPT = PermissionCodes.HANDOVER_SUBMIT_ACCEPT;
+    public static final String HANDOVER_DEPARTMENT_REGISTER = PermissionCodes.HANDOVER_DEPARTMENT_REGISTER;
+    public static final String HANDOVER_DEPARTMENT_RENAME = PermissionCodes.HANDOVER_DEPARTMENT_RENAME;
+    public static final String HANDOVER_MEMBER_MANAGE = PermissionCodes.HANDOVER_MEMBER_MANAGE;
+    public static final String HANDOVER_HUDDLE_REPORT = PermissionCodes.HANDOVER_HUDDLE_REPORT;
 
     /** A single permission definition shown in the admin matrix UI. */
     public record Def(String code, String label, String description, String category) {
@@ -72,6 +82,7 @@ public final class PermissionCatalog {
     private static final String ADMINISTRATION = "Адміністрування";
     private static final String PROSTHETICS = "Протезування";
     private static final String MODULES = "Модулі";
+    private static final String HANDOVER = "Передача зміни";
 
     private static final List<Def> DEFINITIONS = List.of(
             new Def(EPISODE_CREATE, "Створення епізоду",
@@ -133,7 +144,23 @@ public final class PermissionCatalog {
             new Def(MODULE_PROSTHETICS_ACCESS, "Модуль: Виробництво протезів",
                     "Навігація до модуля виробництва протезів (перегляд процесів)", MODULES),
             new Def(MODULE_ADMIN_ACCESS, "Модуль: Адміністрування",
-                    "Навігація до адміністративної панелі", MODULES));
+                    "Навігація до адміністративної панелі", MODULES),
+            new Def(MODULE_HANDOVER_ACCESS, "Модуль: Передача зміни",
+                    "Навігація до модуля передачі зміни", MODULES),
+            new Def(HANDOVER_VIEW, "Перегляд передачі зміни",
+                    "Перегляд передач і клінічного змісту модуля", HANDOVER),
+            new Def(HANDOVER_CREATE, "Створення передачі",
+                    "Створення та редагування передачі зміни", HANDOVER),
+            new Def(HANDOVER_SUBMIT_ACCEPT, "Здача та прийняття",
+                    "Здача та прийняття передачі зміни", HANDOVER),
+            new Def(HANDOVER_DEPARTMENT_REGISTER, "Реєстрація відділення",
+                    "Реєстрація відділення з MIS-id у модулі передачі", HANDOVER),
+            new Def(HANDOVER_DEPARTMENT_RENAME, "Перейменування відділення",
+                    "Зміна назви та MIS-id відділення", HANDOVER),
+            new Def(HANDOVER_MEMBER_MANAGE, "Призначення лікарів",
+                    "Призначення та відкликання лікарів у відділенні передачі", HANDOVER),
+            new Def(HANDOVER_HUDDLE_REPORT, "Нарада (звіт медсестри)",
+                    "Внесення показників наради медсестрою", HANDOVER));
 
     /**
      * Default role-permission matrix, aligned with the approved access table.
@@ -145,19 +172,26 @@ public final class PermissionCatalog {
                     EPISODE_CREATE, CLINICAL_DAY_CREATE, SIGN_DOCTOR,
                     PRESCRIPTION_CREATE, PRESCRIPTION_LIST_CREATE, PRESCRIPTION_ACTUAL_TIME_EDIT, PATIENT_VIEW,
                     SCALE_APACHE_SOFA, SCALE_CAMICU_BRADEN_RASS,
-                    MODULE_ICU_ACCESS, MODULE_MEDICATION_ACCESS)),
+                    MODULE_ICU_ACCESS, MODULE_MEDICATION_ACCESS,
+                    HANDOVER_VIEW, HANDOVER_CREATE, HANDOVER_SUBMIT_ACCEPT, MODULE_HANDOVER_ACCESS)),
             Map.entry(UserRole.NURSE, Set.of(
                     SIGN_NURSE, PRESCRIPTION_EXECUTE, VITALS_ENTER,
                     PATIENT_VIEW, SCALE_CAMICU_BRADEN_RASS,
-                    MODULE_ICU_ACCESS, MODULE_MEDICATION_ACCESS)),
+                    MODULE_ICU_ACCESS, MODULE_MEDICATION_ACCESS,
+                    HANDOVER_HUDDLE_REPORT, MODULE_HANDOVER_ACCESS)),
             Map.entry(UserRole.HEAD_OF_DEPARTMENT, Set.of(
                     EPISODE_CREATE, CLINICAL_DAY_CREATE, SIGN_DOCTOR, REOPEN_DAY,
                     PRESCRIPTION_CREATE, PRESCRIPTION_LIST_CREATE, PRESCRIPTION_ACTUAL_TIME_EDIT, PATIENT_VIEW,
                     SCALE_APACHE_SOFA, SCALE_CAMICU_BRADEN_RASS,
                     MODULE_ICU_ACCESS, MODULE_MEDICATION_ACCESS,
-                    PROSTHETICS_PRODUCTION_VIEW, PROSTHETICS_PRODUCTION_VIEW_ALL)),
+                    PROSTHETICS_PRODUCTION_VIEW, PROSTHETICS_PRODUCTION_VIEW_ALL,
+                    HANDOVER_VIEW, HANDOVER_CREATE, HANDOVER_SUBMIT_ACCEPT,
+                    HANDOVER_DEPARTMENT_RENAME, HANDOVER_MEMBER_MANAGE, MODULE_HANDOVER_ACCESS)),
             Map.entry(UserRole.ADMINISTRATOR, Set.of(
-                    PATIENT_VIEW, AUDIT_ACCESS, MODULE_ADMIN_ACCESS)),
+                    PATIENT_VIEW, AUDIT_ACCESS, MODULE_ADMIN_ACCESS,
+                    HANDOVER_VIEW, HANDOVER_CREATE, HANDOVER_SUBMIT_ACCEPT,
+                    HANDOVER_DEPARTMENT_REGISTER, HANDOVER_DEPARTMENT_RENAME, HANDOVER_MEMBER_MANAGE,
+                    HANDOVER_HUDDLE_REPORT, MODULE_HANDOVER_ACCESS)),
             Map.entry(UserRole.AUDITOR, Set.of(
                     AUDIT_SECURITY_ACCESS, AUDITOR_VIEW, MODULE_ADMIN_ACCESS)),
             Map.entry(UserRole.ADJACENT_SPECIALIST, Set.of(

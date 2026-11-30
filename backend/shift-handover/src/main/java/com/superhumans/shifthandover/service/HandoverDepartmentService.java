@@ -10,6 +10,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import com.superhumans.entity.core.PermissionCodes;
+import com.superhumans.entity.core.UserRole;
+import com.superhumans.service.PermissionService;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,16 +31,23 @@ public final class HandoverDepartmentService {
     private final JdbcTemplate jdbc;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
     private final Clock clock;
+    private final PermissionService permissions;
 
     public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions) {
-        this(jdbc, prescriptions, Clock.systemUTC());
+        this(jdbc, prescriptions, Clock.systemUTC(), null);
     }
 
     public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions,
             Clock clock) {
+        this(jdbc, prescriptions, clock, null);
+    }
+
+    public HandoverDepartmentService(JdbcTemplate jdbc, Supplier<HandoverPrescriptionDirectory> prescriptions,
+            Clock clock, PermissionService permissions) {
         this.jdbc = jdbc;
         this.prescriptions = prescriptions;
         this.clock = clock;
+        this.permissions = permissions;
     }
 
     public List<Option> list(HandoverService.Actor actor) {
@@ -74,7 +84,10 @@ public final class HandoverDepartmentService {
 
     /** Only an administrator registers a label or the explicit MIS department mapping. */
     public NameView rename(HandoverService.Actor actor, UUID departmentId, NameInput input) {
-        if (!"ADMINISTRATOR".equals(actor.role())) {
+        if (!"ADMINISTRATOR".equals(actor.role())
+                && (permissions == null
+                        || !permissions.hasForRole(UserRole.valueOf(actor.role()),
+                                PermissionCodes.HANDOVER_DEPARTMENT_RENAME))) {
             throw new HandoverFailure(403, "FORBIDDEN", "Назву відділення змінює адміністратор.");
         }
         String name = input == null || input.name() == null ? "" : input.name().trim();

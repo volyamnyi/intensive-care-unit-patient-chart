@@ -31,7 +31,7 @@ export function useNavItems() {
     const shiftHandoverRoles = ['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR', 'NURSE'];
     const shiftHandoverTo = user?.role === 'NURSE' ? '/shift-handover/huddle' : '/shift-handover';
     return [
-      ...(shiftHandoverRoles.includes(user?.role ?? '')
+      ...(shiftHandoverRoles.includes(user?.role ?? '') || hasPermission('MODULE_HANDOVER_ACCESS')
         ? [{ label: 'Передача зміни', to: shiftHandoverTo, icon: <FileText className="size-5" /> }]
         : []),
       ...(hasPermission('MODULE_ICU_ACCESS')

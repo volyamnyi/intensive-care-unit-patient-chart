@@ -13,6 +13,7 @@ import com.superhumans.entity.core.UserRole;
 import com.superhumans.repository.core.UserRepository;
 import com.superhumans.shifthandover.service.HandoverFailure;
 import com.superhumans.shifthandover.service.HandoverService;
+import com.superhumans.service.PermissionService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverClinicalService;
@@ -80,12 +81,13 @@ class HandoverControllerTest {
             return new HandoverClinicalController(clinical, new HandoverUserContext(users));
         }
         @Bean HandoverAuthorityController authorityController(HandoverAuthorityService authority, UserRepository users) {
-            return new HandoverAuthorityController(authority, new HandoverUserContext(users));
+            return new HandoverAuthorityController(authority, new HandoverUserContext(users), null);
         }
         @Bean HandoverController controller(HandoverService service, UserRepository users) {
             return new HandoverController(service, new HandoverUserContext(users));
         }
-        @Bean HandoverExceptionHandler advice() { return new HandoverExceptionHandler(); }
+        @Bean PermissionService permissionService() { return mock(PermissionService.class); }
+@Bean HandoverExceptionHandler advice() { return new HandoverExceptionHandler(); }
         @Bean SecurityFilterChain security(HttpSecurity http) throws Exception {
             return http.csrf(csrf -> csrf.disable())
                     .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())

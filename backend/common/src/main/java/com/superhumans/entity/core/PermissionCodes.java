@@ -52,4 +52,14 @@ public final class PermissionCodes {
     public static final String MODULE_MEDICATION_ACCESS = "MODULE_MEDICATION_ACCESS";
     public static final String MODULE_PROSTHETICS_ACCESS = "MODULE_PROSTHETICS_ACCESS";
     public static final String MODULE_ADMIN_ACCESS = "MODULE_ADMIN_ACCESS";
+    public static final String MODULE_HANDOVER_ACCESS = "MODULE_HANDOVER_ACCESS";
+
+    // Shift handover (Передача зміни)
+    public static final String HANDOVER_VIEW = "HANDOVER_VIEW";
+    public static final String HANDOVER_CREATE = "HANDOVER_CREATE";
+    public static final String HANDOVER_SUBMIT_ACCEPT = "HANDOVER_SUBMIT_ACCEPT";
+    public static final String HANDOVER_DEPARTMENT_REGISTER = "HANDOVER_DEPARTMENT_REGISTER";
+    public static final String HANDOVER_DEPARTMENT_RENAME = "HANDOVER_DEPARTMENT_RENAME";
+    public static final String HANDOVER_MEMBER_MANAGE = "HANDOVER_MEMBER_MANAGE";
+    public static final String HANDOVER_HUDDLE_REPORT = "HANDOVER_HUDDLE_REPORT";
 }

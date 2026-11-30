@@ -43,6 +43,7 @@ const MODULE_ICU = 'MODULE_ICU_ACCESS';
 const MODULE_MEDICATION = 'MODULE_MEDICATION_ACCESS';
 const MODULE_PROSTHETICS = 'MODULE_PROSTHETICS_ACCESS';
 const MODULE_ADMIN = 'MODULE_ADMIN_ACCESS';
+const MODULE_HANDOVER = 'MODULE_HANDOVER_ACCESS';
 // Production monitoring (epic #271): permission-gated, never role-gated.
 const PRODUCTION_VIEW = 'PROSTHETICS_PRODUCTION_VIEW';
 
@@ -246,12 +247,12 @@ function AppRoutes() {
         </Route>
 
         <Route path="/shift-handover" element={
-          <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR']}>
+          <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR']} permissions={[MODULE_HANDOVER]} excludeRoles={['NURSE']}>
             <ShiftHandoverPage />
           </Guard>
         } />
         <Route path="/shift-handover/huddle" element={
-          <Guard roles={['NURSE']}>
+          <Guard roles={['NURSE']} permissions={[MODULE_HANDOVER]}>
             <NurseHuddlePage />
           </Guard>
         } />

@@ -2,6 +2,7 @@ package com.superhumans.shifthandover.service;
 
 import com.superhumans.entity.core.UserRole;
 import com.superhumans.repository.core.UserRepository;
+import com.superhumans.service.PermissionService;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.Authentication;
@@ -12,9 +13,16 @@ import org.springframework.stereotype.Service;
 @ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
 public class HandoverUserContext {
     private final UserRepository users;
+    private final PermissionService permissions;
 
     public HandoverUserContext(UserRepository users) {
+        this(users, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public HandoverUserContext(UserRepository users, PermissionService permissions) {
         this.users = users;
+        this.permissions = permissions;
     }
 
     public HandoverService.Actor actor(Authentication authentication) {
@@ -60,5 +68,23 @@ public class HandoverUserContext {
             throw new HandoverFailure(403, "FORBIDDEN", "Поточна роль користувача не є адміністратором.");
         }
         return actor;
+    }
+
+    /** Administrator or a user explicitly granted the permission (delegation). */
+    public HandoverService.Actor administratorOrPermission(Authentication authentication, String permissionCode) {
+        var actor = actor(authentication);
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return actor;
+        }
+        if (permissionCode != null && permissions != null) {
+            try {
+                if (permissions.hasForRole(
+                        com.superhumans.entity.core.UserRole.valueOf(actor.role()), permissionCode)) {
+                    return actor;
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        throw new HandoverFailure(403, "FORBIDDEN", "Недостатньо повноважень для цієї дії.");
     }
 }

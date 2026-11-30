@@ -48,8 +48,8 @@ import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowE
 
 export default function ShiftHandoverPage() {
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'ADMINISTRATOR';
+  const { user, hasPermission } = useAuth();
+  const isAdmin = user?.role === 'ADMINISTRATOR' || hasPermission('HANDOVER_DEPARTMENT_MANAGE');
   // Deep link from the prescription list strip; loaded once the department list is available.
   const requestedDepartment = useRef(searchParams.get('department') ?? '');
   const [department, setDepartment] = useState(requestedDepartment.current);

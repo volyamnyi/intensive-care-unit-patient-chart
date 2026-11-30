@@ -19,6 +19,7 @@ import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
 import com.superhumans.shifthandover.service.HandoverStatisticsService;
+import com.superhumans.service.PermissionService;
 import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverDirectoryService;
 import com.superhumans.shifthandover.service.HandoverNotificationService;
@@ -119,8 +120,8 @@ public class HandoverDatabaseConfig {
     public HandoverAuthorityService handoverAuthorityService(
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            HandoverUserContext users, AdministrativeGrantService grants) {
-        return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants);
+            HandoverUserContext users, AdministrativeGrantService grants, PermissionService permissions) {
+        return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants, permissions);
     }
 
     @Bean
@@ -186,8 +187,9 @@ public class HandoverDatabaseConfig {
     @Bean
     public HandoverDepartmentService handoverDepartmentService(
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
-        return new HandoverDepartmentService(jdbc, prescriptions::getIfAvailable);
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions,
+            PermissionService permissions) {
+        return new HandoverDepartmentService(jdbc, prescriptions::getIfAvailable, Clock.systemUTC(), permissions);
     }
 
     @Bean
