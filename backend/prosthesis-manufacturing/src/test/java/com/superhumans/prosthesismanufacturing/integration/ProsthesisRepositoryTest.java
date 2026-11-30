@@ -206,9 +206,11 @@ class ProsthesisRepositoryTest {
         assertThat(upperDraftStages).hasSize(10);
         assertThat(upperDraftStages).extracting(TemplateStage::getOrderIndex)
                 .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        // 24 steps: prosth/041 added the three «Обробка …» steps (e0000121–e0000123)
+        // to stages 3, 5 and 6 of the operation card.
         assertThat(upperDraftStages.stream()
                 .map(stage -> stepRepository.findByStageIdOrderByOrderIndex(stage.getId()).size())
-                .toList()).containsExactly(3, 2, 2, 3, 2, 2, 2, 2, 2, 1);
+                .toList()).containsExactly(3, 2, 3, 3, 3, 3, 2, 2, 2, 1);
 
         FlowTemplate lower = templateRepository
                 .findById(UUID.fromString("c0000003-0000-0000-0000-000000000003"))

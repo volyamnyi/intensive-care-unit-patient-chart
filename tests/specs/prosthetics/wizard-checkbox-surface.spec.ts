@@ -283,6 +283,10 @@ test.describe('wizard checkbox whole-surface clickability', () => {
       for (let i = 0; i < count; i++) {
         const row = rows.nth(i);
         const checkbox = row.locator('[data-slot="checkbox"]');
+        // Disabled checkboxes (e.g. the read-only measurement copy on the
+        // review step) are intentionally not editable, so their surface
+        // cannot toggle them. Skip them — the test only covers editable rows.
+        if ((await checkbox.getAttribute('aria-disabled')) === 'true') continue;
         await centerRowInViewport(page, row);
         rowsTested++;
         for (const [fx, fy] of [
