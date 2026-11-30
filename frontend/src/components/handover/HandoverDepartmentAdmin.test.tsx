@@ -5,6 +5,10 @@ import { shiftHandoverApi } from '@/api/shiftHandover';
 import { userApi } from '@/api/platform';
 import { HandoverDepartmentAdmin } from './HandoverDepartmentAdmin';
 
+vi.mock('@/services/AuthContext', () => ({
+  useAuth: () => ({ user: { fullName: 'Admin', role: 'ADMINISTRATOR' }, hasRole: () => true, hasPermission: () => true, isAuthenticated: true, loading: false }),
+}));
+
 vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
     departments: vi.fn(),

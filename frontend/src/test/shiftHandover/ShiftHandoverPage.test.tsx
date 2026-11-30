@@ -7,7 +7,7 @@ import ShiftHandoverPage from '@/pages/shiftHandover/ShiftHandoverPage';
 
 vi.mock('@/lib/printPdf', () => ({ printPdfBlob: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('@/services/AuthContext', () => ({
-  useAuth: () => ({ user: { fullName: 'Test Doctor', role: 'DOCTOR' }, hasRole: () => false, isAuthenticated: true, loading: false }),
+  useAuth: () => ({ user: { fullName: 'Test Doctor', role: 'DOCTOR' }, hasRole: () => false, hasPermission: () => false, isAuthenticated: true, loading: false }),
 }));
 
 vi.mock('@/api/shiftHandover', () => ({
