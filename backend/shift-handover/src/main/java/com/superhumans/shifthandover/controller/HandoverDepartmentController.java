@@ -38,9 +38,9 @@ public class HandoverDepartmentController {
     }
 
     @PutMapping("/{departmentId}/name")
-    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_DEPARTMENT_RENAME')")
+    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_DEPARTMENT_MANAGE')")
     public HandoverDepartmentService.NameView rename(Authentication authentication,
             @PathVariable UUID departmentId, @RequestBody HandoverDepartmentService.NameInput input) {
-        return service.rename(users.administratorOrPermission(authentication, "HANDOVER_DEPARTMENT_RENAME"), departmentId, input);
+        return service.rename(users.administratorOrPermission(authentication, "HANDOVER_DEPARTMENT_MANAGE"), departmentId, input);
     }
 }

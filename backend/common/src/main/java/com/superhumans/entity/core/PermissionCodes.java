@@ -58,8 +58,7 @@ public final class PermissionCodes {
     public static final String HANDOVER_VIEW = "HANDOVER_VIEW";
     public static final String HANDOVER_CREATE = "HANDOVER_CREATE";
     public static final String HANDOVER_SUBMIT_ACCEPT = "HANDOVER_SUBMIT_ACCEPT";
-    public static final String HANDOVER_DEPARTMENT_REGISTER = "HANDOVER_DEPARTMENT_REGISTER";
-    public static final String HANDOVER_DEPARTMENT_RENAME = "HANDOVER_DEPARTMENT_RENAME";
+    public static final String HANDOVER_DEPARTMENT_MANAGE = "HANDOVER_DEPARTMENT_MANAGE";
     public static final String HANDOVER_MEMBER_MANAGE = "HANDOVER_MEMBER_MANAGE";
     public static final String HANDOVER_HUDDLE_REPORT = "HANDOVER_HUDDLE_REPORT";
 }

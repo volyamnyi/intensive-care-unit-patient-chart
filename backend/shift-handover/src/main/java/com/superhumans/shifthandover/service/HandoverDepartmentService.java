@@ -87,7 +87,7 @@ public final class HandoverDepartmentService {
         if (!"ADMINISTRATOR".equals(actor.role())
                 && (permissions == null
                         || !permissions.hasForRole(UserRole.valueOf(actor.role()),
-                                PermissionCodes.HANDOVER_DEPARTMENT_RENAME))) {
+                                PermissionCodes.HANDOVER_DEPARTMENT_MANAGE))) {
             throw new HandoverFailure(403, "FORBIDDEN", "Назву відділення змінює адміністратор.");
         }
         String name = input == null || input.name() == null ? "" : input.name().trim();

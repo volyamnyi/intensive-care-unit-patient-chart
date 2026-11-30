@@ -69,8 +69,7 @@ public final class PermissionCatalog {
     public static final String HANDOVER_VIEW = PermissionCodes.HANDOVER_VIEW;
     public static final String HANDOVER_CREATE = PermissionCodes.HANDOVER_CREATE;
     public static final String HANDOVER_SUBMIT_ACCEPT = PermissionCodes.HANDOVER_SUBMIT_ACCEPT;
-    public static final String HANDOVER_DEPARTMENT_REGISTER = PermissionCodes.HANDOVER_DEPARTMENT_REGISTER;
-    public static final String HANDOVER_DEPARTMENT_RENAME = PermissionCodes.HANDOVER_DEPARTMENT_RENAME;
+    public static final String HANDOVER_DEPARTMENT_MANAGE = PermissionCodes.HANDOVER_DEPARTMENT_MANAGE;
     public static final String HANDOVER_MEMBER_MANAGE = PermissionCodes.HANDOVER_MEMBER_MANAGE;
     public static final String HANDOVER_HUDDLE_REPORT = PermissionCodes.HANDOVER_HUDDLE_REPORT;
 
@@ -153,10 +152,8 @@ public final class PermissionCatalog {
                     "Створення та редагування передачі зміни", HANDOVER),
             new Def(HANDOVER_SUBMIT_ACCEPT, "Здача та прийняття",
                     "Здача та прийняття передачі зміни", HANDOVER),
-            new Def(HANDOVER_DEPARTMENT_REGISTER, "Реєстрація відділення",
-                    "Реєстрація відділення з MIS-id у модулі передачі", HANDOVER),
-            new Def(HANDOVER_DEPARTMENT_RENAME, "Перейменування відділення",
-                    "Зміна назви та MIS-id відділення", HANDOVER),
+            new Def(HANDOVER_DEPARTMENT_MANAGE, "Керування відділенням",
+                    "Реєстрація та перейменування відділення з MIS-id у модулі передачі", HANDOVER),
             new Def(HANDOVER_MEMBER_MANAGE, "Призначення лікарів",
                     "Призначення та відкликання лікарів у відділенні передачі", HANDOVER),
             new Def(HANDOVER_HUDDLE_REPORT, "Нарада (звіт медсестри)",
@@ -186,11 +183,11 @@ public final class PermissionCatalog {
                     MODULE_ICU_ACCESS, MODULE_MEDICATION_ACCESS,
                     PROSTHETICS_PRODUCTION_VIEW, PROSTHETICS_PRODUCTION_VIEW_ALL,
                     HANDOVER_VIEW, HANDOVER_CREATE, HANDOVER_SUBMIT_ACCEPT,
-                    HANDOVER_DEPARTMENT_RENAME, HANDOVER_MEMBER_MANAGE, MODULE_HANDOVER_ACCESS)),
+                    HANDOVER_DEPARTMENT_MANAGE, HANDOVER_MEMBER_MANAGE, MODULE_HANDOVER_ACCESS)),
             Map.entry(UserRole.ADMINISTRATOR, Set.of(
                     PATIENT_VIEW, AUDIT_ACCESS, MODULE_ADMIN_ACCESS,
                     HANDOVER_VIEW, HANDOVER_CREATE, HANDOVER_SUBMIT_ACCEPT,
-                    HANDOVER_DEPARTMENT_REGISTER, HANDOVER_DEPARTMENT_RENAME, HANDOVER_MEMBER_MANAGE,
+                    HANDOVER_DEPARTMENT_MANAGE, HANDOVER_MEMBER_MANAGE,
                     HANDOVER_HUDDLE_REPORT, MODULE_HANDOVER_ACCESS)),
             Map.entry(UserRole.AUDITOR, Set.of(
                     AUDIT_SECURITY_ACCESS, AUDITOR_VIEW, MODULE_ADMIN_ACCESS)),
