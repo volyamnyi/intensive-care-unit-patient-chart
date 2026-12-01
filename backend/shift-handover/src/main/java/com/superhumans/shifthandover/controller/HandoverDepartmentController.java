@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Department options derived from real episode/handover data; no registry is invented. */
+/** Department options derived from real prescription-list/handover data; no department is invented. */
 @RestController
 @RequestMapping("/api/handovers/departments")
 @ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
@@ -35,6 +35,13 @@ public class HandoverDepartmentController {
     @GetMapping
     public List<HandoverDepartmentService.Option> list(Authentication authentication) {
         return service.list(users.actor(authentication));
+    }
+
+    /** Full registry for administrators and delegated managers; the clinical list stays membership-scoped. */
+    @GetMapping("/registry")
+    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_DEPARTMENT_MANAGE')")
+    public List<HandoverDepartmentService.Option> registry(Authentication authentication) {
+        return service.registry(users.administratorOrPermission(authentication, "HANDOVER_DEPARTMENT_MANAGE"));
     }
 
     @PutMapping("/{departmentId}/name")

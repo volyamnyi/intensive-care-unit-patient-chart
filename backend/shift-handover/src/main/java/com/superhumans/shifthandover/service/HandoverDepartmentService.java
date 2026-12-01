@@ -17,6 +17,7 @@ import com.superhumans.repository.core.UserRepository;
 import com.superhumans.service.PermissionService;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -25,10 +26,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 public final class HandoverDepartmentService {
     public static final String UNNAMED = "Відділення без назви";
-    public record Option(UUID id, String name, String parentName, boolean member, boolean managesAssignments,
-            Long activeEpisodes, LocalDate lastHandoverDate) {}
+    public record Option(UUID id, String name, String parentName, Long misDepartmentId, boolean member,
+            boolean managesAssignments, Long activeEpisodes, LocalDate lastHandoverDate) {}
     public record NameInput(String name, String parentName, Long misDepartmentId) {}
-    public record NameView(UUID id, String name, String parentName, Long misDepartmentId) {}
+    public record NameView(UUID departmentId, String name, String parentName, Long misDepartmentId, boolean created) {}
 
     private final JdbcTemplate jdbc;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
@@ -59,7 +60,18 @@ public final class HandoverDepartmentService {
         this.users = users;
     }
 
+    /** Clinical selector: only departments the caller can actually work with. */
     public List<Option> list(HandoverService.Actor actor) {
+        return options(actor, false);
+    }
+
+    /** Administration registry: every mapped department, also for a delegated manager. */
+    public List<Option> registry(HandoverService.Actor actor) {
+        requireManager(actor);
+        return options(actor, true);
+    }
+
+    private List<Option> options(HandoverService.Actor actor, boolean allDepartments) {
         Map<UUID, Boolean> membership = new LinkedHashMap<>();
         jdbc.query("SELECT department_id, manages_assignments FROM handover_department_members "
                         + "WHERE user_id = ? AND active = TRUE ORDER BY department_id",
@@ -79,11 +91,11 @@ public final class HandoverDepartmentService {
         List<Option> options = new ArrayList<>();
         for (DepartmentRow row : rows) {
             boolean member = membership.containsKey(row.id());
-            if (!"ADMINISTRATOR".equals(actor.role()) && !member) {
+            if (!allDepartments && !"ADMINISTRATOR".equals(actor.role()) && !member) {
                 continue;
             }
             Long active = directory == null ? null : (long) directory.listActiveByDepartment(row.misDepartmentId()).size();
-            options.add(new Option(row.id(), row.name(), row.parentName(), member,
+            options.add(new Option(row.id(), row.name(), row.parentName(), row.misDepartmentId(), member,
                     Boolean.TRUE.equals(membership.get(row.id())), active, lastHandover.get(row.id())));
         }
         options.sort(Comparator.comparing(HandoverDepartmentService::sortKey)
@@ -91,14 +103,15 @@ public final class HandoverDepartmentService {
         return List.copyOf(options);
     }
 
-    /** Only an administrator registers a label or the explicit MIS department mapping. */
+    /**
+     * Registers a label or the explicit MIS department mapping.
+     *
+     * <p>Registration is idempotent per MIS department: the unique index on {@code mis_department_id}
+     * is authoritative, so a repeated submission with a fresh client UUID updates the existing row and
+     * returns its real id instead of colliding with the constraint.
+     */
     public NameView rename(HandoverService.Actor actor, UUID departmentId, NameInput input) {
-        if (!"ADMINISTRATOR".equals(actor.role())
-                && (permissions == null
-                        || !permissions.hasForRole(UserRole.valueOf(actor.role()),
-                                PermissionCodes.HANDOVER_DEPARTMENT_MANAGE))) {
-            throw new HandoverFailure(403, "FORBIDDEN", "Назву відділення змінює адміністратор.");
-        }
+        requireManager(actor);
         String name = input == null || input.name() == null ? "" : input.name().trim();
         String parent = input == null || input.parentName() == null ? null : input.parentName().trim();
         Long misId = input == null ? null : input.misDepartmentId();
@@ -112,18 +125,66 @@ public final class HandoverDepartmentService {
         }
         Instant now = clock.instant();
         String parentValue = parent == null || parent.isEmpty() ? null : parent;
-        int updated = jdbc.update("UPDATE handover_departments SET name = ?, parent_name = ?, "
-                        + "mis_department_id = ?, updated_at = ?, updated_by = ? WHERE department_id = ?",
-                name, parentValue, misId, Timestamp.from(now), actor.id(), departmentId);
-        if (updated == 0) {
-            jdbc.update("INSERT INTO handover_departments (department_id, name, parent_name, mis_department_id, "
-                            + "updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
-                    departmentId, name, parentValue, misId, Timestamp.from(now), actor.id());
-            autoAssignCounterpart(actor, departmentId);
+        DepartmentRow current = findById(departmentId);
+        if (current != null && current.misDepartmentId() != null && misId != null
+                && !misId.equals(current.misDepartmentId())) {
+            throw new HandoverFailure(422, "BUSINESS_RULE",
+                    "Цей запис уже прив'язаний до іншого відділення MIS. Оберіть відділення, яке ще не зареєстроване.");
         }
-        return new NameView(departmentId, name, parentValue, misId);
+        DepartmentRow registered = misId == null ? null : findByMisId(misId);
+        if (registered != null) {
+            save(registered.id(), name, parentValue, misId, now, actor);
+            autoAssignCounterpart(actor, registered.id());
+            return new NameView(registered.id(), name, parentValue, misId, false);
+        }
+        boolean created = false;
+        try {
+            if (jdbc.update("UPDATE handover_departments SET name = ?, parent_name = ?, "
+                            + "mis_department_id = ?, updated_at = ?, updated_by = ? WHERE department_id = ?",
+                    name, parentValue, misId, Timestamp.from(now), actor.id(), departmentId) == 0) {
+                jdbc.update("INSERT INTO handover_departments (department_id, name, parent_name, mis_department_id, "
+                                + "updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
+                        departmentId, name, parentValue, misId, Timestamp.from(now), actor.id());
+                created = true;
+            }
+            autoAssignCounterpart(actor, departmentId);
+        } catch (DuplicateKeyException race) {
+            DepartmentRow winner = misId == null ? null : findByMisId(misId);
+            if (winner == null) {
+                throw race;
+            }
+            save(winner.id(), name, parentValue, misId, now, actor);
+            autoAssignCounterpart(actor, winner.id());
+            return new NameView(winner.id(), name, parentValue, misId, false);
+        }
+        return new NameView(departmentId, name, parentValue, misId, created);
     }
 
+    private void save(UUID departmentId, String name, String parentValue, Long misId, Instant now,
+            HandoverService.Actor actor) {
+        jdbc.update("UPDATE handover_departments SET name = ?, parent_name = ?, "
+                        + "mis_department_id = ?, updated_at = ?, updated_by = ? WHERE department_id = ?",
+                name, parentValue, misId, Timestamp.from(now), actor.id(), departmentId);
+    }
+
+    private void requireManager(HandoverService.Actor actor) {
+        if ("ADMINISTRATOR".equals(actor.role())) {
+            return;
+        }
+        if (permissions != null) {
+            try {
+                if (permissions.hasForRole(UserRole.valueOf(actor.role()),
+                        PermissionCodes.HANDOVER_DEPARTMENT_MANAGE)) {
+                    return;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Unknown role codes never inherit the permission.
+            }
+        }
+        throw new HandoverFailure(403, "FORBIDDEN", "Назву відділення змінює адміністратор.");
+    }
+
+    /** Auto-assignment never duplicates or re-activates an existing membership. */
     private void autoAssignCounterpart(HandoverService.Actor actor, UUID departmentId) {
         if (users == null) {
             return;
@@ -138,22 +199,46 @@ public final class HandoverDepartmentService {
             if (Boolean.TRUE.equals(user.getDeleted())) {
                 continue;
             }
-            jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments, version) "
-                    + "VALUES (?, ?, TRUE, TRUE, 0)", departmentId, user.getId());
+            ensureMember(departmentId, user.getId(), true);
         }
-        // The registering user themselves, if a clinician, also gets access.
-        if (!"ADMINISTRATOR".equals(actor.role()) && !"HEAD_OF_DEPARTMENT".equals(actor.role())) {
+        // The registering administrator or head of department themselves also gets access.
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
+            ensureMember(departmentId, actor.id(), "HEAD_OF_DEPARTMENT".equals(actor.role()));
+        }
+    }
+
+    private void ensureMember(UUID departmentId, long userId, boolean managesAssignments) {
+        Integer existing = jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members "
+                + "WHERE department_id = ? AND user_id = ?", Integer.class, departmentId, userId);
+        if (existing != null && existing > 0) {
             return;
         }
-        jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments, version) "
-                + "VALUES (?, ?, TRUE, ?, 0)",
-                departmentId, actor.id(),
-                "HEAD_OF_DEPARTMENT".equals(actor.role()));
+        try {
+            jdbc.update("INSERT INTO handover_department_members "
+                            + "(department_id, user_id, active, manages_assignments, version) "
+                            + "VALUES (?, ?, TRUE, ?, 0)", departmentId, userId, managesAssignments);
+        } catch (DuplicateKeyException race) {
+            // A concurrent registration already inserted the same membership.
+        }
     }
 
     public Long misDepartmentId(UUID departmentId) {
-        return jdbc.query("SELECT mis_department_id FROM handover_departments WHERE department_id = ?",
-                (rs, index) -> rs.getObject(1, Long.class), departmentId).stream().findFirst().orElse(null);
+        DepartmentRow row = findById(departmentId);
+        return row == null ? null : row.misDepartmentId();
+    }
+
+    private DepartmentRow findById(UUID departmentId) {
+        return jdbc.query("SELECT department_id, name, parent_name, mis_department_id FROM handover_departments "
+                        + "WHERE department_id = ?",
+                (rs, index) -> new DepartmentRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                        rs.getObject(4, Long.class)), departmentId).stream().findFirst().orElse(null);
+    }
+
+    private DepartmentRow findByMisId(Long misId) {
+        return jdbc.query("SELECT department_id, name, parent_name, mis_department_id FROM handover_departments "
+                        + "WHERE mis_department_id = ?",
+                (rs, index) -> new DepartmentRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
+                        rs.getObject(4, Long.class)), misId).stream().findFirst().orElse(null);
     }
 
     private static String sortKey(Option option) {

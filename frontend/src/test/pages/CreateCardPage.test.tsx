@@ -61,8 +61,8 @@ describe('CreateCardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDepartments.mockResolvedValue([{
-      id: 'd1', name: 'Хірургія', parentName: null, member: true, managesAssignments: true,
-      activeEpisodes: 1, lastHandoverDate: null,
+      id: 'd1', name: 'Хірургія', parentName: null, misDepartmentId: 19, member: true,
+      managesAssignments: true, activeEpisodes: 1, lastHandoverDate: null,
     }]);
   });
 

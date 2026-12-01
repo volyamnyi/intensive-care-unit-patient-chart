@@ -199,7 +199,8 @@ export interface ProcedureRecord {
   nextReviewAt?: string; nextReviewCondition?: string; responsible?: string; unresolved?: string;
 }
 export interface HandoverDepartmentOption {
-  id: string; name: string; parentName: string | null; member: boolean; managesAssignments: boolean;
+  id: string; name: string; parentName: string | null; misDepartmentId: number | null;
+  member: boolean; managesAssignments: boolean;
   activeEpisodes: number | null; lastHandoverDate: string | null;
 }
 export interface HandoverDoctorOption {
@@ -210,6 +211,7 @@ export interface HandoverDepartmentMember {
 }
 export interface HandoverDepartmentNameView {
   departmentId: string; name: string; parentName: string | null; misDepartmentId: number | null;
+  created: boolean;
 }
 export interface HandoverPrescriptionListOption {
   listId: string; patientId: number; patientName?: string | null; departmentId: number;
@@ -298,6 +300,9 @@ export const shiftHandoverApi = {
   },
   async departments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments')).data;
+  },
+  async registryDepartments(): Promise<HandoverDepartmentOption[]> {
+    return (await client.get<HandoverDepartmentOption[]>('/handovers/departments/registry')).data;
   },
   async registerDepartment(departmentId: string, input: { name: string; parentName?: string | null; misDepartmentId: number }): Promise<HandoverDepartmentNameView> {
     return (await client.put<HandoverDepartmentNameView>(`/handovers/departments/${departmentId}/name`, {

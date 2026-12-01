@@ -7,7 +7,7 @@ import { shiftHandoverApi, type HandoverDepartmentMember, type HandoverDepartmen
 import { userApi } from '@/api/platform';
 import { HANDOVER_MIS_DEPARTMENTS } from '@/lib/handoverDepartments';
 import type { User } from '@/types/core';
-import { getErrorMessage } from '@/utils/errorMessage';
+import { getErrorMessage, isConflictError } from '@/utils/errorMessage';
 
 /**
  * Administrator-only bootstrap for the shift-handover module.
@@ -19,7 +19,7 @@ import { getErrorMessage } from '@/utils/errorMessage';
  * Only the two production MIS departments are offered (Хірургія = 19, Реабілітація = 37); their
  * names are fixed, so the administrator chooses a department instead of typing a name or MIS id.
  */
-export function HandoverDepartmentAdmin() {
+export function HandoverDepartmentAdmin({ onChanged }: { onChanged?: () => void }) {
   const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([]);
   const [doctors, setDoctors] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,7 +38,7 @@ export function HandoverDepartmentAdmin() {
     setLoading(true);
     setError(null);
     try {
-      const [deps, docs] = await Promise.all([shiftHandoverApi.departments(), userApi.getDoctors()]);
+      const [deps, docs] = await Promise.all([shiftHandoverApi.registryDepartments(), userApi.getDoctors()]);
       setDepartments(deps);
       setDoctors(docs.data.filter((u) => u.role === 'DOCTOR' || u.role === 'HEAD_OF_DEPARTMENT' || u.role === 'ADMINISTRATOR'));
     } catch (err) {
@@ -50,8 +50,12 @@ export function HandoverDepartmentAdmin() {
 
   useEffect(() => { void load(); }, []);
 
-  const registeredNames = new Set(departments.map((department) => department.name.trim()));
-  const availableDepartments = HANDOVER_MIS_DEPARTMENTS.filter((department) => !registeredNames.has(department.name));
+  const registeredMisIds = new Set(
+    departments.map((department) => department.misDepartmentId).filter((id): id is number => id != null),
+  );
+  const availableDepartments = HANDOVER_MIS_DEPARTMENTS.filter((department) =>
+    !registeredMisIds.has(department.misDepartmentId)
+    && !departments.some((row) => row.misDepartmentId == null && row.name.trim() === department.name));
   const selectedMisId = availableDepartments.some((department) => String(department.misDepartmentId) === misId)
     ? misId
     : String(availableDepartments[0]?.misDepartmentId ?? '');
@@ -70,18 +74,26 @@ export function HandoverDepartmentAdmin() {
         name: department.name, parentName: null, misDepartmentId: department.misDepartmentId,
       });
       await load();
-      await openMembers(created.departmentId);
-      setNotice(`Відділення «${created.name}» зареєстровано. Протилежна роль (HOD/адміністратори) призначена автоматично; перевірте список нижче.`);
+      onChanged?.();
+      setNotice(created.created
+        ? `Відділення «${created.name}» зареєстровано. Протилежна роль (HOD/адміністратори) призначена автоматично; перевірте список нижче.`
+        : `Відділення «${created.name}» уже було зареєстроване — дані оновлено, повторного запису не створено. Список членів оновлено нижче.`);
+      await openMembers(created.departmentId, true);
     } catch (err) {
-      setError(getErrorMessage(err, 'Не вдалося зареєструвати відділення'));
+      if (isConflictError(err)) {
+        await load();
+        setError('Відділення вже зареєстроване — список оновлено. Оберіть відділення, яке ще не зареєстроване, або перевірте члени нижче.');
+      } else {
+        setError(getErrorMessage(err, 'Не вдалося зареєструвати відділення'));
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const openMembers = async (departmentId: string) => {
+  const openMembers = async (departmentId: string, force = false) => {
     setSelected(departmentId);
-    if (members[departmentId]) return;
+    if (!force && members[departmentId]) return;
     try {
       const list = await shiftHandoverApi.departmentMembers(departmentId);
       setMembers((prev) => ({ ...prev, [departmentId]: list }));
@@ -110,8 +122,9 @@ export function HandoverDepartmentAdmin() {
         active: d.active, managesAssignments: d.manages, expectedVersion: d.version, requestKey: crypto.randomUUID(),
         reason: 'Призначення через інтерфейс адміністратора',
       });
-      await openMembers(departmentId);
+      await openMembers(departmentId, true);
       await load();
+      onChanged?.();
     } catch (err) {
       setError(getErrorMessage(err, 'Не вдалося зберегти призначення'));
     } finally {
@@ -133,7 +146,9 @@ export function HandoverDepartmentAdmin() {
             className="min-h-11 w-full rounded border bg-background p-2">
             {!selectedMisId && <option value="">Усі відділення вже зареєстровані</option>}
             {HANDOVER_MIS_DEPARTMENTS.map((department) => {
-              const registered = registeredNames.has(department.name);
+              const registered = !availableDepartments.some(
+                (option) => option.misDepartmentId === department.misDepartmentId,
+              );
               return (
                 <option key={department.misDepartmentId} value={department.misDepartmentId} disabled={registered}>
                   {department.name} (MIS {department.misDepartmentId}){registered ? ' — вже зареєстровано' : ''}
@@ -154,7 +169,9 @@ export function HandoverDepartmentAdmin() {
                   <div className="font-medium">
                     {d.parentName && d.parentName !== d.name ? `${d.parentName} → ${d.name}` : d.name}
                   </div>
-                  <div className="text-xs text-muted-foreground">id: {d.id} · активних листків: {d.activeEpisodes ?? 0}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {d.misDepartmentId != null ? `MIS ${d.misDepartmentId}` : 'MIS не вказано'} · активних листків: {d.activeEpisodes ?? 0}
+                  </div>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => openMembers(d.id)} disabled={busy}>
                   {selected === d.id ? 'Оновити членів' : 'Призначити лікарів'}

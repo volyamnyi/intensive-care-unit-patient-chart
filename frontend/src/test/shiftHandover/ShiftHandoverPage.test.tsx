@@ -46,7 +46,7 @@ beforeEach(() => {
   api.noShow.mockResolvedValue({ id, version: 6, revision: 2, status: 'AWAITING_ACCEPTANCE' });
   api.draftReportPdf.mockResolvedValue(new Blob(['%PDF-1.7'], { type: 'application/pdf' }));
   api.departments.mockResolvedValue([{ id: departmentId, name: 'ICU (інтенсивна терапія)',
-    parentName: 'Хірургія', member: true, managesAssignments: true,
+    parentName: 'Хірургія', misDepartmentId: null, member: true, managesAssignments: true,
     activeEpisodes: 3, lastHandoverDate: null }]);
   api.departmentDoctors.mockResolvedValue([{ userId: 2, login: 'incoming', fullName: 'Incoming Doctor',
     managesAssignments: false }]);
@@ -129,9 +129,9 @@ describe('ShiftHandoverPage', () => {
     const other = '44444444-4444-4444-8444-444444444444';
     api.departments.mockResolvedValue([
       { id: departmentId, name: 'ICU (інтенсивна терапія)', parentName: 'Хірургія',
-        member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
+        misDepartmentId: null, member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
       { id: other, name: 'Реабілітація', parentName: null,
-        member: true, managesAssignments: false, activeEpisodes: null, lastHandoverDate: '2026-11-26' },
+        misDepartmentId: 37, member: true, managesAssignments: false, activeEpisodes: null, lastHandoverDate: '2026-11-26' },
     ]);
     api.current.mockResolvedValue(current());
     renderPage();

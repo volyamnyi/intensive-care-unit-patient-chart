@@ -15,7 +15,7 @@ const department = 'd1';
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(shiftHandoverApi.departments).mockResolvedValue([{
-    id: department, name: 'Хірургія', parentName: null, member: true,
+    id: department, name: 'Хірургія', parentName: null, misDepartmentId: 19, member: true,
     managesAssignments: false, activeEpisodes: 1, lastHandoverDate: null,
   }]);
   vi.mocked(shiftHandoverApi.huddleCurrent).mockResolvedValue({

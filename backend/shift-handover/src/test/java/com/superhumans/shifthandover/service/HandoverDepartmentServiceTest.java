@@ -111,6 +111,78 @@ class HandoverDepartmentServiceTest {
                 new HandoverDepartmentService.NameInput("Хірургія", null, -1L))).status());
     }
 
+    @Test
+    void repeatedRegistrationOfTheSameMisDepartmentReusesTheExistingRow() {
+        UserRepository users = org.mockito.Mockito.mock(UserRepository.class);
+        User hod = User.builder().id(100L).login("hod").role(UserRole.HEAD_OF_DEPARTMENT).deleted(false).build();
+        org.mockito.Mockito.when(users.findByRole(UserRole.HEAD_OF_DEPARTMENT)).thenReturn(List.of(hod));
+        var svc = new HandoverDepartmentService(jdbc, () -> null,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), null, users);
+
+        var first = svc.rename(new HandoverService.Actor(999, "ADMINISTRATOR"), UUID.randomUUID(),
+                new HandoverDepartmentService.NameInput("Реабілітація", null, 37L));
+        assertFalse(first.created());
+        assertEquals(rehab, first.departmentId());
+        var second = svc.rename(new HandoverService.Actor(999, "ADMINISTRATOR"), UUID.randomUUID(),
+                new HandoverDepartmentService.NameInput("Реабілітація", null, 37L));
+        assertFalse(second.created());
+        assertEquals(rehab, second.departmentId());
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM handover_departments WHERE mis_department_id = 37", Long.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members "
+                + "WHERE department_id = ? AND user_id = 100", Long.class, rehab));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject("SELECT manages_assignments FROM handover_department_members "
+                + "WHERE department_id = ? AND user_id = 2", Boolean.class, rehab));
+    }
+
+    @Test
+    void registeringAnotherLabelForTheSameMisDepartmentRenamesTheExistingRow() {
+        var service = new HandoverDepartmentService(jdbc, () -> null,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        var renamed = service.rename(new HandoverService.Actor(10, "ADMINISTRATOR"), UUID.randomUUID(),
+                new HandoverDepartmentService.NameInput("Реабілітаційне відділення", null, 37L));
+        assertEquals(rehab, renamed.departmentId());
+        assertFalse(renamed.created());
+        assertEquals("Реабілітаційне відділення", renamed.name());
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM handover_departments WHERE mis_department_id = 37", Long.class));
+        assertEquals("Реабілітаційне відділення", jdbc.queryForObject(
+                "SELECT name FROM handover_departments WHERE department_id = ?", String.class, rehab));
+    }
+
+    @Test
+    void anExistingRowCannotBeSilentlyReboundToAnotherMisDepartment() {
+        var service = new HandoverDepartmentService(jdbc, () -> null,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
+        var failure = assertThrows(HandoverFailure.class, () -> service.rename(
+                new HandoverService.Actor(10, "ADMINISTRATOR"), surgery,
+                new HandoverDepartmentService.NameInput("Хірургія", null, 37L)));
+        assertEquals(422, failure.status());
+        assertEquals(19L, jdbc.queryForObject(
+                "SELECT mis_department_id FROM handover_departments WHERE department_id = ?", Long.class, surgery));
+    }
+
+    @Test
+    void registryShowsEveryMappedDepartmentToADelegatedManagerWhileTheClinicalListStaysScoped() {
+        var permissions = org.mockito.Mockito.mock(com.superhumans.service.PermissionService.class);
+        org.mockito.Mockito.when(permissions.hasForRole(UserRole.HEAD_OF_DEPARTMENT,
+                com.superhumans.entity.core.PermissionCodes.HANDOVER_DEPARTMENT_MANAGE)).thenReturn(true);
+        var service = new HandoverDepartmentService(jdbc, () -> null,
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), permissions);
+        var hod = new HandoverService.Actor(2, "HEAD_OF_DEPARTMENT");
+
+        var registry = service.registry(hod);
+        assertEquals(2, registry.size());
+        assertEquals(List.of(37L, 19L), registry.stream()
+                .map(HandoverDepartmentService.Option::misDepartmentId).toList());
+        assertEquals(1, service.list(hod).size());
+        assertEquals(37L, service.list(hod).getFirst().misDepartmentId());
+
+        var forbidden = assertThrows(HandoverFailure.class,
+                () -> service.registry(new HandoverService.Actor(1, "DOCTOR")));
+        assertEquals(403, forbidden.status());
+    }
+
     private HandoverDepartmentService service(int surgeryLists, int rehabLists) {
         HandoverPrescriptionDirectory directory = new HandoverPrescriptionDirectory() {
             @Override

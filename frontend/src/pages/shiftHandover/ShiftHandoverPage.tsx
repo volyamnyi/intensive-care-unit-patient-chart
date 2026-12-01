@@ -303,7 +303,7 @@ export default function ShiftHandoverPage() {
 
   return (
     <PageContainer className="py-4 sm:py-6">
-  {isAdmin && <HandoverDepartmentAdmin />}
+  {isAdmin && <HandoverDepartmentAdmin onChanged={() => { void loadDepartments(); }} />}
       <div className="mb-5">
         <h1 className="text-2xl font-semibold">Передача зміни</h1>
         <p className="mt-1 text-sm text-muted-foreground">
