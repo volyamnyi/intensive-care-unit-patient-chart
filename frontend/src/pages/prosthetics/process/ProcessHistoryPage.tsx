@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  ArrowRightLeft,
   CheckCircle2,
   ChevronLeft,
   Circle,
@@ -13,11 +14,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { flowInstanceApi } from '@/api/prosthetics';
+import { flowInstanceApi, delegationApi } from '@/api/prosthetics';
 import { getErrorMessage } from '@/utils/errorMessage';
 import ObjectHistorySection from '@/components/common/ObjectHistorySection';
 import type {
   BrakEvent,
+  DelegationTransfer,
   FlowInstance,
   SnapshotTemplate,
   StepExecution,
@@ -190,6 +192,10 @@ export default function ProcessHistoryPage() {
   const [snapshot, setSnapshot] = useState<SnapshotTemplate | null>(null);
   const [executions, setExecutions] = useState<StepExecution[]>([]);
   const [brakEvents, setBrakEvents] = useState<BrakEvent[]>([]);
+  const [transfers, setTransfers] = useState<DelegationTransfer[]>([]);
+  const [transferOwners, setTransferOwners] = useState<{ originalUserId: number | null; currentUserId: number | null } | null>(null);
+  const [transfersError, setTransfersError] = useState<string | null>(null);
+  const [transfersLoading, setTransfersLoading] = useState(false);
   const [filter, setFilter] = useState<string | null>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -214,6 +220,21 @@ export default function ProcessHistoryPage() {
           setBrakEvents(brakRes.data);
         } catch {
           setBrakEvents([]);
+        }
+        setTransfersLoading(true);
+        setTransfersError(null);
+        try {
+          const transfersRes = await delegationApi.transfers(id, { page: 0, size: 50 });
+          setTransfers(transfersRes.data.content);
+          setTransferOwners({
+            originalUserId: transfersRes.data.originalUserId ?? null,
+            currentUserId: transfersRes.data.currentUserId ?? null,
+          });
+        } catch (transferError) {
+          setTransfers([]);
+          setTransfersError(getErrorMessage(transferError, 'Не вдалося завантажити передачі'));
+        } finally {
+          setTransfersLoading(false);
         }
       } catch (err) {
         setError(getErrorMessage(err, 'Не вдалося завантажити історію процесу'));
@@ -347,6 +368,72 @@ export default function ProcessHistoryPage() {
       <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
         <span>Події сортуються від найстарішої до найновішої</span>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ArrowRightLeft className="size-4" /> Передачі відповідальності
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {transferOwners && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              Первинний: {transferOwners.originalUserId ? `Користувач #${transferOwners.originalUserId}` : 'Невідомо'}
+              {' · '}
+              Поточний: {transferOwners.currentUserId ? `Користувач #${transferOwners.currentUserId}` : 'Невідомо'}
+            </p>
+          )}
+          {transfersLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : transfersError ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>{transfersError}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (!id) return;
+                  setTransfersLoading(true);
+                  setTransfersError(null);
+                  delegationApi
+                    .transfers(id, { page: 0, size: 50 })
+                    .then((response) => setTransfers(response.data.content))
+                    .catch((transferError) => setTransfersError(getErrorMessage(transferError, 'Не вдалося завантажити передачі')))
+                    .finally(() => setTransfersLoading(false));
+                }}
+              >
+                Спробувати знову
+              </Button>
+            </div>
+          ) : transfers.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Передач відповідальності не було</p>
+          ) : (
+            <div className="space-y-2">
+              {transfers.map((transfer) => (
+                <div key={transfer.auditId} className="rounded-md border bg-card p-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {transfer.fromUserId ? `Користувач #${transfer.fromUserId}` : 'Невідомо'}
+                      {' → '}
+                      {transfer.toUserId ? `Користувач #${transfer.toUserId}` : 'Невідомо'}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(transfer.occurredAt).toLocaleString('uk-UA')}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Ініціатор: {transfer.actorName ?? (transfer.actorUserId ? `Користувач #${transfer.actorUserId}` : 'невідомо')}
+                    {transfer.delegationRequestId ? ` · Заявка ${transfer.delegationRequestId.slice(0, 8)}` : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

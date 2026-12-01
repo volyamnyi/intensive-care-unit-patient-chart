@@ -6,10 +6,30 @@ import type { FlowInstance } from '@/prosthetics/types';
 
 const flowInstanceApiMock = vi.hoisted(() => ({
   list: vi.fn(),
+  listPage: vi.fn(),
+}));
+
+const delegationApiMock = vi.hoisted(() => ({
+  eligible: vi.fn(),
+  recipients: vi.fn(),
+  incoming: vi.fn(),
+  outgoing: vi.fn(),
+  offer: vi.fn(),
+  accept: vi.fn(),
+  decline: vi.fn(),
+  cancel: vi.fn(),
+  transfers: vi.fn(),
 }));
 
 vi.mock('@/api/prosthetics', () => ({
   flowInstanceApi: flowInstanceApiMock,
+  delegationApi: delegationApiMock,
+}));
+
+vi.mock('@/services/AuthContext', () => ({
+  useAuth: () => ({
+    hasPermission: () => false,
+  }),
 }));
 
 const useProsthetics = vi.hoisted(() => vi.fn());
@@ -72,6 +92,18 @@ describe('DashboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     flowInstanceApiMock.list.mockResolvedValue({ data: [] });
+    flowInstanceApiMock.listPage.mockImplementation(async () => {
+      const response = await flowInstanceApiMock.list();
+      return {
+        data: {
+          content: response.data,
+          page: 0,
+          size: 100,
+          totalElements: response.data.length,
+          totalPages: 1,
+        },
+      };
+    });
   });
 
   it('renders the page title and new-process button', () => {

@@ -510,7 +510,7 @@ class ProductionReadServiceTest {
                 .thenReturn(List.<Object[]>of());
         when(instanceService.listExecutions(instanceId, 5L, true)).thenReturn(List.of());
         when(brakService.listBrakEvents(instanceId, 5L, true)).thenReturn(List.of());
-        when(brakService.listBranches(instanceId, 5L, true)).thenReturn(List.of());
+        when(brakService.listBranches(instanceId, 5L, false)).thenReturn(List.of());
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
         when(patientRepository.findById("900001")).thenReturn(Optional.of(order.getPatient()));
         when(orderMapper.toResponse(order)).thenReturn(
@@ -562,7 +562,7 @@ class ProductionReadServiceTest {
                 .thenReturn(List.<Object[]>of());
         when(instanceService.listExecutions(instanceId, 5L, true)).thenReturn(List.of());
         when(brakService.listBrakEvents(instanceId, 5L, true)).thenReturn(List.of());
-        when(brakService.listBranches(instanceId, 5L, true)).thenReturn(List.of());
+        when(brakService.listBranches(instanceId, 5L, false)).thenReturn(List.of());
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
         when(patientRepository.findById("900001")).thenReturn(Optional.of(patient));
         when(orderMapper.toResponse(order)).thenReturn(
@@ -618,7 +618,7 @@ class ProductionReadServiceTest {
                 .thenReturn(List.<Object[]>of());
         when(instanceService.listExecutions(instanceId, 5L, true)).thenReturn(List.of());
         when(brakService.listBrakEvents(instanceId, 5L, true)).thenReturn(List.of());
-        when(brakService.listBranches(instanceId, 5L, true)).thenReturn(List.of());
+        when(brakService.listBranches(instanceId, 5L, false)).thenReturn(List.of());
         when(patientRepository.findById("not-a-number")).thenReturn(Optional.empty());
         when(orderService.getAllLowerLimbsOrdersForByPatientId("not-a-number"))
                 .thenThrow(new NotFoundException("bad id"));

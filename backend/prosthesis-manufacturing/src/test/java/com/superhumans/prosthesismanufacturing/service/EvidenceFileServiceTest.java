@@ -56,7 +56,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         MockMultipartFile file = new MockMultipartFile("file", "notes.txt", "text/plain",
                 "hello".getBytes());
@@ -72,7 +72,7 @@ class EvidenceFileServiceTest {
         UUID instanceId = UUID.randomUUID();
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         byte[] big = new byte[(int) EvidenceFile.MAX_SIZE_BYTES + 1];
         MockMultipartFile file = new MockMultipartFile("file", "photo.png", "image/png", big);
 
@@ -88,7 +88,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         when(evidenceFileRepository.save(any())).thenAnswer(invocation -> {
             EvidenceFile saved = invocation.getArgument(0);
@@ -114,7 +114,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         when(evidenceFileRepository.save(any())).thenAnswer(invocation -> {
             EvidenceFile saved = invocation.getArgument(0);
@@ -142,7 +142,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         MockMultipartFile file = new MockMultipartFile("file", "payload.svg",
                 "image/svg+xml", "<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes());
@@ -159,7 +159,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         MockMultipartFile file = new MockMultipartFile("file", "evil.png",
                 "image/png", "<script>alert(1)</script>".getBytes());
@@ -176,7 +176,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         when(evidenceFileRepository.save(any())).thenAnswer(invocation -> {
             EvidenceFile saved = invocation.getArgument(0);
@@ -283,7 +283,7 @@ class EvidenceFileServiceTest {
         UUID executionId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         StepExecution execution = executionFor(instance, executionId);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(executionRepository.findById(executionId)).thenReturn(Optional.of(execution));
         List<EvidenceFile> ten = List.of(
                 evidenceFor(execution, UUID.randomUUID()), evidenceFor(execution, UUID.randomUUID()),
@@ -328,7 +328,7 @@ class EvidenceFileServiceTest {
         StepExecution execution = executionFor(instance, UUID.randomUUID());
         execution.setStatus(StepExecutionStatus.IN_PROGRESS);
         EvidenceFile evidence = evidenceFor(execution, UUID.randomUUID());
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(evidenceFileRepository.findById(evidence.getId())).thenReturn(Optional.of(evidence));
 
         service.delete(instanceId, evidence.getId(), 1L);
@@ -342,7 +342,7 @@ class EvidenceFileServiceTest {
         UUID instanceId = UUID.randomUUID();
         FlowInstance instance = newInstance(instanceId);
         instance.setStatus(FlowInstanceStatus.COMPLETED);
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
 
         UUID fileId = UUID.randomUUID();
         assertThatThrownBy(() -> service.delete(instanceId, fileId, 1L))
@@ -359,7 +359,7 @@ class EvidenceFileServiceTest {
         StepExecution execution = executionFor(instance, UUID.randomUUID());
         execution.setStatus(StepExecutionStatus.COMPLETED);
         EvidenceFile evidence = evidenceFor(execution, UUID.randomUUID());
-        when(instanceService.requireOwner(instanceId, 1L)).thenReturn(instance);
+        when(instanceService.lockOwnedInstance(instanceId, 1L)).thenReturn(instance);
         when(evidenceFileRepository.findById(evidence.getId())).thenReturn(Optional.of(evidence));
 
         assertThatThrownBy(() -> service.delete(instanceId, evidence.getId(), 1L))

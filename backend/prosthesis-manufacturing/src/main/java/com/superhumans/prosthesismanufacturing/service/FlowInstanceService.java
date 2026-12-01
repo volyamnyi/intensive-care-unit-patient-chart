@@ -187,6 +187,7 @@ public class FlowInstanceService {
                 .patientId(order.getPatient().getId())
                 .orderId(request.getOrderId())
                 .assignedUserId(userId)
+                .originalAssignedUserId(userId)
                 .status(FlowInstanceStatus.NEW)
                 .totalActiveSeconds(0L)
                 .totalIdleSeconds(0L)
@@ -321,7 +322,7 @@ public class FlowInstanceService {
     @Transactional
     public FlowInstanceResponse completeStep(UUID instanceId, UUID executionId, StepCompleteRequest request,
                                              Long userId) {
-        FlowInstance instance = requireOwner(instanceId, userId);
+        FlowInstance instance = lockOwned(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS) {
             throw new BadRequestException("Step can be completed only while the instance is in progress");
         }
@@ -411,7 +412,7 @@ public class FlowInstanceService {
 
     @Transactional
     public FlowInstanceResponse pause(UUID instanceId, PauseRequest request, Long userId) {
-        FlowInstance instance = requireOwner(instanceId, userId);
+        FlowInstance instance = lockOwned(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS) {
             throw new BadRequestException("Only an in-progress instance can be paused");
         }
@@ -439,7 +440,7 @@ public class FlowInstanceService {
 
     @Transactional
     public FlowInstanceResponse resume(UUID instanceId, Long userId) {
-        FlowInstance instance = requireOwner(instanceId, userId);
+        FlowInstance instance = lockOwned(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.PAUSED) {
             throw new BadRequestException("Only a paused instance can be resumed");
         }
@@ -482,7 +483,7 @@ public class FlowInstanceService {
      */
     @Transactional
     public FlowInstanceResponse backward(UUID instanceId, Long userId, UUID expectedStepId) {
-        FlowInstance instance = requireOwner(instanceId, userId);
+        FlowInstance instance = lockOwned(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS) {
             throw new BadRequestException("Повернення можливе лише під час виконання процесу");
         }
@@ -551,7 +552,7 @@ public class FlowInstanceService {
 
     @Transactional
     public StepExecutionResponse updateNote(UUID instanceId, UUID executionId, String note, Long userId) {
-        FlowInstance instance = requireOwner(instanceId, userId);
+        FlowInstance instance = lockOwned(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS
                 && instance.getStatus() != FlowInstanceStatus.PAUSED) {
             throw new BadRequestException("Примітку можна редагувати лише під час виконання процесу");
@@ -836,7 +837,7 @@ public class FlowInstanceService {
     @Transactional
     public FlowInstanceResponse fail(UUID instanceId, String category, String description, String snapshotJson,
                                      Long userId) {
-        FlowInstance instance = requireOwner(instanceId, userId);
+        FlowInstance instance = lockOwned(instanceId, userId);
         if (category == null || !ALLOWED_FAIL_CATEGORIES.contains(category.toLowerCase())) {
             throw new BadRequestException("Недопустима категорія провалу");
         }
@@ -1304,9 +1305,26 @@ public class FlowInstanceService {
         return requireOwner(instance, userId);
     }
 
+    /**
+     * Shared write rule (decision 2026-12-01): every mutation of an instance or
+     * one of its child rows locks the instance first and rechecks the current
+     * owner. This closes the window where a stale tab of the previous owner
+     * keeps writing after a delegation has been accepted.
+     */
+    FlowInstance lockOwned(UUID instanceId, Long userId) {
+        FlowInstance instance = instanceRepository.findByIdForUpdate(instanceId)
+                .orElseThrow(() -> new NotFoundException("Instance not found: " + instanceId));
+        return requireOwner(instance, userId);
+    }
+
+    /** Public entry point for collaborators that mutate instance children. */
+    public FlowInstance lockOwnedInstance(UUID instanceId, Long userId) {
+        return lockOwned(instanceId, userId);
+    }
+
     /** Ownership check on an already-loaded instance (for pessimistically fetched rows). */
     FlowInstance requireOwner(FlowInstance instance, Long userId) {
-        if (instance.getAssignedUserId().equals(userId)) {
+        if (java.util.Objects.equals(instance.getAssignedUserId(), userId)) {
             return instance;
         }
         throw new NotFoundException("Instance not found: " + instance.getId());
@@ -1315,7 +1333,7 @@ public class FlowInstanceService {
     FlowInstance requireOwner(UUID instanceId, Long userId, boolean allowAll) {
         FlowInstance instance = instanceRepository.findById(instanceId)
                 .orElseThrow(() -> new NotFoundException("Instance not found: " + instanceId));
-        if (allowAll || instance.getAssignedUserId().equals(userId)) {
+        if (allowAll || java.util.Objects.equals(instance.getAssignedUserId(), userId)) {
             return instance;
         }
         throw new NotFoundException("Instance not found: " + instanceId);

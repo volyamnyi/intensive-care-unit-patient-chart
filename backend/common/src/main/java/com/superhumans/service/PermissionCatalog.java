@@ -49,6 +49,12 @@ public final class PermissionCatalog {
     public static final String PROSTHETICS_PAUSE_RESUME = PermissionCodes.PROSTHETICS_PAUSE_RESUME;
     public static final String PROSTHETICS_TEMPLATE_MANAGE = PermissionCodes.PROSTHETICS_TEMPLATE_MANAGE;
     public static final String PROSTHETICS_ORDER_MANAGE = PermissionCodes.PROSTHETICS_ORDER_MANAGE;
+    public static final String PROSTHETICS_INSTANCE_DELEGATE =
+            PermissionCodes.PROSTHETICS_INSTANCE_DELEGATE;
+    public static final String PROSTHETICS_INSTANCE_RECEIVE =
+            PermissionCodes.PROSTHETICS_INSTANCE_RECEIVE;
+    public static final String PROSTHETICS_INSTANCE_FORCE_DELEGATE =
+            PermissionCodes.PROSTHETICS_INSTANCE_FORCE_DELEGATE;
 
     // Production monitoring (read-scoped dashboard codes, epic #271)
     public static final String PROSTHETICS_PRODUCTION_VIEW = PermissionCodes.PROSTHETICS_PRODUCTION_VIEW;
@@ -136,6 +142,13 @@ public final class PermissionCatalog {
                     "Перегляд персональних даних пацієнта та документів у моніторингу виробництва", PROSTHETICS),
             new Def(PROSTHETICS_PRODUCTION_QUALITY_VIEW, "Якість виробництва",
                     "Перегляд браків, доопрацювань та провалених процесів", PROSTHETICS),
+            new Def(PROSTHETICS_INSTANCE_DELEGATE, "Може робити делегування процесу протезування",
+                    "Створення заявки на передачу власного відкритого процесу протезування", PROSTHETICS),
+            new Def(PROSTHETICS_INSTANCE_RECEIVE, "Може приймати делегування процесу протезування",
+                    "Приймання або відхилення заявки на передачу процесу протезування", PROSTHETICS),
+            new Def(PROSTHETICS_INSTANCE_FORCE_DELEGATE,
+                    "Може примусово перепризначати процес протезування",
+                    "Створення заявки на примусову передачу чужого відкритого процесу", PROSTHETICS),
             new Def(MODULE_ICU_ACCESS, "Модуль: Карта інтенсивної терапії",
                     "Навігація до модуля карти інтенсивної терапії (лікар / медсестра)", MODULES),
             new Def(MODULE_MEDICATION_ACCESS, "Модуль: Листок лікарських призначень",

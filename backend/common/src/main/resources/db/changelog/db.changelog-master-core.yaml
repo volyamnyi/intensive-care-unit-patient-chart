@@ -53,3 +53,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: core/018-handover-department-manage.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/019-prosthetics-delegation-permissions.sql

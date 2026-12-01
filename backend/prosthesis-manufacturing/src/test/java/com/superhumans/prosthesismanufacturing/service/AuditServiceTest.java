@@ -99,6 +99,8 @@ class AuditServiceTest {
                 mock(FlowInstanceMapper.class), templateService, failureSnapshotService, pdfService,
                 auditService, mock(com.superhumans.audit.DomainAuditEmitter.class), parser, new ObjectMapper());
         current = instance();
+        org.mockito.Mockito.lenient().when(instanceRepository.findByIdForUpdate(any()))
+                .thenAnswer(invocation -> instanceRepository.findById(invocation.getArgument(0)));
     }
 
     @Nested

@@ -122,4 +122,16 @@ public interface FlowInstanceRepository extends JpaRepository<FlowInstance, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select i from FlowInstance i where i.id = :id")
     Optional<FlowInstance> findByIdForUpdate(@Param("id") UUID id);
+
+    /** Owner-scoped transferable instances (decision 2026-12-01). */
+    @Query("select i from FlowInstance i where i.assignedUserId = :ownerId "
+            + "and i.status in :statuses and coalesce(i.deleted, false) = false")
+    Page<FlowInstance> findEligibleByOwner(@Param("ownerId") Long ownerId,
+            @Param("statuses") Collection<FlowInstanceStatus> statuses, Pageable pageable);
+
+    /** Force-transfer scope: any transferable instance, regardless of owner. */
+    @Query("select i from FlowInstance i where i.status in :statuses "
+            + "and coalesce(i.deleted, false) = false")
+    Page<FlowInstance> findEligibleAll(@Param("statuses") Collection<FlowInstanceStatus> statuses,
+            Pageable pageable);
 }

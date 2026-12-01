@@ -135,6 +135,21 @@ public class AuditOutboxJdbcStore implements AuditOutboxStore {
                 : java.util.Optional.of(oldest.toInstant());
     }
 
+    @Override
+    public List<AuditEvent> findPendingByTarget(String targetType, String targetId, int limit) {
+        if (targetType == null || targetId == null || limit < 1) {
+            return List.of();
+        }
+        List<String> payloads = jdbcTemplate.queryForList(
+                "SELECT payload::text FROM audit_outbox "
+                        + "WHERE relay_status IN ('PENDING', 'PROCESSING') "
+                        + "AND payload->'target'->>'entityType' = ? "
+                        + "AND payload->'target'->>'entityId' = ? "
+                        + "ORDER BY created_at DESC LIMIT ?",
+                String.class, targetType, targetId, limit);
+        return payloads.stream().map(serializer::deserialize).toList();
+    }
+
     private static ClaimedAuditEvent mapClaimedEvent(ResultSet resultSet, int rowNumber) throws SQLException {
         return new ClaimedAuditEvent(
                 resultSet.getObject("audit_id", UUID.class),

@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **153**
+Endpoint count (code): **162**
 
 ## URL rules (first match wins)
 
@@ -65,7 +65,7 @@ Endpoint count (code): **153**
 | `common` | 181 | 24 |
 | `icu-chart` | 88 | 54 |
 | `medication-sheet` | 73 | 32 |
-| `prosthesis-manufacturing` | 101 | 43 |
+| `prosthesis-manufacturing` | 120 | 52 |
 
 ## Endpoint matrix
 
@@ -168,6 +168,14 @@ Endpoint count (code): **153**
 | `medication-sheet` | `DrugInteractionController` | GET | `/api/prescriptions/{listId}/interactions` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
 | `medication-sheet` | `PrescriptionController` | GET | `/api/prescriptions/{listId}/items` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
 | `medication-sheet` | `PrescriptionController` | POST | `/api/prescriptions/{listId}/items` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_CREATE')` | - |
+| `prosthesis-manufacturing` | `DelegationController` | POST | `/api/prosthesis-manufacturing/delegations` | `hasAnyRole(CLINICAL_ROLES)` | `-` | - |
+| `prosthesis-manufacturing` | `DelegationController` | GET | `/api/prosthesis-manufacturing/delegations/eligible-instances` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `prosthesis-manufacturing` | `DelegationController` | GET | `/api/prosthesis-manufacturing/delegations/incoming` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_INSTANCE_RECEIVE') and ` | - |
+| `prosthesis-manufacturing` | `DelegationController` | GET | `/api/prosthesis-manufacturing/delegations/outgoing` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `prosthesis-manufacturing` | `DelegationController` | GET | `/api/prosthesis-manufacturing/delegations/recipients` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `prosthesis-manufacturing` | `DelegationController` | POST | `/api/prosthesis-manufacturing/delegations/{id}/accept` | `hasAnyRole(CLINICAL_ROLES)` | `-` | - |
+| `prosthesis-manufacturing` | `DelegationController` | POST | `/api/prosthesis-manufacturing/delegations/{id}/cancel` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `prosthesis-manufacturing` | `DelegationController` | POST | `/api/prosthesis-manufacturing/delegations/{id}/decline` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_INSTANCE_RECEIVE') and ` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_INSTANCE_CREATE')` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/page` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
@@ -177,20 +185,21 @@ Endpoint count (code): **153**
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/brak-events` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/branches` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/evidence` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
-| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/evidence` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | IOC |
-| `prosthesis-manufacturing` | `FlowInstanceController` | DELETE | `/api/prosthesis-manufacturing/instances/{id}/evidence/{fileId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | IOC |
+| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/evidence` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | - |
+| `prosthesis-manufacturing` | `FlowInstanceController` | DELETE | `/api/prosthesis-manufacturing/instances/{id}/evidence/{fileId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/evidence/{fileId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
-| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/fail` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | IOC |
+| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/fail` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/failure-snapshot` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
-| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/pause` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_PAUSE_RESUME')` | IOC |
+| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/pause` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_PAUSE_RESUME')` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/pdf` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/resources` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
-| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/resume` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_PAUSE_RESUME')` | IOC |
+| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/resume` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_PAUSE_RESUME')` | - |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/snapshot` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
 | `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/start` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | IOC |
 | `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/step-executions` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | IOC |
-| `prosthesis-manufacturing` | `FlowInstanceController` | PATCH | `/api/prosthesis-manufacturing/instances/{id}/step-executions/{executionId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | IOC |
-| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/steps/{executionId}/complete` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | IOC |
+| `prosthesis-manufacturing` | `FlowInstanceController` | PATCH | `/api/prosthesis-manufacturing/instances/{id}/step-executions/{executionId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | - |
+| `prosthesis-manufacturing` | `FlowInstanceController` | POST | `/api/prosthesis-manufacturing/instances/{id}/steps/{executionId}/complete` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_STEP_COMPLETE')` | - |
+| `prosthesis-manufacturing` | `FlowInstanceController` | GET | `/api/prosthesis-manufacturing/instances/{id}/transfers` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders/documents` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | POST | `/api/prosthesis-manufacturing/orders/provision` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_ORDER_MANAGE')` | - |
@@ -227,4 +236,4 @@ Endpoint count (code): **153**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **153** (with an ownership check: **17**).
+Endpoints: **162** (with an ownership check: **10**).

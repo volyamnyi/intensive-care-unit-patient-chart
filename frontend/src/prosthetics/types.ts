@@ -562,3 +562,95 @@ export interface ProductionDetail {
   matchedDocument: MisOrderDocument | null;
   documentsUnknown: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Delegation of process responsibility (decisions 2026-12-01).
+// ---------------------------------------------------------------------------
+
+export type DelegationStatus =
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'DECLINED'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'INVALID';
+
+export interface DelegationRequest {
+  requestId: string;
+  status: DelegationStatus;
+  force: boolean;
+  initiatorUserId: number;
+  initiatorName: string | null;
+  recipientUserId: number;
+  recipientName: string | null;
+  itemCount: number;
+  reason: string | null;
+  createdAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+}
+
+export interface DelegationPage {
+  content: DelegationRequest[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface DelegationEligibleInstance {
+  id: string;
+  expectedVersion: number;
+  status: FlowInstanceStatus;
+  templateName: string | null;
+  currentStageName: string | null;
+  currentStepName: string | null;
+}
+
+export interface DelegationRecipient {
+  id: number;
+  fullName: string;
+  role: string | null;
+}
+
+export interface DelegationTransfer {
+  auditId: string;
+  action: string;
+  actorUserId: number | null;
+  actorName: string | null;
+  occurredAt: string;
+  fromUserId: number | null;
+  toUserId: number | null;
+  delegationRequestId: string | null;
+}
+
+export interface DelegationTransferPage {
+  content: DelegationTransfer[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  originalUserId: number | null;
+  currentUserId: number | null;
+}
+
+export interface DelegationOfferItem {
+  instanceId: string;
+  expectedVersion: number;
+}
+
+export interface DelegationOfferRequest {
+  requestKey: string;
+  recipientUserId: number;
+  items: DelegationOfferItem[];
+  reason?: string | null;
+  force?: boolean;
+}
+
+export interface FlowInstancePage {
+  content: FlowInstance[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}

@@ -82,6 +82,10 @@
     { "method": "POST", "path": "/api/prosthesis-manufacturing/instances/{id}/evidence", "actions": ["prosthetics.evidence.upload"] },
     { "method": "DELETE", "path": "/api/prosthesis-manufacturing/instances/{id}/evidence/{fileId}", "actions": ["prosthetics.evidence.delete"] },
     { "method": "POST", "path": "/api/prosthesis-manufacturing/instances/{id}/brak", "actions": ["prosthetics.brak.confirm", "prosthetics.brak.branch", "prosthetics.notification.queue"] },
-    { "method": "PUT", "path": "/api/prosthesis-manufacturing/production/settings/normative", "actions": ["prosthetics.production.normative.update"] }
+    { "method": "PUT", "path": "/api/prosthesis-manufacturing/production/settings/normative", "actions": ["prosthetics.production.normative.update"] },
+    { "method": "POST", "path": "/api/prosthesis-manufacturing/delegations", "actions": ["prosthetics.delegation.offer", "prosthetics.delegation.force"] },
+    { "method": "POST", "path": "/api/prosthesis-manufacturing/delegations/{id}/accept", "actions": ["prosthetics.delegation.accept"] },
+    { "method": "POST", "path": "/api/prosthesis-manufacturing/delegations/{id}/decline", "actions": ["prosthetics.delegation.decline"] },
+    { "method": "POST", "path": "/api/prosthesis-manufacturing/delegations/{id}/cancel", "actions": ["prosthetics.delegation.cancel"] }
   ]
 }

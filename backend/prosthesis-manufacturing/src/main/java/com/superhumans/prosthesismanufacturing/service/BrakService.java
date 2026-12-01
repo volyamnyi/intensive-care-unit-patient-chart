@@ -80,7 +80,7 @@ public class BrakService {
     public BranchResponse createBrakAndBranch(UUID instanceId, BrakCreateRequest request, Long userId) {
         FlowInstance instance = instanceRepository.findByIdForUpdate(instanceId)
                 .orElseThrow(() -> new NotFoundException("Instance not found: " + instanceId));
-        if (!instance.getAssignedUserId().equals(userId)) {
+        if (!java.util.Objects.equals(instance.getAssignedUserId(), userId)) {
             throw new NotFoundException("Instance not found: " + instanceId);
         }
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS) {
@@ -153,6 +153,9 @@ public class BrakService {
                 .patientId(instance.getPatientId())
                 .orderId(instance.getOrderId())
                 .assignedUserId(userId)
+                .originalAssignedUserId(instance.getOriginalAssignedUserId() != null
+                        ? instance.getOriginalAssignedUserId()
+                        : instance.getAssignedUserId())
                 .status(FlowInstanceStatus.IN_PROGRESS)
                 .currentStageId(returnStage.getId())
                 .currentStepId(firstStep.getId())
@@ -306,6 +309,7 @@ public class BrakService {
     public List<FlowInstanceResponse> listBranches(UUID instanceId, Long userId, boolean allowAll) {
         requireOwner(instanceId, userId, allowAll);
         return instanceRepository.findByParentInstanceId(instanceId).stream()
+                .filter(child -> allowAll || java.util.Objects.equals(child.getAssignedUserId(), userId))
                 .sorted(Comparator.comparing(FlowInstance::getCreatedAt))
                 .map(this::toInstanceResponse)
                 .toList();
@@ -347,7 +351,7 @@ public class BrakService {
     private void requireOwner(UUID instanceId, Long userId, boolean allowAll) {
         FlowInstance instance = instanceRepository.findById(instanceId)
                 .orElseThrow(() -> new NotFoundException("Instance not found: " + instanceId));
-        if (allowAll || instance.getAssignedUserId().equals(userId)) {
+        if (allowAll || java.util.Objects.equals(instance.getAssignedUserId(), userId)) {
             return;
         }
         throw new NotFoundException("Instance not found: " + instanceId);

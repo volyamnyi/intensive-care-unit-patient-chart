@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, FileText } from 'lucide-react';
+import { ArrowRightLeft, ExternalLink, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -36,11 +36,13 @@ interface Props {
   instanceId: string | null;
   onClose: () => void;
   onOpenProcess: (instanceId: string, status: FlowInstanceStatus | null) => void;
+  onForceDelegate?: (instanceId: string) => void;
 }
 
-export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenProcess }: Props) {
+export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenProcess, onForceDelegate }: Props) {
   const { hasPermission } = useAuth();
   const canSeeQuality = hasPermission('PROSTHETICS_PRODUCTION_QUALITY_VIEW');
+  const canForce = hasPermission('PROSTHETICS_INSTANCE_FORCE_DELEGATE');
   const [detail, setDetail] = useState<ProductionDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +73,7 @@ export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenPr
   }, [fetchDetail]);
 
   const workItem = detail?.workItem ?? null;
+  const forceInstanceId = workItem?.instanceId ?? null;
   const statusInfo = workItem?.status ? STATUS_LABELS[workItem.status] : null;
 
   return (
@@ -118,7 +121,7 @@ export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenPr
                 <Field label="Крок" value={workItem.currentStepName} />
                 <Field label="Старт" value={formatDateTime(workItem.startTime)} />
                 <Field label="Завершення" value={formatDateTime(workItem.endTime)} />
-                <div className="col-span-2">
+                <div className="col-span-2 flex flex-wrap gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -128,6 +131,18 @@ export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenPr
                     <ExternalLink className="size-4" />
                     Відкрити процес
                   </Button>
+                  {canForce && onForceDelegate && forceInstanceId && workItem.status
+                    && ['NEW', 'IN_PROGRESS', 'PAUSED'].includes(workItem.status) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-2"
+                      onClick={() => onForceDelegate(forceInstanceId!)}
+                    >
+                      <ArrowRightLeft className="size-4" />
+                      Примусово перепризначити
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

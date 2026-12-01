@@ -48,7 +48,7 @@ public class EvidenceFileService {
 
     @Transactional
     public EvidenceFileResponse upload(UUID instanceId, UUID executionId, MultipartFile file, Long userId) {
-        FlowInstance instance = instanceService.requireOwner(instanceId, userId);
+        FlowInstance instance = instanceService.lockOwnedInstance(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS
                 && instance.getStatus() != FlowInstanceStatus.PAUSED) {
             throw new BadRequestException("Файли можна завантажувати лише під час виконання процесу");
@@ -135,7 +135,7 @@ public class EvidenceFileService {
 
     @Transactional
     public void delete(UUID instanceId, UUID fileId, Long userId) {
-        FlowInstance instance = instanceService.requireOwner(instanceId, userId);
+        FlowInstance instance = instanceService.lockOwnedInstance(instanceId, userId);
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS
                 && instance.getStatus() != FlowInstanceStatus.PAUSED) {
             throw new BadRequestException("Файли можна видаляти лише під час виконання процесу");
@@ -169,7 +169,8 @@ public class EvidenceFileService {
     public EvidenceFile download(UUID fileId, Long userId, boolean allowAll) {
         EvidenceFile evidence = evidenceFileRepository.findById(fileId)
                 .orElseThrow(() -> new NotFoundException("Evidence file not found: " + fileId));
-        if (!allowAll && !evidence.getStepExecution().getInstance().getAssignedUserId().equals(userId)) {
+        if (!allowAll && !java.util.Objects.equals(
+                evidence.getStepExecution().getInstance().getAssignedUserId(), userId)) {
             throw new NotFoundException("Evidence file not found: " + fileId);
         }
         // No audit emit here: the evidence download fires once per opening at

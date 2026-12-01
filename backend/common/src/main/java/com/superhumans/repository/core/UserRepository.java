@@ -33,4 +33,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     @Query("select u from User u where u.role = :role and coalesce(u.deleted, false) = false")
     List<User> findByRole(@Param("role") UserRole role);
+
+    @Query("select u from User u where u.role in :roles "
+            + "and coalesce(u.deleted, false) = false "
+            + "and u.id not in :excludeIds "
+            + "and lower(u.fullName) like lower(concat('%', :query, '%')) "
+            + "order by u.fullName, u.id")
+    org.springframework.data.domain.Page<User> findActiveByRoles(
+            @Param("roles") java.util.Collection<UserRole> roles,
+            @Param("query") String query,
+            @Param("excludeIds") java.util.Collection<Long> excludeIds,
+            org.springframework.data.domain.Pageable pageable);
 }

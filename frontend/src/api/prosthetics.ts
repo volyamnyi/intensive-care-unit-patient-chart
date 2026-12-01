@@ -29,6 +29,13 @@ import type {
   ProductionSummary,
   ProductionTeamRow,
   ProductionWorkItem,
+  DelegationEligibleInstance,
+  DelegationOfferRequest,
+  DelegationPage,
+  DelegationRecipient,
+  DelegationRequest,
+  DelegationTransferPage,
+  FlowInstancePage,
 } from '../prosthetics/types';
 
 const BASE = '/prosthesis-manufacturing';
@@ -84,6 +91,8 @@ export const flowTemplateApi = {
 export const flowInstanceApi = {
   list: (params?: { assignee?: number; status?: FlowInstanceStatus }) =>
     client.get<FlowInstance[]>(`${BASE}/instances`, { params }),
+  listPage: (params?: { assignee?: number; status?: FlowInstanceStatus; page?: number; size?: number }) =>
+    client.get<FlowInstancePage>(`${BASE}/instances/page`, { params }),
   getById: (id: string) => client.get<FlowInstance>(`${BASE}/instances/${id}`),
   getSnapshot: (id: string) =>
     client.get<SnapshotTemplate>(`${BASE}/instances/${id}/snapshot`),
@@ -159,10 +168,41 @@ export const productionApi = {
     client.get<ProductionWorkItem[]>(`${BASE}/production/attention`, { signal }),
 };
 
+/**
+ * Delegation proposals (decisions 2026-12-01). A proposal does not change the
+ * assignee; only `accept` transfers ownership.
+ */
+export const delegationApi = {
+  offer: (data: DelegationOfferRequest) =>
+    client.post<DelegationRequest>(`${BASE}/delegations`, data),
+  accept: (id: string) =>
+    client.post<DelegationRequest>(`${BASE}/delegations/${id}/accept`),
+  decline: (id: string, reason?: string) =>
+    client.post<DelegationRequest>(`${BASE}/delegations/${id}/decline`, { reason }),
+  cancel: (id: string) =>
+    client.post<DelegationRequest>(`${BASE}/delegations/${id}/cancel`),
+  incoming: (params?: { status?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    client.get<DelegationPage>(`${BASE}/delegations/incoming`, { params, signal }),
+  outgoing: (params?: { status?: string; page?: number; size?: number }, signal?: AbortSignal) =>
+    client.get<DelegationPage>(`${BASE}/delegations/outgoing`, { params, signal }),
+  eligible: (params?: { scope?: 'own' | 'all'; page?: number; size?: number }, signal?: AbortSignal) =>
+    client.get<{ content: DelegationEligibleInstance[]; page: number; size: number; totalElements: number; totalPages: number }>(
+      `${BASE}/delegations/eligible-instances`, { params, signal }),
+  recipients: (
+    params?: { query?: string; instanceIds?: string; page?: number; size?: number },
+    signal?: AbortSignal,
+  ) =>
+    client.get<{ content: DelegationRecipient[]; page: number; size: number; totalElements: number; totalPages: number }>(
+      `${BASE}/delegations/recipients`, { params, signal }),
+  transfers: (instanceId: string, params?: { page?: number; size?: number }, signal?: AbortSignal) =>
+    client.get<DelegationTransferPage>(`${BASE}/instances/${instanceId}/transfers`, { params, signal }),
+};
+
 export const prostheticsApi = {
   patient: prostheticsPatientApi,
   order: prostheticsOrderApi,
   template: flowTemplateApi,
   instance: flowInstanceApi,
   production: productionApi,
+  delegation: delegationApi,
 };

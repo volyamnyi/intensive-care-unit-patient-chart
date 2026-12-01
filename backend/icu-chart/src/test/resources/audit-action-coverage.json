@@ -1175,6 +1175,66 @@
                                       }
                                   ],
                         "level":  "operation"
+                    },
+                    {
+                        "action":  "prosthetics.delegation.offer",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.prosthesismanufacturing.service.DelegationServiceTest",
+                                          "module":  "prosthesis-manufacturing"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
+                        "action":  "prosthetics.delegation.accept",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.prosthesismanufacturing.service.DelegationServiceTest",
+                                          "module":  "prosthesis-manufacturing"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
+                        "action":  "prosthetics.delegation.decline",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.prosthesismanufacturing.service.DelegationServiceTest",
+                                          "module":  "prosthesis-manufacturing"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
+                        "action":  "prosthetics.delegation.cancel",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.prosthesismanufacturing.service.DelegationServiceTest",
+                                          "module":  "prosthesis-manufacturing"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
+                        "action":  "prosthetics.delegation.expire",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.prosthesismanufacturing.service.DelegationServiceTest",
+                                          "module":  "prosthesis-manufacturing"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
+                        "action":  "prosthetics.delegation.force",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.prosthesismanufacturing.service.DelegationServiceTest",
+                                          "module":  "prosthesis-manufacturing"
+                                      }
+                                  ],
+                        "level":  "operation"
                     }
                 ]
 }

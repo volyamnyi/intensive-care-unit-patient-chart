@@ -40,5 +40,8 @@ public interface AuditEventRepository extends JpaRepository<AuditEventEntity, UU
     Page<AuditEventEntity> findByTargetTypeAndTargetIdOrderByOccurredAtDesc(
             String targetType, String targetId, Pageable pageable);
 
+    Page<AuditEventEntity> findByTargetTypeAndTargetIdAndActionInOrderByOccurredAtDesc(
+            String targetType, String targetId, java.util.Collection<String> actions, Pageable pageable);
+
     List<AuditEventEntity> findByParentAuditIdOrderByOccurredAtAsc(UUID parentAuditId);
 }

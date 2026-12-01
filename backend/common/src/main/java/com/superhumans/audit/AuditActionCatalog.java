@@ -393,7 +393,25 @@ public final class AuditActionCatalog {
                     false, Flag.MANDATORY, Flag.WRITE, Flag.SECURITY),
             a("prosthetics.notification.delivery.outcome", "prosthetics", "notification", ActionType.DELIVERY,
                     EventClass.BUSINESS, ActorPolicy.SERVICE_INITIATED_BY_USER, DataClass.IDENTIFIER,
-                    false, Flag.MANDATORY, Flag.WRITE, Flag.AUTOMATED));
+                    false, Flag.MANDATORY, Flag.WRITE, Flag.AUTOMATED),
+            a("prosthetics.delegation.offer", "prosthetics", "delegation", ActionType.CREATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE),
+            a("prosthetics.delegation.accept", "prosthetics", "delegation", ActionType.UPDATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE),
+            a("prosthetics.delegation.decline", "prosthetics", "delegation", ActionType.UPDATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE),
+            a("prosthetics.delegation.cancel", "prosthetics", "delegation", ActionType.CANCEL,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE),
+            a("prosthetics.delegation.expire", "prosthetics", "delegation", ActionType.UPDATE,
+                    EventClass.BUSINESS, ActorPolicy.USER_OR_SYSTEM, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE, Flag.AUTOMATED),
+            a("prosthetics.delegation.force", "prosthetics", "delegation", ActionType.UPDATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE, Flag.SECURITY));
 
     private static final Map<String, AuditActionDefinition> BY_CODE = DEFINITIONS.stream()
             .collect(Collectors.toUnmodifiableMap(AuditActionDefinition::code, Function.identity()));

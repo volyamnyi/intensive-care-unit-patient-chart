@@ -29,6 +29,14 @@ public class FlowInstance extends BaseEntity {
     @Column(name = "assigned_user_id")
     Long assignedUserId;
 
+    /**
+     * Primary owner of the order chain (decision 2026-12-01). For a root it is
+     * the creator; for a branch it is inherited from the root and never
+     * rewritten by a delegation.
+     */
+    @Column(name = "original_assigned_user_id", updatable = false)
+    Long originalAssignedUserId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)
     @Builder.Default

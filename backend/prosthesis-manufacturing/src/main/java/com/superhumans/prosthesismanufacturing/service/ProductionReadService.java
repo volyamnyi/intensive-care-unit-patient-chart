@@ -189,7 +189,7 @@ public class ProductionReadService {
         List<StepExecutionResponse> timeline =
                 instanceService.listExecutions(instanceId, userId, true);
         List<BrakEventResponse> brakEvents = brakService.listBrakEvents(instanceId, userId, true);
-        List<FlowInstanceResponse> branches = brakService.listBranches(instanceId, userId, true);
+        List<FlowInstanceResponse> branches = brakService.listBranches(instanceId, userId, viewAll);
 
         ProstheticsOrderResponse order = null;
         ProstheticsPatientResponse patient = null;

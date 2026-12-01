@@ -98,6 +98,10 @@ class FlowInstanceServiceTest {
                 instanceMapper,
                 templateService, failureSnapshotService, pdfService, auditService, auditEmitter, parser,
                 new ObjectMapper());
+        // Write paths now take a pessimistic lock (delegation decision 2026-12-01).
+        // Unit tests that stub findById continue to drive the same fixture.
+        org.mockito.Mockito.lenient().when(instanceRepository.findByIdForUpdate(any()))
+                .thenAnswer(invocation -> instanceRepository.findById(invocation.getArgument(0)));
     }
 
     @Test

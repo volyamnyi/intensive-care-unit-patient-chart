@@ -13,6 +13,7 @@ import com.superhumans.prosthesismanufacturing.dto.EvidenceFileResponse;
 import com.superhumans.prosthesismanufacturing.dto.FailureSnapshotResponse;
 import com.superhumans.prosthesismanufacturing.dto.FlowInstanceResponse;
 import com.superhumans.prosthesismanufacturing.dto.FlowInstancePageResponse;
+import com.superhumans.prosthesismanufacturing.dto.DelegationTransferPageResponse;
 import com.superhumans.prosthesismanufacturing.dto.InstanceCreateRequest;
 import com.superhumans.prosthesismanufacturing.dto.PauseRequest;
 import com.superhumans.prosthesismanufacturing.dto.ResourceUsageResponse;
@@ -23,6 +24,7 @@ import com.superhumans.prosthesismanufacturing.dto.FailRequest;
 import com.superhumans.prosthesismanufacturing.entity.EvidenceFile;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstance;
 import com.superhumans.prosthesismanufacturing.service.BrakService;
+import com.superhumans.prosthesismanufacturing.service.DelegationService;
 import com.superhumans.prosthesismanufacturing.service.EvidenceFileService;
 import com.superhumans.prosthesismanufacturing.service.FlowInstanceService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -63,6 +65,7 @@ public class FlowInstanceController {
     FlowInstanceService instanceService;
     EvidenceFileService evidenceFileService;
     BrakService brakService;
+    DelegationService delegationService;
     CurrentUser currentUser;
     DomainAuditEmitter auditEmitter;
     PermissionService permissionService;
@@ -355,6 +358,16 @@ public class FlowInstanceController {
     @Operation(summary = "List child branches of the instance")
     public List<FlowInstanceResponse> listBranches(@PathVariable UUID id) {
         return brakService.listBranches(id, currentUser.userId(), currentUser.canViewAllInstances());
+    }
+
+    @GetMapping("/{id}/transfers")
+    @PreAuthorize("@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')")
+    @Operation(summary = "Scoped delegation history of the instance (no AUDIT_ACCESS required)")
+    public DelegationTransferPageResponse transfers(@PathVariable UUID id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return delegationService.transfers(
+                id, currentUser.userId(), currentUser.canViewAllInstances(), page, size);
     }
 
     /**

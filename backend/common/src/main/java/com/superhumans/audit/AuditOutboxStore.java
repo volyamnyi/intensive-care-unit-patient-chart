@@ -24,6 +24,15 @@ public interface AuditOutboxStore extends AuditEventWriter {
      */
     java.util.Optional<java.time.Instant> oldestPendingAt();
 
+    /**
+     * Not-yet-relayed events for one target, used by the scoped instance
+     * history so a just-committed transfer is visible before the relay runs.
+     * Implementations that are not durable outboxes may return an empty list.
+     */
+    default List<AuditEvent> findPendingByTarget(String targetType, String targetId, int limit) {
+        return List.of();
+    }
+
     record ClaimedAuditEvent(UUID auditId, String payload, String payloadHash, int attempts) {
     }
 }

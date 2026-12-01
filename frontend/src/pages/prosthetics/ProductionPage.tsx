@@ -18,6 +18,7 @@ import { useAuth } from '@/services/AuthContext';
 import { getErrorMessage } from '@/utils/errorMessage';
 import { FLAG_LABELS, STATUS_LABELS, formatDurationSeconds } from '@/lib/production';
 import ProductionWorkItemDrawer from '@/components/prosthetics/ProductionWorkItemDrawer';
+import DelegationDialog from '@/components/prosthetics/DelegationDialog';
 import ProductionNormativeSettings from '@/components/prosthetics/ProductionNormativeSettings';
 import ProductionTrendChart from '@/components/prosthetics/ProductionTrendChart';
 import type {
@@ -137,6 +138,7 @@ export default function ProductionPage() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [drill, setDrill] = useState<{ id: number; name: string } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [forceTarget, setForceTarget] = useState<string | null>(null);
   const [page, setPage] = useState<ProductionPageData<ProductionWorkItem> | null>(null);
   const [summary, setSummary] = useState<ProductionSummary | null>(null);
   const [team, setTeam] = useState<ProductionTeamRow[] | null>(null);
@@ -644,6 +646,21 @@ export default function ProductionPage() {
         instanceId={selectedId}
         onClose={() => setSelectedId(null)}
         onOpenProcess={openProcess}
+        onForceDelegate={(instanceId) => setForceTarget(instanceId)}
+      />
+
+      <DelegationDialog
+        open={forceTarget !== null}
+        initialForce
+        initialInstanceId={forceTarget}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setForceTarget(null);
+        }}
+        onChanged={() => {
+          setForceTarget(null);
+          setSelectedId(null);
+          void fetchAll();
+        }}
       />
     </div>
   );

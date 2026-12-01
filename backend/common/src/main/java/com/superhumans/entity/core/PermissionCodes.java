@@ -40,6 +40,9 @@ public final class PermissionCodes {
     public static final String PROSTHETICS_PAUSE_RESUME = "PROSTHETICS_PAUSE_RESUME";
     public static final String PROSTHETICS_TEMPLATE_MANAGE = "PROSTHETICS_TEMPLATE_MANAGE";
     public static final String PROSTHETICS_ORDER_MANAGE = "PROSTHETICS_ORDER_MANAGE";
+    public static final String PROSTHETICS_INSTANCE_DELEGATE = "PROSTHETICS_INSTANCE_DELEGATE";
+    public static final String PROSTHETICS_INSTANCE_RECEIVE = "PROSTHETICS_INSTANCE_RECEIVE";
+    public static final String PROSTHETICS_INSTANCE_FORCE_DELEGATE = "PROSTHETICS_INSTANCE_FORCE_DELEGATE";
 
     // Production monitoring (read-scoped dashboard codes, epic #271)
     public static final String PROSTHETICS_PRODUCTION_VIEW = "PROSTHETICS_PRODUCTION_VIEW";

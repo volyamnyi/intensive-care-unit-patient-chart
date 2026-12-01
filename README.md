@@ -401,6 +401,8 @@ java -jar app/target/app-*.jar
 ### Prosthetics Manufacturing (Виробництво протезів)
 
 > Upper-limb measurement blank (`TP-UL-01` / `TP-UL-02`) — field contract, panel mapping, units, storage and PDF labels: [`docs/Upper-Limb-Measurement-Form.md`](docs/Upper-Limb-Measurement-Form.md). There are no dedicated endpoints: step values go through `POST .../step-executions/{id}/complete` and come back in `priorStepValues`.
+>
+> Delegation of process responsibility (`offer`/`accept`/`decline`/`cancel`, 72-hour pending requests, forced reassignment and scoped history): [`docs/Prosthetics-Delegation.md`](docs/Prosthetics-Delegation.md).
 
 | Method | URL | Auth | Description |
 |---|---|---|---|
@@ -443,6 +445,15 @@ java -jar app/target/app-*.jar
 | `GET` | `/api/prosthesis-manufacturing/production/{id}` | `PROSTHETICS_PRODUCTION_VIEW` | Work-item detail (patient masked without `PATIENT_VIEW`) |
 | `GET` | `/api/prosthesis-manufacturing/production/settings/normative` | `PROSTHETICS_PRODUCTION_VIEW_ALL` | Read overdue/stale normatives |
 | `PUT` | `/api/prosthesis-manufacturing/production/settings/normative` | `PROSTHETICS_PRODUCTION_VIEW_ALL` | Update normatives (audited) |
+| `GET` | `/api/prosthesis-manufacturing/delegations/incoming` | `PROSTHETICS_INSTANCE_RECEIVE` | Pending/decided requests addressed to the current user |
+| `GET` | `/api/prosthesis-manufacturing/delegations/outgoing` | `DELEGATE` or `FORCE_DELEGATE` | Requests created by the current user |
+| `GET` | `/api/prosthesis-manufacturing/delegations/eligible-instances?scope=own\|all` | `DELEGATE` (`all`: `FORCE_DELEGATE`) | Transferable instances with `expectedVersion` |
+| `GET` | `/api/prosthesis-manufacturing/delegations/recipients` | `DELEGATE` or `FORCE_DELEGATE` | Active recipients with `RECEIVE` + `STEP_COMPLETE` |
+| `POST` | `/api/prosthesis-manufacturing/delegations` | `DELEGATE` or `FORCE_DELEGATE` | Create a pending request (`requestKey`, 1–20 items, optional reason; forced requires reason) |
+| `POST` | `/api/prosthesis-manufacturing/delegations/{id}/accept` | module access | Accept; revoking RECEIVE before acceptance yields 422 `DELEGATION_INVALID` |
+| `POST` | `/api/prosthesis-manufacturing/delegations/{id}/decline` | `PROSTHETICS_INSTANCE_RECEIVE` | Decline |
+| `POST` | `/api/prosthesis-manufacturing/delegations/{id}/cancel` | `DELEGATE` or `FORCE_DELEGATE` | Cancel a pending request (initiator; `FORCE_DELEGATE` may cancel any) |
+| `GET` | `/api/prosthesis-manufacturing/instances/{id}/transfers` | module access (owner or team reader) | Scoped canonical-audit history (no `AUDIT_ACCESS` needed) |
 
 ### Vital Signs
 | Method | URL | Auth | Description |
@@ -528,8 +539,8 @@ icu-patient-chart/
 │       ├── services/           # AuthContext
 │       ├── layouts/            # Doctor, Nurse, Global layouts
 │       ├── lib/ utils/         # shared helpers (clinicalRanges, errorMessage)
-  │   └── test/               # Vitest tests (146 files)
-├── tests/                      # Playwright E2E (105 spec files, 10 projects)
+  │   └── test/               # Vitest tests (147 files)
+├── tests/                      # Playwright E2E (113 files, 10 projects)
 │   ├── playwright.config.ts
 │   ├── pages/                  # Page objects (7)
 │   ├── fixtures/               # Role-based test fixtures
@@ -561,12 +572,12 @@ icu-patient-chart/
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | Oxlint |
 | `npx tsc --noEmit` | Type-check without build |
-| `npm t` | Run Vitest tests (1257 across 146 files) |
+| `npm t` | Run Vitest tests (1261 across 147 files) |
 
 #### E2E Tests (`cd tests`)
 | Command | Action |
 |---|---|
-| `npx playwright test` | Run all E2E tests (111 files: 110 configured specs + auth setup, 537 tests) |
+| `npx playwright test` | Run all E2E tests (113 files, 556 tests) |
 | `npx playwright test --project=doctor-chromium --project=hod-chromium --workers=1` | Run only doctor + HOD tests |
 | `npx playwright test --ui` | Run with Playwright UI mode |
 | `npx playwright test --list` | List tests |
@@ -582,7 +593,7 @@ icu-patient-chart/
 | `backend-test` | `mvn clean test` (unit, PostgreSQL service) | Same |
 | `backend-integration` | `mvn test -Pintegration-test` | Same |
 | `frontend-test` | Vitest + production build | Same |
-| `e2e-test` | Playwright (105 spec files; `needs: backend-test, frontend-test`) | Same |
+| `e2e-test` | Playwright (113 files; `needs: backend-test, frontend-test`) | Same |
 | `build` | JAR + frontend dist artifacts | Main push only; needs all 5 jobs |
 
 CI jobs run in parallel when triggered; if any fails, fix and repeat until every check passes.
@@ -590,8 +601,8 @@ CI jobs run in parallel when triggered; if any fails, fix and repeat until every
 ### Testing Summary
 - **Backend tests**: 285 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (61) + shift-handover (26) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
 - **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1257 tests (146 files) — includes responsive + prosthetics + shift-handover suites
-- **E2E Playwright tests**: 111 files (537 tests: 110 configured specs + auth setup), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
+- **Frontend Vitest tests**: 1261 tests (147 files) — includes responsive + prosthetics + shift-handover suites
+- **E2E Playwright tests**: 113 files (556 tests), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 
 ### Resolved Issues (from exploratory testing — #71-#74)

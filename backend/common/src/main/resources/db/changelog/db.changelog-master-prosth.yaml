@@ -62,3 +62,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: prosth/041-ul02-operation-card.sql
+  - include:
+      relativeToChangelogFile: true
+      file: prosth/042-delegation-requests.sql

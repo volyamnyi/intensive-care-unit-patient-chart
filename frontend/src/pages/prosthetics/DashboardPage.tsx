@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, RefreshCw, ClipboardCheck, PauseCircle, CheckCircle2, XCircle, Wrench } from 'lucide-react';
+import { Plus, Search, RefreshCw, ClipboardCheck, PauseCircle, CheckCircle2, XCircle, Wrench, ArrowRightLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useProsthetics } from '@/prosthetics/ProstheticsContext';
 import { flowInstanceApi } from '@/api/prosthetics';
+import DelegationDialog from '@/components/prosthetics/DelegationDialog';
+import { useAuth } from '@/services/AuthContext';
 import type { FlowInstance, FlowInstanceStatus } from '@/prosthetics/types';
 
 const STATUS_LABELS: Record<FlowInstanceStatus, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' | 'link' }> = {
@@ -46,6 +48,10 @@ function matchesFilter(instance: FlowInstance, filter: FlowInstanceStatus | 'all
 export default function DashboardPage() {
   const navigate = useNavigate();
   const { resetDraft } = useProsthetics();
+  const { hasPermission } = useAuth();
+  const canDelegate = hasPermission('PROSTHETICS_INSTANCE_DELEGATE')
+    || hasPermission('PROSTHETICS_INSTANCE_FORCE_DELEGATE');
+  const [delegationOpen, setDelegationOpen] = useState(false);
   const [instances, setInstances] = useState<FlowInstance[]>([]);
   const [activeFilter, setActiveFilter] = useState<FlowInstanceStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -60,8 +66,15 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await flowInstanceApi.list();
-      setInstances(res.data);
+      // The compatibility list returns only the first 50 rows; walk the paged
+      // endpoint so a recipient can find a process beyond that boundary.
+      const first = await flowInstanceApi.listPage({ page: 0, size: 100 });
+      let collected = first.data.content;
+      for (let page = 1; page < first.data.totalPages && page < 20; page += 1) {
+        const next = await flowInstanceApi.listPage({ page, size: 100 });
+        collected = [...collected, ...next.data.content];
+      }
+      setInstances(collected);
     } catch {
       setError('Не вдалося завантажити процеси');
     } finally {
@@ -130,10 +143,18 @@ export default function DashboardPage() {
           <Wrench className="size-8 text-mint" />
           <h1 className="font-display text-2xl font-bold">Виробництво протезів</h1>
         </div>
-        <Button onClick={handleCreate} className="gap-2">
-          <Plus className="size-4" />
-          Новий процес
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canDelegate && (
+            <Button variant="outline" onClick={() => setDelegationOpen(true)} className="gap-2">
+              <ArrowRightLeft className="size-4" />
+              Делегувати процеси
+            </Button>
+          )}
+          <Button onClick={handleCreate} className="gap-2">
+            <Plus className="size-4" />
+            Новий процес
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -245,6 +266,12 @@ export default function DashboardPage() {
           </div>
         )}
       </Tabs>
+
+      <DelegationDialog
+        open={delegationOpen}
+        onOpenChange={setDelegationOpen}
+        onChanged={() => void fetchInstances()}
+      />
     </div>
   );
 }

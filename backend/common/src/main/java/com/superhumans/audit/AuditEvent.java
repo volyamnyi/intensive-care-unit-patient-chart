@@ -76,12 +76,13 @@ public record AuditEvent(
             "severity", "returnStageId", "templateVersion", "version", "branchSequence",
             "dayNumber", "recordHour", "period",
             "hospitalizationId", "departmentId", "attendingDoctorId",
-            "administeredAt", "dispensedAt");
+            "administeredAt", "dispensedAt", "assignedUserId");
     private static final Set<String> SAFE_METADATA_KEYS = Set.of(
             "sourceHash", "durationMs", "affectedRecords", "templateVersion", "pageCount",
             "fileSizeBytes", "recipientCount", "attempt", "deliveryKind", "outcomeCode",
             "resultCount", "httpStatus", "externalOperation",
-            "archivedEvents", "archivedTargets", "archivedLegacy", "deletedOutbox", "cutoff");
+            "archivedEvents", "archivedTargets", "archivedLegacy", "deletedOutbox", "cutoff",
+            "delegationRequestId");
     private static final Pattern SECRET_FIELD = Pattern.compile(
             "(?i).*(password|token|secret|credential|authorization|cookie|filedata|pdfbytes).*");
     private static final Pattern SAFE_CODE_VALUE = Pattern.compile("^[A-Za-z0-9_.:-]{1,120}$");
@@ -256,7 +257,7 @@ public record AuditEvent(
             return;
         }
         if (key.equals("deliveryKind") || key.equals("outcomeCode") || key.equals("externalOperation")
-                || key.equals("cutoff")) {
+                || key.equals("cutoff") || key.equals("delegationRequestId")) {
             if (!(value instanceof String text) || !SAFE_CODE_VALUE.matcher(text).matches()) {
                 throw new IllegalArgumentException("Audit metadata must use a bounded code: " + key);
             }

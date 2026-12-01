@@ -9,6 +9,7 @@ import com.superhumans.prosthesismanufacturing.entity.EvidenceFile;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstanceStatus;
 import com.superhumans.prosthesismanufacturing.service.EvidenceFileService;
 import com.superhumans.prosthesismanufacturing.service.BrakService;
+import com.superhumans.prosthesismanufacturing.service.DelegationService;
 import com.superhumans.prosthesismanufacturing.service.FlowInstanceService;
 import com.superhumans.repository.core.AuditLogRepository;
 import com.superhumans.service.AuditService;
@@ -56,6 +57,8 @@ class FlowInstanceControllerTest {
     EvidenceFileService evidenceFileService;
     @MockitoBean
     BrakService brakService;
+    @MockitoBean
+    DelegationService delegationService;
     @MockitoBean
     JwtTokenProvider jwtTokenProvider;
     @MockitoBean
