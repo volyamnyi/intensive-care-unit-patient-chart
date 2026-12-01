@@ -28,7 +28,7 @@ describe('HandoverDepartmentAdmin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.departments.mockResolvedValue([
-      { id: 'd1', name: 'Хірургія', parentName: null, member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
+      { id: 'd1', name: 'Хірургія', parentName: 'Хірургія', member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
     ]);
     platform.getDoctors.mockResolvedValue({
       data: [{ id: 1, login: 'doc1', fullName: 'Лікар Перший', role: 'DOCTOR', email: '', specialityCode: '', specialityName: '', phone: '', app: null }],
@@ -38,16 +38,34 @@ describe('HandoverDepartmentAdmin', () => {
     api.assignDepartmentMember.mockResolvedValue({ id: 'd1', version: 1 });
   });
 
-  it('renders registered departments and registers a new one', async () => {
+  it('registers a fixed department without typing its name or MIS id', async () => {
     render(<HandoverDepartmentAdmin />);
     expect(await screen.findByText('Хірургія')).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Назва відділення'), 'Реабілітація');
-    await userEvent.clear(screen.getByLabelText('MIS-id відділення'));
-    await userEvent.type(screen.getByLabelText('MIS-id відділення'), '37');
+    expect(screen.queryByLabelText('Назва відділення')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Батьківська назва')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('MIS-id відділення')).not.toBeInTheDocument();
+
+    const select = screen.getByLabelText('Відділення');
+    expect(select).toHaveValue('37');
+    expect(screen.getByRole('option', { name: 'Хірургія (MIS 19) — вже зареєстровано' })).toBeDisabled();
+
+    await userEvent.selectOptions(select, '37');
     await userEvent.click(screen.getByRole('button', { name: 'Зареєструвати відділення' }));
     await waitFor(() => expect(api.registerDepartment).toHaveBeenCalled());
     const call = api.registerDepartment.mock.calls[0];
-    expect(call[1]).toMatchObject({ name: 'Реабілітація', misDepartmentId: 37 });
+    expect(call[1]).toEqual({ name: 'Реабілітація', parentName: null, misDepartmentId: 37 });
+  });
+
+  it('does not offer to register a department that already exists', async () => {
+    api.departments.mockResolvedValue([
+      { id: 'd1', name: 'Хірургія', parentName: null, member: true, managesAssignments: true, activeEpisodes: 3, lastHandoverDate: null },
+      { id: 'd2', name: 'Реабілітація', parentName: null, member: true, managesAssignments: true, activeEpisodes: 0, lastHandoverDate: null },
+    ]);
+    render(<HandoverDepartmentAdmin />);
+    expect(await screen.findByText('Реабілітація')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Усі відділення вже зареєстровані' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Зареєструвати відділення' })).toBeDisabled();
+    expect(api.registerDepartment).not.toHaveBeenCalled();
   });
 
   it('assigns a doctor to a department', async () => {

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { shiftHandoverApi, type HandoverDepartmentMember, type HandoverDepartmentOption } from '@/api/shiftHandover';
 import { userApi } from '@/api/platform';
+import { HANDOVER_MIS_DEPARTMENTS } from '@/lib/handoverDepartments';
 import type { User } from '@/types/core';
 import { getErrorMessage } from '@/utils/errorMessage';
 
@@ -13,8 +13,11 @@ import { getErrorMessage } from '@/utils/errorMessage';
  * Administrator-only bootstrap for the shift-handover module.
  *
  * Departments and their doctor memberships are not seeded automatically: a department must be
- * registered with a MIS id, and doctors must be assigned explicitly. Without this step the
- * department dropdown on the shift-handover page stays empty for everyone.
+ * registered, and doctors must be assigned explicitly. Without this step the department dropdown
+ * on the shift-handover page stays empty for everyone.
+ *
+ * Only the two production MIS departments are offered (Хірургія = 19, Реабілітація = 37); their
+ * names are fixed, so the administrator chooses a department instead of typing a name or MIS id.
  */
 export function HandoverDepartmentAdmin() {
   const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([]);
@@ -23,9 +26,7 @@ export function HandoverDepartmentAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [name, setName] = useState('');
-  const [parentName, setParentName] = useState('');
-  const [misId, setMisId] = useState('19');
+  const [misId, setMisId] = useState('');
 
   const [selected, setSelected] = useState<string | null>(null);
   const [members, setMembers] = useState<Record<string, HandoverDepartmentMember[]>>({});
@@ -49,11 +50,16 @@ export function HandoverDepartmentAdmin() {
 
   useEffect(() => { void load(); }, []);
 
+  const registeredNames = new Set(departments.map((department) => department.name.trim()));
+  const availableDepartments = HANDOVER_MIS_DEPARTMENTS.filter((department) => !registeredNames.has(department.name));
+  const selectedMisId = availableDepartments.some((department) => String(department.misDepartmentId) === misId)
+    ? misId
+    : String(availableDepartments[0]?.misDepartmentId ?? '');
+
   const register = async () => {
-    const trimmed = name.trim();
-    const mis = Number(misId);
-    if (!trimmed || !Number.isSafeInteger(mis) || mis <= 0) {
-      setError('Вкажіть назву і коректний MIS-id відділення.');
+    const department = availableDepartments.find((option) => String(option.misDepartmentId) === selectedMisId);
+    if (!department) {
+      setError('Обидва відділення вже зареєстровані.');
       return;
     }
     setBusy(true);
@@ -61,9 +67,8 @@ export function HandoverDepartmentAdmin() {
     setNotice(null);
     try {
       const created = await shiftHandoverApi.registerDepartment(crypto.randomUUID(), {
-        name: trimmed, parentName: parentName.trim() || null, misDepartmentId: mis,
+        name: department.name, parentName: null, misDepartmentId: department.misDepartmentId,
       });
-      setName(''); setParentName('');
       await load();
       await openMembers(created.departmentId);
       setNotice(`Відділення «${created.name}» зареєстровано. Протилежна роль (HOD/адміністратори) призначена автоматично; перевірте список нижче.`);
@@ -121,21 +126,23 @@ export function HandoverDepartmentAdmin() {
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-1">
-            <Label htmlFor="hd-name">Назва відділення</Label>
-            <Input id="hd-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Хірургія" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="hd-parent">Батьківська назва</Label>
-            <Input id="hd-parent" value={parentName} onChange={(e) => setParentName(e.target.value)} placeholder="Хірургія" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="hd-mis">MIS-id відділення</Label>
-            <Input id="hd-mis" type="number" value={misId} onChange={(e) => setMisId(e.target.value)} placeholder="19" />
-          </div>
+        <div className="max-w-sm space-y-1">
+          <Label htmlFor="hd-department">Відділення</Label>
+          <select id="hd-department" value={selectedMisId} disabled={busy || loading || !selectedMisId}
+            onChange={(event) => setMisId(event.target.value)}
+            className="min-h-11 w-full rounded border bg-background p-2">
+            {!selectedMisId && <option value="">Усі відділення вже зареєстровані</option>}
+            {HANDOVER_MIS_DEPARTMENTS.map((department) => {
+              const registered = registeredNames.has(department.name);
+              return (
+                <option key={department.misDepartmentId} value={department.misDepartmentId} disabled={registered}>
+                  {department.name} (MIS {department.misDepartmentId}){registered ? ' — вже зареєстровано' : ''}
+                </option>
+              );
+            })}
+          </select>
         </div>
-        <Button onClick={register} disabled={busy || loading}>Зареєструвати відділення</Button>
+        <Button onClick={register} disabled={busy || loading || !selectedMisId}>Зареєструвати відділення</Button>
 
         {loading && <p className="text-sm text-muted-foreground">Завантаження…</p>}
 
@@ -144,7 +151,9 @@ export function HandoverDepartmentAdmin() {
             <li key={d.id} className="rounded border p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="font-medium">{d.parentName ? `${d.parentName} → ${d.name}` : d.name}</div>
+                  <div className="font-medium">
+                    {d.parentName && d.parentName !== d.name ? `${d.parentName} → ${d.name}` : d.name}
+                  </div>
                   <div className="text-xs text-muted-foreground">id: {d.id} · активних листків: {d.activeEpisodes ?? 0}</div>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => openMembers(d.id)} disabled={busy}>
