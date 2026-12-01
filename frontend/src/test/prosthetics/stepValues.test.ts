@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   findLatestCompletedExecution,
   hasStepValues,
+  mergeStepRestoreValues,
   parseStepValues,
   resolveStepRestoreValues,
 } from '@/prosthetics/stepValues';
@@ -166,5 +167,24 @@ describe('stepValues — restore step values (#490)', () => {
     ];
 
     expect(resolveStepRestoreValues(executions, 'current', 'step-1')).toEqual({});
+  });
+
+  it('never wipes input typed while the restore fetch was in flight', () => {
+    // The user fills the blank as soon as the form renders; the execution fetch
+    // resolves afterwards with an empty (or older) draft (CI flake on
+    // tp-ll-02-lower-limb-measurement: the typed number was replaced by the
+    // MIS-prefilled blank number).
+    expect(mergeStepRestoreValues({}, { 'e-nomer': '123' })).toEqual({ 'e-nomer': '123' });
+    expect(
+      mergeStepRestoreValues({ 'e-nomer': 'З-2026-0002', 'e-pib': 'Старе' }, { 'e-nomer': '123' }),
+    ).toEqual({ 'e-nomer': '123', 'e-pib': 'Старе' });
+  });
+
+  it('fills only the keys the user has not touched and keeps explicit clears', () => {
+    expect(mergeStepRestoreValues({ 'e-a': 'restored' }, {})).toEqual({ 'e-a': 'restored' });
+    expect(
+      mergeStepRestoreValues({ 'e-a': 'restored', 'e-b': true }, { 'e-b': false }),
+    ).toEqual({ 'e-a': 'restored', 'e-b': false });
+    expect(mergeStepRestoreValues({ 'e-a': 'restored' }, { 'e-a': undefined })).toEqual({});
   });
 });

@@ -615,4 +615,31 @@ describe('WizardScreen', () => {
     // Skip CTA button must be removed — the option is now a checkbox element, not a separate button
     expect(screen.queryByRole('button', { name: /Помʼякшуючий вкладиш не потрібен/ })).not.toBeInTheDocument();
   });
+
+  it('keeps values typed before the execution restore settles (#498)', async () => {
+    let resolveExecutions: ((value: { data: unknown[] }) => void) | undefined;
+    flowInstanceApiMock.listExecutions.mockReturnValue(
+      new Promise((resolve) => { resolveExecutions = resolve; }),
+    );
+    renderWizard();
+    await waitFor(() => {
+      expect(screen.getByText(/Зняття мірок/)).toBeInTheDocument();
+    });
+
+    const note = screen.getByLabelText(/Примітка/) as HTMLInputElement;
+    const circumference = screen.getByLabelText(/Обхват/) as HTMLInputElement;
+    fireEvent.change(note, { target: { value: 'введено вручну' } });
+    expect(note.value).toBe('введено вручну');
+
+    // The restore lands late and fills the untouched field only.
+    resolveExecutions?.({
+      data: [
+        { id: 'exec-1', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 1, status: 'IN_PROGRESS', startedAt: null, completedAt: null, activeSeconds: 0, values: null, note: null, completedBy: null },
+        { id: 'exec-prior', instanceId: 'inst-1', stageId: 'stage-1', stepId: 'step-1', attemptNumber: 0, status: 'COMPLETED', startedAt: null, completedAt: '2026-01-01T09:00:00', activeSeconds: 0, values: '{"el-1":"55","el-2":"старе"}', note: null, completedBy: null },
+      ],
+    });
+
+    await waitFor(() => expect(circumference.value).toBe('55'));
+    expect(note.value).toBe('введено вручну');
+  });
 });

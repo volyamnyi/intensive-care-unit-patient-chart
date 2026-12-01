@@ -47,6 +47,27 @@ export function findLatestCompletedExecution(
     })[0];
 }
 
+/**
+ * Merges restored values under what the user has already typed.
+ *
+ * The restore needs an async execution fetch, so it can land after the form is
+ * interactive. Replacing the state there wipes manual input typed in between
+ * (the flaky "value disappears right after typing" report on the measurement
+ * blank). Current, user-owned keys therefore win; restored keys only fill what
+ * is still missing, and an undefined current value clears the restored one.
+ */
+export function mergeStepRestoreValues(restored: StepValues, current: StepValues): StepValues {
+  const merged: StepValues = { ...restored };
+  for (const [key, value] of Object.entries(current)) {
+    if (value === undefined) {
+      delete merged[key];
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 export function resolveStepRestoreValues(
   executions: StepExecution[],
   currentExecutionId: string | null | undefined,

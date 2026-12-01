@@ -41,7 +41,7 @@ import { getErrorMessage } from '@/utils/errorMessage';
 import { cn } from '@/lib/utils';
 import { StatusBadge } from '@/components/prosthetics/StatusBadge';
 import { computeProgress, fmt, validateElementValues } from '@/prosthetics/validation';
-import { hasStepValues, resolveStepRestoreValues } from '@/prosthetics/stepValues';
+import { hasStepValues, mergeStepRestoreValues, resolveStepRestoreValues } from '@/prosthetics/stepValues';
 import { MeasurementForms } from '@/pages/prosthetics/process/MeasurementForms';
 import {
   LowerLimbMeasurementForm,
@@ -1027,7 +1027,8 @@ export default function WizardScreen() {
       .then((res) => {
         const current = res.data.find((e) => e.id === instance.currentExecutionId);
         if (!current) {
-          setValues({});
+          // Keep whatever the user has already typed: the execution list may
+          // simply not be there yet, and clearing state here wiped input.
           setRestoredExecutionKey(key);
           return;
         }
@@ -1039,7 +1040,7 @@ export default function WizardScreen() {
           instance.currentExecutionId,
           instance.currentStepId,
         );
-        setValues(hasStepValues(restored) ? restored : {});
+        setValues((typed) => mergeStepRestoreValues(hasStepValues(restored) ? restored : {}, typed));
         if (current.startedAt) {
           const elapsed = Math.max(
             0,
