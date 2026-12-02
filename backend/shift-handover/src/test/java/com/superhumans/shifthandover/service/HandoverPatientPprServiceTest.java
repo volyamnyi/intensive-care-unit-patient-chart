@@ -1,10 +1,19 @@
 package com.superhumans.shifthandover.service;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.superhumans.mis.MisService;
+import com.superhumans.mis.dto.PatientDTO;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -22,15 +31,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** Patient PPR read model: batch scoping, explicit clear, immutable old/new history and constraints. */
 class HandoverPatientPprServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-01T07:00:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
 
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final UUID department = UUID.randomUUID();
     private final HandoverService.Actor doctor = new HandoverService.Actor(1, "DOCTOR");
+    private final HandoverService.Actor incomingDoctor = new HandoverService.Actor(2, "DOCTOR");
+    private final HandoverService.Actor hod = new HandoverService.Actor(7, "HEAD_OF_DEPARTMENT");
     private final HandoverService.Actor outsider = new HandoverService.Actor(99, "DOCTOR");
     private final HandoverService.Actor admin = new HandoverService.Actor(10, "ADMINISTRATOR");
 
     private SingleConnectionDataSource ds;
     private JdbcTemplate jdbc;
+    private HandoverService core;
     private HandoverPatientPprService service;
+    private HandoverPatientPprService commandService;
+    private HandoverDutyService duty;
+    private MisService mis;
 
     @BeforeEach
     void setup() throws Exception {
@@ -43,12 +60,18 @@ class HandoverPatientPprServiceTest {
         migration.afterPropertiesSet();
         jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        var core = new HandoverService(jdbc, tx, java.time.Clock.systemUTC(),
+        core = new HandoverService(jdbc, tx, clock,
                 (id, revision, operation, actorId) -> {});
         service = new HandoverPatientPprService(core, jdbc, tx);
+        duty = new HandoverDutyService(core, jdbc, tx, clock);
+        mis = mock(MisService.class);
+        when(mis.getPatient(anyLong())).thenReturn(Optional.of(PatientDTO.builder()
+                .id(101L).departmentId(19L).build()));
+        commandService = new HandoverPatientPprService(core, jdbc, tx, duty, mis, clock);
         jdbc.update("INSERT INTO handover_department_members "
-                        + "(department_id, user_id, active, manages_assignments) VALUES (?, 1, TRUE, TRUE)",
-                department);
+                        + "(department_id, user_id, active, manages_assignments) "
+                        + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, FALSE)",
+                department, department);
         jdbc.update("INSERT INTO handover_departments "
                         + "(department_id, name, parent_name, mis_department_id, updated_at, updated_by) "
                         + "VALUES (?, 'Хірургія', NULL, 19, ?, 1)",
@@ -131,6 +154,107 @@ class HandoverPatientPprServiceTest {
         insertEventWithKey(202, 2, "EDIT", true, true, "Початковий текст", "Оновлено", key);
         assertThrows(DataIntegrityViolationException.class,
                 () -> insertEventWithKey(202, 3, "CLEAR", true, false, "Оновлено", null, key));
+    }
+
+    @Test
+    void commandRequiresDutyAcceptanceOrHeadRole() {
+        var set = new HandoverPatientPprService.Change("SET", "Під наглядом", 0, UUID.randomUUID());
+        assertEquals(HandoverPatientPprService.NOT_ON_DUTY,
+                commandService.roster(doctor, department, List.of(101L)).blockedReason());
+        assertFalse(commandService.roster(doctor, department, List.of(101L)).canChangePpr());
+        assertEquals(403, failure(() -> commandService.change(doctor, department, 101, set)).status());
+
+        core.create(doctor, department, TODAY, 1, 2);
+        duty.confirm(doctor, department, TODAY, HandoverDutyService.OUTGOING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0));
+        duty.confirm(incomingDoctor, department, TODAY, HandoverDutyService.INCOMING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0));
+
+        var accepted = commandService.change(incomingDoctor, department, 101, set);
+        assertTrue(accepted.active());
+        assertEquals(1, accepted.version());
+        assertTrue(commandService.roster(incomingDoctor, department, List.of(101L)).canChangePpr());
+        assertEquals(403, failure(() -> commandService.change(admin, department, 101,
+                new HandoverPatientPprService.Change("EDIT", "Адмін", 1, UUID.randomUUID()))).status());
+        assertFalse(commandService.roster(admin, department, List.of(101L)).canChangePpr());
+        assertEquals(HandoverPatientPprService.ROLE_BLOCKED,
+                commandService.roster(admin, department, List.of(101L)).blockedReason());
+        assertEquals(2, commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("EDIT", "Завідувач уточнив", 1, UUID.randomUUID())).version());
+    }
+
+    @Test
+    void setEditClearPreserveDiffAndNoOpEditDoesNotVersion() {
+        var set = commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "A", 0, UUID.randomUUID()));
+        assertEquals(1, set.version());
+        assertTrue(set.active());
+        assertEquals(422, failure(() -> commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "A2", 1, UUID.randomUUID()))).status());
+
+        var edit = commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("EDIT", "B", 1, UUID.randomUUID()));
+        assertEquals(2, edit.version());
+        assertEquals(2, commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("EDIT", "B", 2, UUID.randomUUID())).version());
+
+        var cleared = commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("CLEAR", null, 2, UUID.randomUUID()));
+        assertEquals(3, cleared.version());
+        assertFalse(cleared.active());
+        assertNull(cleared.comment());
+        assertEquals(422, failure(() -> commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("CLEAR", null, 3, UUID.randomUUID()))).status());
+        assertEquals(422, failure(() -> commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("EDIT", "C", 3, UUID.randomUUID()))).status());
+        assertEquals(4, commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "C", 3, UUID.randomUUID())).version());
+
+        var history = service.history(hod, department, 101);
+        assertEquals(4, history.size());
+        assertEquals("SET", history.get(0).eventType());
+        assertNull(history.get(0).oldComment());
+        assertEquals("A", history.get(0).newComment());
+        assertEquals("EDIT", history.get(1).eventType());
+        assertEquals("A", history.get(1).oldComment());
+        assertEquals("B", history.get(1).newComment());
+        assertEquals("CLEAR", history.get(2).eventType());
+        assertEquals("B", history.get(2).oldComment());
+        assertNull(history.get(2).newComment());
+        assertEquals("SET", history.get(3).eventType());
+    }
+
+    @Test
+    void replayAndVersionConflictsAreExplicit() {
+        var key = UUID.randomUUID();
+        var first = commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "A", 0, key));
+        var replay = commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "A", 0, key));
+        assertEquals(first, replay);
+        assertEquals(1, service.history(hod, department, 101).size());
+        assertEquals(409, failure(() -> commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "B", 0, key))).status());
+        assertEquals(409, failure(() -> commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("EDIT", "B", 0, UUID.randomUUID()))).status());
+    }
+
+    @Test
+    void patientMustBelongToDepartmentAndSourceFailuresAreHonest() {
+        when(mis.getPatient(555L)).thenReturn(Optional.of(PatientDTO.builder()
+                .id(555L).departmentId(37L).build()));
+        assertEquals(422, failure(() -> commandService.change(hod, department, 555,
+                new HandoverPatientPprService.Change("SET", "A", 0, UUID.randomUUID()))).status());
+        when(mis.getPatient(556L)).thenReturn(Optional.empty());
+        assertEquals(404, failure(() -> commandService.change(hod, department, 556,
+                new HandoverPatientPprService.Change("SET", "A", 0, UUID.randomUUID()))).status());
+        when(mis.getPatient(557L)).thenThrow(new IllegalStateException("synthetic outage"));
+        assertEquals(503, failure(() -> commandService.change(hod, department, 557,
+                new HandoverPatientPprService.Change("SET", "A", 0, UUID.randomUUID()))).status());
+        assertEquals(404, failure(() -> commandService.change(hod, UUID.randomUUID(), 101,
+                new HandoverPatientPprService.Change("SET", "A", 0, UUID.randomUUID()))).status());
+        assertEquals(400, failure(() -> commandService.change(hod, department, 101,
+                new HandoverPatientPprService.Change("SET", "   ", 0, UUID.randomUUID()))).status());
     }
 
     private void insertState(long patientId, boolean active, String comment, long version) {

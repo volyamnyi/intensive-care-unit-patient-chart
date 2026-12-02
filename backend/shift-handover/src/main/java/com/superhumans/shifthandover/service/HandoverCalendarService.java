@@ -88,7 +88,7 @@ public final class HandoverCalendarService {
     public Calendar calendar(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to) {
         validateRange(departmentId, from, to);
         return tx.execute(status -> {
-            if (!core.departmentAccess(actor, departmentId)) {
+            if (!core.departmentAccess(actor, departmentId) && !"HEAD_OF_DEPARTMENT".equals(actor.role())) {
                 throw notFound("Відділення недоступне.");
             }
             requireMappedDepartment(departmentId);

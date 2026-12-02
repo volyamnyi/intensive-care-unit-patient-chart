@@ -22,6 +22,8 @@ import com.superhumans.shifthandover.service.HandoverCalendarService;
 import com.superhumans.shifthandover.service.HandoverRecipientService;
 import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverReportService;
+import com.superhumans.shifthandover.service.HandoverPatientPprService;
+import com.superhumans.shifthandover.service.HandoverListPprService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -67,6 +69,15 @@ class HandoverControllerTest {
         @Bean HandoverQueryService query() { return mock(HandoverQueryService.class); }
         @Bean HandoverCalendarService calendar() { return mock(HandoverCalendarService.class); }
         @Bean HandoverReportService reports() { return mock(HandoverReportService.class); }
+        @Bean HandoverPatientPprService patientPpr() { return mock(HandoverPatientPprService.class); }
+        @Bean HandoverListPprService listPpr() { return mock(HandoverListPprService.class); }
+        @Bean HandoverPatientPprController patientPprController(HandoverPatientPprService patientPpr,
+                UserRepository users) {
+            return new HandoverPatientPprController(patientPpr, new HandoverUserContext(users));
+        }
+        @Bean HandoverListPprController listPprController(HandoverListPprService listPpr, UserRepository users) {
+            return new HandoverListPprController(listPpr, new HandoverUserContext(users));
+        }
         @Bean HandoverReportController reportController(HandoverReportService reports, UserRepository users) {
             return new HandoverReportController(reports, new HandoverUserContext(users));
         }
@@ -338,6 +349,39 @@ class HandoverControllerTest {
         mvc.perform(get("/api/handovers/departments/" + id + "/calendar")
                 .with(user("nurse").roles("NURSE"))
                 .param("from", "2026-11-30").param("to", "2026-12-01")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void patientPprCommandUsesSessionActorAndReturnsCanonicalState() throws Exception {
+        HandoverPatientPprService patientPpr = context.getBean(HandoverPatientPprService.class);
+        when(patientPpr.change(any(), eq(id), eq(101L), any())).thenReturn(
+                new HandoverPatientPprService.State(id, 101L, true, "Під наглядом", 1, 11,
+                        "DOCTOR", java.time.Instant.parse("2026-12-01T07:05:00Z")));
+        mvc.perform(put("/api/handovers/departments/" + id + "/ppr/101")
+                .with(user("doctor").roles("DOCTOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"action\":\"SET\",\"comment\":\"Під наглядом\",\"expectedVersion\":0,"
+                        + "\"requestKey\":\"" + UUID.randomUUID() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.version").value(1));
+        verify(patientPpr).change(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id), eq(101L),
+                org.mockito.ArgumentMatchers.argThat(value -> "SET".equals(value.action())
+                        && "Під наглядом".equals(value.comment())));
+        mvc.perform(put("/api/handovers/departments/" + id + "/ppr/101")
+                .with(user("nurse").roles("NURSE")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"action\":\"SET\",\"comment\":\"X\",\"expectedVersion\":0,"
+                        + "\"requestKey\":\"" + UUID.randomUUID() + "\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void legacyListScopedPprWriteIsRetiredExplicitly() throws Exception {
+        mvc.perform(put("/api/handovers/ppr/lists/" + id)
+                .with(user("doctor").roles("DOCTOR")).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedSourceVersion\":0,"
+                        + "\"active\":true,\"reason\":\"legacy\",\"departmentId\":\"" + id + "\"}"))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.code").value("ENDPOINT_REMOVED"));
     }
 
     @Test

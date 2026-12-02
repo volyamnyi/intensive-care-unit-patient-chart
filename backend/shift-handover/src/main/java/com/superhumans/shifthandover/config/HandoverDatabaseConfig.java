@@ -159,10 +159,12 @@ public class HandoverDatabaseConfig {
     }
 
     @Bean
-    public HandoverPatientPprService handoverPatientPprService(HandoverService core,
+    public HandoverPatientPprService handoverPatientPprService(HandoverService core, HandoverDutyService duty,
+            com.superhumans.mis.MisService mis,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverPatientPprService(core, jdbc, new TransactionTemplate(manager));
+        return new HandoverPatientPprService(core, jdbc, new TransactionTemplate(manager), duty, mis,
+                Clock.systemUTC());
     }
 
     @Bean

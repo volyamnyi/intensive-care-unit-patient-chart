@@ -39,6 +39,7 @@ public class HandoverListPprController {
     @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
     public HandoverListPprService.Event change(Authentication auth, @PathVariable UUID listId,
             @RequestBody HandoverListPprService.Change input) {
-        return service.change(users.actor(auth), listId, input);
+        throw new com.superhumans.shifthandover.service.HandoverFailure(410, "ENDPOINT_REMOVED",
+                "Редагування ППР за листком вимкнено. Керуйте ППР у реєстрі пацієнтів лікаря.");
     }
 }
