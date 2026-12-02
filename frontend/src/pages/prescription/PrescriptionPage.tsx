@@ -24,6 +24,8 @@ import {
 } from '@/components/ui/table';
 import { patientApi } from '../../api/platform';
 import { prescriptionApi } from '../../api/medication';
+import { shiftHandoverApi, type PatientPprState } from '../../api/shiftHandover';
+import { PatientPprControl } from '../../components/prescription/PatientPprControl';
 import { getPatientStatusText, getPatientRowClasses } from '../../components/prescription/patientStatus';
 import PatientPoolSection from '../../components/prescription/PatientPoolSection';
 import { useAuth } from '../../services/AuthContext';
@@ -120,6 +122,62 @@ export default function PrescriptionPage() {
       abortRef.current?.abort();
     };
   }, [loadPatients]);
+
+  const [pprDepartmentId, setPprDepartmentId] = useState<string | null>(null);
+  const [pprStates, setPprStates] = useState<Record<number, PatientPprState>>({});
+  const [pprCanChange, setPprCanChange] = useState(false);
+  const [pprBlocked, setPprBlocked] = useState<string | null>(null);
+  const [pprUnavailable, setPprUnavailable] = useState<string | null>(null);
+  const [pprReload, setPprReload] = useState(0);
+  const pprPatientIds = useMemo(() => rows.map(row => row.patient.id), [rows]);
+
+  // PPR is optional: an unavailable handover module must never block the roster.
+  useEffect(() => {
+    let cancelled = false;
+    if (pprPatientIds.length === 0) {
+      setPprStates({});
+      setPprBlocked(null);
+      setPprUnavailable(null);
+      return () => { cancelled = true; };
+    }
+    void (async () => {
+      try {
+        const departments = await shiftHandoverApi.departments();
+        const mapped = departments.find(option => option.misDepartmentId === MEDICATION_DEPARTMENTS[dept]);
+        if (!mapped) {
+          if (!cancelled) {
+            setPprDepartmentId(null);
+            setPprStates({});
+            setPprUnavailable('ППР недоступний: відділення не зареєстроване для передачі зміни');
+          }
+          return;
+        }
+        const states: Record<number, PatientPprState> = {};
+        let canChange = false;
+        let blocked: string | null = null;
+        for (let index = 0; index < pprPatientIds.length; index += 300) {
+          const roster = await shiftHandoverApi.pprRoster(mapped.id, pprPatientIds.slice(index, index + 300));
+          canChange = roster.canChangePpr;
+          blocked = roster.blockedReason;
+          roster.states.forEach(state => { states[state.patientId] = state; });
+        }
+        if (!cancelled) {
+          setPprDepartmentId(mapped.id);
+          setPprStates(states);
+          setPprCanChange(canChange);
+          setPprBlocked(blocked);
+          setPprUnavailable(null);
+        }
+      } catch {
+        if (!cancelled) {
+          setPprDepartmentId(null);
+          setPprStates({});
+          setPprUnavailable('ППР недоступний: сервіс передачі зміни не відповідає');
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [pprPatientIds, dept, pprReload]);
 
   const handleOpenDrawer = (patient: PatientDto, lists: PrescriptionList[]) => {
     setDrawerPatient(patient);
@@ -308,6 +366,7 @@ export default function PrescriptionPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-[92px]">ППР</TableHead>
               <TableHead className="w-[70px]">
                 <Button variant="ghost" className="whitespace-nowrap p-0 font-semibold" onClick={() => toggleSort('id')}>
                   Номер {sortKey === 'id' && (sortDir === 'asc' ? '↑' : '↓')}
@@ -344,7 +403,7 @@ export default function PrescriptionPage() {
           <TableBody>
             {filteredRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center">
+                <TableCell colSpan={8} className="text-center">
                   <span className="py-2 text-muted-foreground">
                     {search ? 'Пацієнтів не знайдено' : 'Немає пацієнтів у відділенні'}
                   </span>
@@ -353,6 +412,17 @@ export default function PrescriptionPage() {
             ) : (
               filteredRows.map(row => (
                 <TableRow key={row.patient.id} className={getPatientRowClasses(row.patient.patientStatus)}>
+                  <TableCell>
+                    <PatientPprControl
+                      departmentId={pprDepartmentId ?? ''}
+                      patientId={row.patient.id}
+                      patientName={row.patient.fullName}
+                      state={pprStates[row.patient.id] ?? null}
+                      canChangePpr={pprCanChange && Boolean(pprDepartmentId)}
+                      blockedReason={pprUnavailable ?? pprBlocked}
+                      onSaved={async () => { setPprReload(value => value + 1); }}
+                    />
+                  </TableCell>
                   <TableCell>{row.patient.id}</TableCell>
                   <TableCell>
                     <span className="font-semibold">{row.patient.fullName}</span>

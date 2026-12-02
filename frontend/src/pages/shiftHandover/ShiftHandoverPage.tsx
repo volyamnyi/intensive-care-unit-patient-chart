@@ -41,7 +41,6 @@ import {
 } from '@/lib/handoverLabels';
 import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
 import { HandoverCreate } from '@/components/handover/HandoverCreate';
-import { HandoverPpr } from '@/components/handover/HandoverPpr';
 import { HandoverCalendar } from '@/components/handover/HandoverCalendar';
 import { HandoverNotifications } from '@/components/handover/HandoverNotifications';
 import { HandoverAcceptanceBrief } from '@/components/handover/HandoverAcceptanceBrief';
@@ -496,7 +495,6 @@ export default function ShiftHandoverPage() {
       {handover && <HandoverMeetingSummary key={`summary:${handover.handover.id}`} handoverId={handover.handover.id}
         canAttest={current?.role === 'DOCTOR' || current?.role === 'HEAD_OF_DEPARTMENT'} />}
       {loadedDepartment && <HandoverCreate key={`create:${loadedDepartment}`} departmentId={loadedDepartment} onCreated={openArchive} />}
-      {loadedDepartment && <HandoverPpr key={`ppr:${loadedDepartment}`} departmentId={loadedDepartment} onChanged={refresh} />}
     </PageContainer>
   );
 }

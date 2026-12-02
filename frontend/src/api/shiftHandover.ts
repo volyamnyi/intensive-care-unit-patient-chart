@@ -181,6 +181,41 @@ export interface HandoverCalendar {
 
 export type HandoverDutySide = 'OUTGOING' | 'INCOMING';
 
+export interface PatientPprState {
+  departmentId: string;
+  patientId: number;
+  active: boolean;
+  comment: string | null;
+  version: number;
+  lastActorId: number;
+  lastActorRole: string;
+  lastChangedAt: string;
+}
+
+export interface PatientPprRoster {
+  departmentId: string;
+  canChangePpr: boolean;
+  blockedReason: string | null;
+  states: PatientPprState[];
+}
+
+export interface PatientPprEvent {
+  id: string;
+  departmentId: string;
+  patientId: number;
+  version: number;
+  eventType: 'SET' | 'EDIT' | 'CLEAR' | string;
+  oldActive: boolean;
+  newActive: boolean;
+  oldComment: string | null;
+  newComment: string | null;
+  actorId: number;
+  actorRole: string;
+  occurredAt: string;
+}
+
+export type PatientPprAction = 'SET' | 'EDIT' | 'CLEAR';
+
 export interface HandoverDutyConfirmation {
   departmentId: string;
   date: string;
@@ -363,6 +398,21 @@ export const shiftHandoverApi = {
     input: { requestKey: string; expectedVersion: number }): Promise<HandoverDutyConfirmation> {
     return (await client.post<HandoverDutyConfirmation>(
       `/handovers/departments/${departmentId}/duty/${date}/${side}/confirmation`, input)).data;
+  },
+  async pprRoster(departmentId: string, patientIds: number[], signal?: AbortSignal): Promise<PatientPprRoster> {
+    return (await client.get<PatientPprRoster>(`/handovers/departments/${departmentId}/ppr`, {
+      params: { patientIds: patientIds.join(',') }, signal,
+    })).data;
+  },
+  async patientPprHistory(departmentId: string, patientId: number): Promise<PatientPprEvent[]> {
+    return (await client.get<PatientPprEvent[]>(
+      `/handovers/departments/${departmentId}/ppr/${patientId}/history`)).data;
+  },
+  async changePatientPpr(departmentId: string, patientId: number, input: {
+    action: PatientPprAction; comment?: string | null; expectedVersion: number; requestKey: string;
+  }): Promise<PatientPprState> {
+    return (await client.put<PatientPprState>(
+      `/handovers/departments/${departmentId}/ppr/${patientId}`, input)).data;
   },
   async registryDepartments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments/registry')).data;

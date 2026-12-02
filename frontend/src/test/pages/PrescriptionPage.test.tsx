@@ -8,6 +8,9 @@ const mockNavigate = vi.fn();
 const mockSearchByModule = vi.fn();
 const mockGetByPatient = vi.fn();
 const mockCreate = vi.fn();
+const mockDepartments = vi.fn();
+const mockPprRoster = vi.fn();
+const mockChangePatientPpr = vi.fn();
 let mockHasPermission: (code: string) => boolean = () => true;
 
 vi.mock('react-router-dom', async () => {
@@ -26,6 +29,14 @@ vi.mock('../../api/medication', () => ({
   prescriptionApi: {
     getByPatient: (...args: unknown[]) => mockGetByPatient(...args),
     create: (...args: unknown[]) => mockCreate(...args),
+  },
+}));
+
+vi.mock('../../api/shiftHandover', () => ({
+  shiftHandoverApi: {
+    departments: (...args: unknown[]) => mockDepartments(...args),
+    pprRoster: (...args: unknown[]) => mockPprRoster(...args),
+    changePatientPpr: (...args: unknown[]) => mockChangePatientPpr(...args),
   },
 }));
 
@@ -86,6 +97,13 @@ describe('PrescriptionPage', () => {
     vi.clearAllMocks();
     mockHasPermission = () => true;
     localStorage.clear();
+    mockDepartments.mockResolvedValue([{
+      id: 'hd-surgery', name: 'Хірургія', parentName: null, misDepartmentId: 19,
+      member: true, managesAssignments: false, activeEpisodes: 0, lastHandoverDate: null,
+    }]);
+    mockPprRoster.mockResolvedValue({
+      departmentId: 'hd-surgery', canChangePpr: true, blockedReason: null, states: [],
+    });
     // surgery department (id 19) is the default; both patients are in surgery
     mockSearchByModule.mockResolvedValue({ data: [makePatient({ id: 1001 }), makePatient({ id: 1002, fullName: 'Коваленко Олена' })] });
   });
@@ -101,6 +119,26 @@ describe('PrescriptionPage', () => {
       '',
       expect.any(AbortSignal),
     );
+  });
+
+  it('renders the ППР column left of Номер and batch-loads patient states', async () => {
+    mockGetByPatient.mockResolvedValue({ data: [] });
+    mockPprRoster.mockResolvedValue({
+      departmentId: 'hd-surgery', canChangePpr: true, blockedReason: null,
+      states: [{
+        departmentId: 'hd-surgery', patientId: 1001, active: true, comment: 'Під наглядом',
+        version: 1, lastActorId: 2, lastActorRole: 'DOCTOR', lastChangedAt: '2026-12-01T07:05:00Z',
+      }],
+    });
+    renderPage();
+
+    await screen.findByText('Петренко Іван');
+    const headers = screen.getAllByRole('columnheader').map(header => header.textContent?.trim());
+    expect(headers[0]).toBe('ППР');
+    expect(headers[1]).toBe('Номер');
+    await waitFor(() => expect(mockPprRoster).toHaveBeenCalledWith('hd-surgery', [1001, 1002]));
+    expect(screen.getByRole('button', { name: 'ППР: Петренко Іван' })).toHaveTextContent('ППР');
+    expect(screen.getByRole('button', { name: 'ППР: Коваленко Олена' })).toHaveTextContent('—');
   });
 
   it('passes an abort signal to per-patient list requests', async () => {
@@ -200,9 +238,9 @@ describe('PrescriptionPage', () => {
     const kovalenkoCell = await screen.findByText('Коваленко Олена');
     const row = kovalenkoCell.closest('tr');
     expect(row).not.toBeNull();
-    const openBtn = row!.querySelector('button');
+    const openBtn = within(row!).getByRole('button', { name: /Відкрити/ });
     expect(openBtn).not.toBeNull();
-    await userEvent.click(openBtn!);
+    await userEvent.click(openBtn);
 
     // the drawer offers «Створити листок» at the top of the lists section
     const createBtn = await screen.findByRole('button', { name: /Створити листок/ });
