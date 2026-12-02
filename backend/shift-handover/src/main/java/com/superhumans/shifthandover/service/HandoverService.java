@@ -89,9 +89,6 @@ public final class HandoverService {
                     + "incoming_doctor_id, revision, status, created_at) VALUES (?, ?, ?, ?, ?, 1, 'DRAFT', ?)",
                     id, department, date, outgoing, incoming, Timestamp.from(clock.instant()));
             jdbc.update("INSERT INTO handover_revisions (handover_id, revision) VALUES (?, 1)", id);
-            if (includeActiveListPpr(id, 1, department) > 0) {
-                touchContent(id);
-            }
             event(actor, id, 1, "CREATE", null);
             return new Result(id, 0, 1, "DRAFT");
         });
@@ -167,7 +164,6 @@ public final class HandoverService {
                             card.get("inclusion_reason"), card.get("content"), card.get("prescription_list_id"),
                             card.get("prescription_snapshot"), card.get("prescription_list_version"));
                 }
-                includeActiveListPpr(id, revision, row.department());
                 var pendingChanges = jdbc.queryForList("SELECT source_event_id, prescription_list_id, change_type, created_at "
                         + "FROM handover_source_changes WHERE handover_id = ? AND revision = ? AND status = 'PENDING'",
                         id, row.revision());
@@ -456,44 +452,6 @@ public final class HandoverService {
 
     void touchContent(UUID id) {
         jdbc.update("UPDATE handovers SET content_version = content_version + 1, source_attestation_id = NULL WHERE id = ?", id);
-    }
-
-    private int includeActiveListPpr(UUID id, int revision, UUID department) {
-        HandoverPrescriptionDirectory directory = prescriptions.get();
-        if (directory == null) {
-            return 0;
-        }
-        var flags = jdbc.query("SELECT prescription_list_id FROM handover_list_ppr_flags "
-                        + "WHERE department_id = ? AND active = TRUE ORDER BY prescription_list_id",
-                (rs, index) -> rs.getObject(1, UUID.class), department);
-        int included = 0;
-        for (UUID listId : flags) {
-            HandoverPrescriptionDirectory.ListSnapshot list;
-            try {
-                list = directory.load(listId).orElse(null);
-            } catch (RuntimeException unavailable) {
-                throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE",
-                        "Джерело листків лікарських призначень недоступне; передачу не створено.");
-            }
-            if (list == null || "Finished".equals(list.status())) {
-                continue;
-            }
-            Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots "
-                            + "WHERE handover_id = ? AND revision = ? AND prescription_list_id = ?",
-                    Integer.class, id, revision, listId);
-            if (exists != null && exists > 0) {
-                continue;
-            }
-            jdbc.update("INSERT INTO handover_patient_snapshots (id, handover_id, revision, episode_id, "
-                            + "prescription_list_id, patient_id, department_id, hospitalization_id, episode_version, "
-                            + "episode_status, ward, bed, inclusion_reason, content, prescription_snapshot, "
-                            + "prescription_list_version) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, NULL, NULL, 'PPR', '{}', ?, ?)",
-                    UUID.randomUUID(), id, revision, list.id(), list.patientId(), department,
-                    list.hospitalizationId(), list.status(), HandoverPrescriptionSnapshot.encode(list.items()),
-                    list.version());
-            included++;
-        }
-        return included;
     }
 
     Result contentCommand(Actor actor, UUID id, UUID key, int expectedVersion, int revision, String hash,

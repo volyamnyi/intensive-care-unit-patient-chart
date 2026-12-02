@@ -48,6 +48,8 @@ class HandoverRecipientPostgresTest {
         var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
         var users = mock(HandoverUserContext.class);
         var recipients = new HandoverRecipientService(core, jdbc, tx, users);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)", department, java.sql.Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
                 + "VALUES (?, 1, TRUE), (?, 2, FALSE), (?, 3, TRUE), (?, 4, FALSE)", department, department, department, department);
         var outgoing = new HandoverService.Actor(1, "DOCTOR");
@@ -131,7 +133,7 @@ class HandoverRecipientPostgresTest {
             state = core.execute(incoming, state.id(), command(state, "ACCEPT"));
         }
         assertEquals("COMPLETED", core.get(head, state.id()).handover().status());
-        var queries = new HandoverQueryService(core, jdbc, tx, Clock.fixed(Instant.parse("2026-11-27T06:00:00Z"), ZoneOffset.UTC));
+        var queries = new HandoverQueryService(core, jdbc, tx, Clock.fixed(Instant.parse("2026-11-27T07:00:00Z"), ZoneOffset.UTC));
         assertEquals(1, queries.list(head, department, null, null, "COMPLETED", 0, 20).total());
         assertFalse(queries.progress(head, state.id()).dataFreshness().status().equals("CURRENT"));
         // A separate incoming date can have a draft even after this instance is completed.

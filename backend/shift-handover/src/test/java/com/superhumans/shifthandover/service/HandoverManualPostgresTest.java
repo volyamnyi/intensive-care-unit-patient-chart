@@ -83,7 +83,8 @@ class HandoverManualPostgresTest {
         assertEquals(completed, core.execute(incoming, completed.id(), accept));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "UPDATE handover_patient_snapshots SET content = '{}' WHERE id = ?", newCard.id()));
-        assertEquals("Saved", clinical.cards(incoming, completed.id(), 1).getFirst().prescriptionStatus());
+        // Frozen revisions keep their own card snapshot, but the list status is a live read.
+        assertEquals("Updated", clinical.cards(incoming, completed.id(), 1).getFirst().prescriptionStatus());
     }
 
     private HandoverClinicalService.Mutation mutation(HandoverService.Result value) {

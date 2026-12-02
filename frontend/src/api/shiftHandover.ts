@@ -327,10 +327,6 @@ export interface HandoverPrescriptionListOption {
   hospitalizationId: string | null; documentName: string | null; status: string;
   version: number; itemCount: number;
 }
-export interface HandoverListPprEvent {
-  id: string; prescriptionListId: string; departmentId: string; sourceVersion: number;
-  active: boolean; reason: string; actorId: number; recordedAt: string;
-}
 export interface HandoverMutation { requestKey: string; expectedVersion: number; revision: number }
 export interface HandoverAmendment {
   id: string;
@@ -379,8 +375,8 @@ export interface HandoverNotification {
 }
 
 export const shiftHandoverApi = {
-  async capabilities(departmentId: string): Promise<{ departmentId: string; canCreate: boolean; canChangePpr?: boolean }> {
-    return (await client.get<{ departmentId: string; canCreate: boolean; canChangePpr?: boolean }>('/handovers/capabilities', { params: { departmentId } })).data;
+  async capabilities(departmentId: string): Promise<{ departmentId: string; canCreate: boolean }> {
+    return (await client.get<{ departmentId: string; canCreate: boolean }>('/handovers/capabilities', { params: { departmentId } })).data;
   },
   async create(departmentId: string, incomingDate: string, outgoingDoctorId: number, incomingDoctorId: number): Promise<HandoverResult> {
     return (await client.post<HandoverResult>('/handovers', { departmentId, incomingDate, outgoingDoctorId, incomingDoctorId })).data;
@@ -464,15 +460,6 @@ export const shiftHandoverApi = {
   async departmentPrescriptionLists(departmentId: string): Promise<HandoverPrescriptionListOption[]> {
     return (await client.get<HandoverPrescriptionListOption[]>(
       `/handovers/departments/${departmentId}/prescription-lists`)).data;
-  },
-  async listPprHistory(departmentId: string, listId: string): Promise<HandoverListPprEvent[]> {
-    return (await client.get<HandoverListPprEvent[]>(`/handovers/ppr/lists/${listId}/history`,
-      { params: { departmentId } })).data;
-  },
-  async changeListPpr(listId: string, input: {
-    departmentId: string; requestKey: string; expectedSourceVersion: number; active: boolean; reason: string;
-  }): Promise<HandoverListPprEvent> {
-    return (await client.put<HandoverListPprEvent>(`/handovers/ppr/lists/${listId}`, input)).data;
   },
   async attestStatistic(id: string, request: {
     requestKey: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;

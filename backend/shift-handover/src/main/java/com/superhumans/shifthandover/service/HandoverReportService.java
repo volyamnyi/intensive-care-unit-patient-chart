@@ -395,10 +395,10 @@ public final class HandoverReportService {
      private void huddle(Document document, UUID id) {
         document.add(new Paragraph("1.1 ЩОДЕННА 5-ХВИЛИННА НАРАДА").setBold().setFontSize(13));
         document.add(new Paragraph("Показники наради з явним джерелом і часом; невідоме не друкується як нуль."));
-        Long ppr = jdbc.queryForObject("SELECT COUNT(DISTINCT patient_id) FROM handover_list_ppr_flags WHERE department_id = "
+        Long ppr = jdbc.queryForObject("SELECT COUNT(*) FROM patient_ppr_state WHERE department_id = "
                 + "(SELECT department_id FROM handovers WHERE id = ?) AND active = TRUE", Long.class, id);
         metric(document, id, "PPR_ACTIVE_EPISODES", "Пацієнти ППР", "пацієнтів", ppr,
-                "Локальний реєстр ППР листків", null, null);
+                "Локальний реєстр ППР пацієнтів", null, null);
         metric(document, id, "NEW_HOSPITALIZATIONS", "Нові госпіталізації", "подій", null, null, null, null);
         metric(document, id, "DISCHARGES", "Виписки", "подій", null, null, null, null);
         metric(document, id, "ICU_TRANSFERS", "Переведення у ВАІТ", "подій", null, null, null, null);

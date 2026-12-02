@@ -539,7 +539,7 @@ icu-patient-chart/
 │       ├── services/           # AuthContext
 │       ├── layouts/            # Doctor, Nurse, Global layouts
 │       ├── lib/ utils/         # shared helpers (clinicalRanges, errorMessage)
-  │   └── test/               # Vitest tests (147 files)
+  │   └── test/               # Vitest tests (149 files)
 ├── tests/                      # Playwright E2E (113 files, 10 projects)
 │   ├── playwright.config.ts
 │   ├── pages/                  # Page objects (7)
@@ -561,7 +561,7 @@ icu-patient-chart/
 | `mvn -pl app spring-boot:run` | Dev server on `:8085` |
 | `mvn clean package -DskipTests` | Build JAR |
 | `mvn compile` | Compile only |
-| `mvn test` | Run unit tests (255 test files) |
+| `mvn test` | Run unit tests (292 test files) |
 | `mvn verify` | Unit tests + JaCoCo coverage floor (0.50 instruction / 0.40 branch per module) — the CI backend-test gate |
 | `mvn test -Pintegration-test` | Run integration tests (398) — requires Docker/PostgreSQL |
 
@@ -572,7 +572,7 @@ icu-patient-chart/
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | Oxlint |
 | `npx tsc --noEmit` | Type-check without build |
-| `npm t` | Run Vitest tests (1261 across 147 files) |
+| `npm t` | Run Vitest tests (1274 across 149 files) |
 
 #### E2E Tests (`cd tests`)
 | Command | Action |
@@ -599,9 +599,9 @@ icu-patient-chart/
 CI jobs run in parallel when triggered; if any fails, fix and repeat until every check passes.
 
 ### Testing Summary
-- **Backend tests**: 285 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (61) + shift-handover (26) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
+- **Backend tests**: 292 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (64) + shift-handover (30) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
 - **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1261 tests (147 files) — includes responsive + prosthetics + shift-handover suites
+- **Frontend Vitest tests**: 1274 tests (149 files) — includes responsive + prosthetics + shift-handover suites
 - **E2E Playwright tests**: 113 files (556 tests), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 

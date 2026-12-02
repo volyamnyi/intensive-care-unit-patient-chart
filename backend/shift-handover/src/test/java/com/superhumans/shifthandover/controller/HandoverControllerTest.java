@@ -24,7 +24,6 @@ import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverReportService;
 import com.superhumans.shifthandover.service.HandoverPatientPprService;
 import com.superhumans.shifthandover.service.HandoverPprViewService;
-import com.superhumans.shifthandover.service.HandoverListPprService;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -72,7 +71,6 @@ class HandoverControllerTest {
         @Bean HandoverReportService reports() { return mock(HandoverReportService.class); }
         @Bean HandoverPatientPprService patientPpr() { return mock(HandoverPatientPprService.class); }
         @Bean HandoverPprViewService pprView() { return mock(HandoverPprViewService.class); }
-        @Bean HandoverListPprService listPpr() { return mock(HandoverListPprService.class); }
         @Bean HandoverPatientPprController patientPprController(HandoverPatientPprService patientPpr,
                 UserRepository users) {
             return new HandoverPatientPprController(patientPpr, new HandoverUserContext(users));
@@ -81,8 +79,8 @@ class HandoverControllerTest {
                 UserRepository users) {
             return new HandoverPprReadController(pprView, new HandoverUserContext(users));
         }
-        @Bean HandoverListPprController listPprController(HandoverListPprService listPpr, UserRepository users) {
-            return new HandoverListPprController(listPpr, new HandoverUserContext(users));
+        @Bean HandoverListPprController listPprController() {
+            return new HandoverListPprController();
         }
         @Bean HandoverReportController reportController(HandoverReportService reports, UserRepository users) {
             return new HandoverReportController(reports, new HandoverUserContext(users));

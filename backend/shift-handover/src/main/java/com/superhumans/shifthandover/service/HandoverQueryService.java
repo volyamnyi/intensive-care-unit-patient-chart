@@ -36,7 +36,7 @@ public final class HandoverQueryService {
     public record Operations(UUID departmentId, Instant measuredAt, long handovers, long incomplete,
             long pendingSourceChanges, long openTasks, long pendingNotifications, long failedNotifications,
             String clinicalCoverage, String overdueRule) {}
-    public record Capabilities(UUID departmentId, boolean canCreate, boolean canChangePpr) {}
+    public record Capabilities(UUID departmentId, boolean canCreate) {}
     public record AcceptanceBrief(List<String> specialAttentionPatients, List<String> unresolvedProblems,
             List<String> incompleteOrders, List<String> nextShiftTasks, List<String> monitoringPatients,
             List<String> plannedEvacuations) {}
@@ -255,8 +255,7 @@ public final class HandoverQueryService {
             return new Capabilities(departmentId,
                     "ADMINISTRATOR".equals(actor.role())
                             || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), departmentId, false)
-                            || "DOCTOR".equals(actor.role()) && core.member(actor.id(), departmentId, true),
-                    List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role()));
+                            || "DOCTOR".equals(actor.role()) && core.member(actor.id(), departmentId, true));
         });
     }
 

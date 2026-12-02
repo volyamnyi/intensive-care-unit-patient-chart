@@ -1,0 +1,35 @@
+--liquibase formatted sql
+
+--changeset shift-handover:63
+--comment Legacy list-scoped PPR was a test mode; the patient-scoped registry replaced it (owner Р-08/Р-08а, no backup).
+DROP TABLE handover_list_ppr_events;
+DROP TABLE handover_list_ppr_flags;
+--rollback CREATE TABLE handover_list_ppr_flags (
+--rollback     prescription_list_id UUID PRIMARY KEY,
+--rollback     department_id UUID NOT NULL,
+--rollback     patient_id BIGINT NOT NULL,
+--rollback     document_name VARCHAR(500),
+--rollback     list_version INTEGER NOT NULL,
+--rollback     status VARCHAR(32) NOT NULL,
+--rollback     active BOOLEAN,
+--rollback     source_version BIGINT NOT NULL DEFAULT 0,
+--rollback     reason VARCHAR(500),
+--rollback     actor_id BIGINT,
+--rollback     recorded_at TIMESTAMP WITH TIME ZONE,
+--rollback     CHECK (source_version >= 0)
+--rollback );
+--rollback CREATE INDEX handover_list_ppr_department ON handover_list_ppr_flags (department_id, active);
+--rollback CREATE TABLE handover_list_ppr_events (
+--rollback     id UUID PRIMARY KEY,
+--rollback     prescription_list_id UUID NOT NULL REFERENCES handover_list_ppr_flags(prescription_list_id),
+--rollback     department_id UUID NOT NULL,
+--rollback     source_version BIGINT NOT NULL,
+--rollback     active BOOLEAN NOT NULL,
+--rollback     reason VARCHAR(500) NOT NULL CHECK (LENGTH(TRIM(reason)) > 0),
+--rollback     actor_id BIGINT NOT NULL,
+--rollback     request_key UUID NOT NULL,
+--rollback     payload_hash VARCHAR(64) NOT NULL,
+--rollback     recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+--rollback     UNIQUE (prescription_list_id, source_version),
+--rollback     UNIQUE (actor_id, request_key)
+--rollback );
