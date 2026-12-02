@@ -42,6 +42,7 @@ import {
 import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
 import { HandoverCreate } from '@/components/handover/HandoverCreate';
 import { HandoverCalendar } from '@/components/handover/HandoverCalendar';
+import { HandoverPprSummary } from '@/components/handover/HandoverPprSummary';
 import { HandoverNotifications } from '@/components/handover/HandoverNotifications';
 import { HandoverAcceptanceBrief } from '@/components/handover/HandoverAcceptanceBrief';
 import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowEscalations';
@@ -404,6 +405,8 @@ export default function ShiftHandoverPage() {
             onChanged={refresh} />
           <HandoverPatients key={`patients:${result.id}:${result.version}`} handover={result} departmentId={loadedDepartment}
             canReview={progress.allowedActions.includes('REVIEW')} canEdit={progress.allowedActions.includes('EDIT')} onChanged={refresh} />
+          <HandoverPprSummary key={`ppr:${result.id}:${result.revision}`} handoverId={result.id}
+            revision={result.revision} departmentId={loadedDepartment} />
           <HandoverSourcePanel key={`source:${result.id}:${result.version}`} handover={result}
             allowed={progress.allowedActions} onChanged={refresh} />
           {progress.allowedActions.includes('NEXT_SHIFT') && <HandoverNextShift key={`next:${result.id}`}

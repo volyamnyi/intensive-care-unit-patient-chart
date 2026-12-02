@@ -57,6 +57,22 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
             note: 'Synthetic unavailable source coverage' } },
       });
     }
+    if (path === `/api/handovers/${handover}/ppr`) return json({
+      handoverId: handover, revision: 2, departmentId: department, frozen: true,
+      frozenAt: '2026-11-27T07:00:00Z',
+      patients: [{ patientId: 900001, patientName: 'Синтетичний Пацієнт', active: true,
+        comment: 'Синтетичний ППР', version: 1, changedAt: '2026-11-27T07:05:00Z',
+        changedBy: 1, changedByRole: 'DOCTOR' }],
+    });
+    if (path === `/api/handovers/departments/${department}/ppr/900001/history`) return json([{
+      id: 'ppr-event-1', departmentId: department, patientId: 900001, version: 1, eventType: 'SET',
+      oldActive: false, newActive: true, oldComment: null, newComment: 'Старий',
+      actorId: 1, actorRole: 'DOCTOR', occurredAt: '2026-11-27T07:05:00Z',
+    }, {
+      id: 'ppr-event-2', departmentId: department, patientId: 900001, version: 2, eventType: 'EDIT',
+      oldActive: true, newActive: true, oldComment: 'Старий', newComment: 'Новий',
+      actorId: 1, actorRole: 'DOCTOR', occurredAt: '2026-11-27T07:06:00Z',
+    }]);
     if (path === '/api/handovers' && method === 'GET') return json({ items: [], total: 0, page: 0, size: 20 });
     if (path === `/api/handovers/departments/${department}/calendar`) return json({
       departmentId: department, zone: 'Europe/Kyiv', serverNow: '2026-11-27T07:00:00Z',
@@ -239,6 +255,17 @@ test('acceptance asks the blocking question and «Ні» sends no duty mutation'
   expect(mutations[0].path).toBe(`/api/handovers/departments/${department}/duty/2026-11-27/INCOMING/confirmation`);
   expect(mutations[0].body).toMatchObject({ expectedVersion: 0 });
   expect(mutations[0].body.requestKey).toEqual(expect.any(String));
+  expect(unexpected).toEqual([]);
+});
+
+test('handover PPR projection is read-only and keeps frozen old/new history', async ({ page }) => {
+  const { unexpected } = await isolated(page, 'incoming', `/shift-handover?department=${department}`);
+  await expect(page.getByText('ППР пацієнтів у передачі')).toBeVisible();
+  await expect(page.getByText('Стан на момент передавання')).toBeVisible();
+  await expect(page.getByText('Синтетичний ППР')).toBeVisible();
+  await page.getByRole('button', { name: 'Історія', exact: true }).click();
+  await expect(page.getByText('2. Редагування коментаря')).toBeVisible();
+  await expect(page.getByText('«Старий» → «Новий»')).toBeVisible();
   expect(unexpected).toEqual([]);
 });
 

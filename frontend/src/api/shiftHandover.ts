@@ -216,6 +216,26 @@ export interface PatientPprEvent {
 
 export type PatientPprAction = 'SET' | 'EDIT' | 'CLEAR';
 
+export interface HandoverPprPatient {
+  patientId: number;
+  patientName: string | null;
+  active: boolean;
+  comment: string | null;
+  version: number;
+  changedAt: string;
+  changedBy: number;
+  changedByRole: string;
+}
+
+export interface HandoverPprView {
+  handoverId: string;
+  revision: number;
+  departmentId: string;
+  frozen: boolean;
+  frozenAt: string | null;
+  patients: HandoverPprPatient[];
+}
+
 export interface HandoverDutyConfirmation {
   departmentId: string;
   date: string;
@@ -413,6 +433,10 @@ export const shiftHandoverApi = {
   }): Promise<PatientPprState> {
     return (await client.put<PatientPprState>(
       `/handovers/departments/${departmentId}/ppr/${patientId}`, input)).data;
+  },
+  async handoverPpr(handoverId: string, revision?: number): Promise<HandoverPprView> {
+    return (await client.get<HandoverPprView>(`/handovers/${handoverId}/ppr`,
+      { params: revision == null ? undefined : { revision } })).data;
   },
   async registryDepartments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments/registry')).data;

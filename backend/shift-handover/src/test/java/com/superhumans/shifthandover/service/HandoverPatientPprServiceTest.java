@@ -257,6 +257,32 @@ class HandoverPatientPprServiceTest {
                 new HandoverPatientPprService.Change("SET", "   ", 0, UUID.randomUUID()))).status());
     }
 
+    @Test
+    void asOfUsesImmutableEventsAndIgnoresLaterChanges() {
+        Instant setAt = NOW.minusSeconds(300);
+        Instant editAt = NOW.minusSeconds(120);
+        Instant clearAt = NOW.minusSeconds(60);
+        insertEventAt(101, 1, "SET", false, true, null, "Старий", setAt);
+        insertEventAt(101, 2, "EDIT", true, true, "Старий", "Новий", editAt);
+
+        assertEquals(0, service.asOf(doctor, department, List.of(101L), setAt.minusSeconds(1)).size());
+        var atSet = service.asOf(doctor, department, List.of(101L), setAt).getFirst();
+        assertTrue(atSet.active());
+        assertEquals("Старий", atSet.comment());
+        assertEquals(1, atSet.version());
+        var atEdit = service.asOf(doctor, department, List.of(101L), editAt).getFirst();
+        assertEquals("Новий", atEdit.comment());
+        assertEquals(2, atEdit.version());
+
+        insertEventAt(101, 3, "CLEAR", true, false, "Новий", null, clearAt);
+        var atClear = service.asOf(doctor, department, List.of(101L), clearAt).getFirst();
+        assertFalse(atClear.active());
+        assertNull(atClear.comment());
+        assertEquals(3, atClear.version());
+        assertTrue(service.states(doctor, department, List.of(101L)).isEmpty());
+        assertEquals(404, failure(() -> service.asOf(outsider, department, List.of(101L), NOW)).status());
+    }
+
     private void insertState(long patientId, boolean active, String comment, long version) {
         jdbc.update("INSERT INTO patient_ppr_state (department_id, patient_id, active, comment, version, "
                         + "last_actor_id, last_actor_role, last_changed_at) VALUES (?, ?, ?, ?, ?, 1, 'DOCTOR', ?)",
@@ -265,7 +291,17 @@ class HandoverPatientPprServiceTest {
 
     private void insertEvent(long patientId, long version, String type, boolean oldActive, boolean newActive,
             String oldComment, String newComment) {
-        insertEventWithKey(patientId, version, type, oldActive, newActive, oldComment, newComment, UUID.randomUUID());
+        insertEventAt(patientId, version, type, oldActive, newActive, oldComment, newComment, NOW);
+    }
+
+    private void insertEventAt(long patientId, long version, String type, boolean oldActive, boolean newActive,
+            String oldComment, String newComment, Instant occurredAt) {
+        UUID requestKey = UUID.randomUUID();
+        jdbc.update("INSERT INTO patient_ppr_events (id, department_id, patient_id, version, event_type, "
+                        + "old_active, new_active, old_comment, new_comment, actor_id, actor_role, occurred_at, "
+                        + "request_key, payload_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'DOCTOR', ?, ?, ?)",
+                UUID.randomUUID(), department, patientId, version, type, oldActive, newActive, oldComment,
+                newComment, Timestamp.from(occurredAt), requestKey, "hash:" + requestKey);
     }
 
     private void insertEventWithKey(long patientId, long version, String type, boolean oldActive, boolean newActive,

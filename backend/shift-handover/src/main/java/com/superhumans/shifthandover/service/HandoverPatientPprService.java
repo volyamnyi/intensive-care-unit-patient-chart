@@ -12,13 +12,16 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -107,6 +110,40 @@ public final class HandoverPatientPprService {
                             rs.getString(8), rs.getString(9), rs.getLong(10), rs.getString(11),
                             rs.getTimestamp(12).toInstant()),
                     departmentId, patientId));
+        });
+    }
+
+    /** State as of a frozen instant, reconstructed from immutable events and never rewritten. */
+    public List<State> asOf(HandoverService.Actor actor, UUID departmentId, Collection<Long> patientIds,
+            Instant asOf) {
+        requireTarget(actor, departmentId);
+        if (asOf == null) {
+            throw new HandoverFailure(400, "VALIDATION_ERROR", "Потрібен момент зрізу ППР.");
+        }
+        List<Long> ids = validatedIds(patientIds);
+        return tx.execute(status -> {
+            requireAccess(actor, departmentId);
+            if (ids.isEmpty()) {
+                return List.of();
+            }
+            String placeholders = String.join(", ", Collections.nCopies(ids.size(), "?"));
+            List<Object> params = new ArrayList<>();
+            params.add(departmentId);
+            params.add(Timestamp.from(asOf));
+            params.addAll(ids);
+            Map<Long, State> latest = new LinkedHashMap<>();
+            jdbc.query("SELECT department_id, patient_id, version, new_active, new_comment, actor_id, actor_role, "
+                            + "occurred_at FROM patient_ppr_events WHERE department_id = ? AND occurred_at <= ? "
+                            + "AND patient_id IN (" + placeholders + ") ORDER BY patient_id, version",
+                    (RowCallbackHandler) rs -> {
+                        long patientId = rs.getLong("patient_id");
+                        boolean active = rs.getBoolean("new_active");
+                        latest.put(patientId, new State(departmentId, patientId, active,
+                                active ? rs.getString("new_comment") : null, rs.getLong("version"),
+                                rs.getLong("actor_id"), rs.getString("actor_role"),
+                                rs.getTimestamp("occurred_at").toInstant()));
+                    }, params.toArray());
+            return List.copyOf(latest.values());
         });
     }
 

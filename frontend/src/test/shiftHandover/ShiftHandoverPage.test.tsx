@@ -16,7 +16,7 @@ vi.mock('@/api/shiftHandover', () => ({
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
      draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentPrescriptionLists: vi.fn(),
      acceptanceBrief: vi.fn(), noShowEscalations: vi.fn(), acknowledgeNoShowEscalation: vi.fn(),
-     calendar: vi.fn(), confirmDuty: vi.fn(),
+     calendar: vi.fn(), confirmDuty: vi.fn(), handoverPpr: vi.fn(), patientPprHistory: vi.fn(),
   },
 }));
 
@@ -60,6 +60,9 @@ beforeEach(() => {
     managesAssignments: false }]);
   api.departmentPrescriptionLists.mockResolvedValue([]);
   api.calendar.mockResolvedValue(emptyCalendar());
+  api.handoverPpr.mockResolvedValue({
+    handoverId: id, revision: 2, departmentId, frozen: false, frozenAt: null, patients: [],
+  });
   api.acceptanceBrief.mockResolvedValue({
     specialAttentionPatients: [], unresolvedProblems: [], incompleteOrders: [],
     nextShiftTasks: [], monitoringPatients: [], plannedEvacuations: [],

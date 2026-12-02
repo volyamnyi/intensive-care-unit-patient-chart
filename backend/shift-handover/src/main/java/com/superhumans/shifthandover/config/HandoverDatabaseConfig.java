@@ -17,6 +17,7 @@ import com.superhumans.shifthandover.service.HandoverListPprService;
 import com.superhumans.shifthandover.service.HandoverCalendarService;
 import com.superhumans.shifthandover.service.HandoverDutyService;
 import com.superhumans.shifthandover.service.HandoverPatientPprService;
+import com.superhumans.shifthandover.service.HandoverPprViewService;
 import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
@@ -165,6 +166,16 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
         return new HandoverPatientPprService(core, jdbc, new TransactionTemplate(manager), duty, mis,
                 Clock.systemUTC());
+    }
+
+    @Bean
+    public HandoverPprViewService handoverPprViewService(HandoverService core,
+            HandoverPatientPprService ppr,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+        return new HandoverPprViewService(core, ppr, jdbc, new TransactionTemplate(manager),
+                prescriptions::getIfAvailable);
     }
 
     @Bean

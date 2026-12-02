@@ -23,6 +23,7 @@ import com.superhumans.shifthandover.service.HandoverRecipientService;
 import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverReportService;
 import com.superhumans.shifthandover.service.HandoverPatientPprService;
+import com.superhumans.shifthandover.service.HandoverPprViewService;
 import com.superhumans.shifthandover.service.HandoverListPprService;
 import java.util.Optional;
 import java.util.UUID;
@@ -70,10 +71,15 @@ class HandoverControllerTest {
         @Bean HandoverCalendarService calendar() { return mock(HandoverCalendarService.class); }
         @Bean HandoverReportService reports() { return mock(HandoverReportService.class); }
         @Bean HandoverPatientPprService patientPpr() { return mock(HandoverPatientPprService.class); }
+        @Bean HandoverPprViewService pprView() { return mock(HandoverPprViewService.class); }
         @Bean HandoverListPprService listPpr() { return mock(HandoverListPprService.class); }
         @Bean HandoverPatientPprController patientPprController(HandoverPatientPprService patientPpr,
                 UserRepository users) {
             return new HandoverPatientPprController(patientPpr, new HandoverUserContext(users));
+        }
+        @Bean HandoverPprReadController pprReadController(HandoverPprViewService pprView,
+                UserRepository users) {
+            return new HandoverPprReadController(pprView, new HandoverUserContext(users));
         }
         @Bean HandoverListPprController listPprController(HandoverListPprService listPpr, UserRepository users) {
             return new HandoverListPprController(listPpr, new HandoverUserContext(users));
@@ -382,6 +388,23 @@ class HandoverControllerTest {
                         + "\"active\":true,\"reason\":\"legacy\",\"departmentId\":\"" + id + "\"}"))
                 .andExpect(status().isGone())
                 .andExpect(jsonPath("$.code").value("ENDPOINT_REMOVED"));
+    }
+
+    @Test
+    void handoverPprProjectionUsesSessionActorAndReportsFrozenRevision() throws Exception {
+        HandoverPprViewService pprView = context.getBean(HandoverPprViewService.class);
+        when(pprView.view(any(), eq(id), eq(2))).thenReturn(new HandoverPprViewService.View(
+                id, 2, id, true, java.time.Instant.parse("2026-12-01T07:00:00Z"),
+                java.util.List.of(new HandoverPprViewService.Patient(101, "Синтетичний", true,
+                        "Під наглядом", 1, java.time.Instant.parse("2026-12-01T07:05:00Z"), 11, "DOCTOR"))));
+        mvc.perform(get("/api/handovers/" + id + "/ppr").param("revision", "2")
+                .with(user("doctor").roles("DOCTOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.frozen").value(true))
+                .andExpect(jsonPath("$.patients[0].comment").value("Під наглядом"));
+        verify(pprView).view(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id), eq(2));
+        mvc.perform(get("/api/handovers/" + id + "/ppr").param("revision", "2")
+                .with(user("nurse").roles("NURSE"))).andExpect(status().isForbidden());
     }
 
     @Test
