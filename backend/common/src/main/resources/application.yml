@@ -99,6 +99,14 @@ app:
   handover:
     # Opt-in: production must set APP_HANDOVER_ENABLED explicitly.
     enabled: ${APP_HANDOVER_ENABLED:false}
+    # Operational stop for mutations; reads and history stay available.
+    writes-enabled: ${APP_HANDOVER_WRITES_ENABLED:true}
+    calendar:
+      # Planning horizon ahead of the current shift date (not a clinical rule).
+      horizon-days: ${APP_HANDOVER_CALENDAR_HORIZON_DAYS:14}
+      # Days generated backwards to recover from downtime or a stopped scheduler.
+      catch-up-days: ${APP_HANDOVER_CALENDAR_CATCH_UP_DAYS:7}
+      cron: ${APP_HANDOVER_CALENDAR_CRON:0 5 * * * *}
     datasource:
       # HikariConfig binds jdbcUrl from kebab-case jdbc-url, not url.
       jdbc-url: ${APP_HANDOVER_DATASOURCE_URL:jdbc:postgresql://localhost:5432/my_fullstack_handover}

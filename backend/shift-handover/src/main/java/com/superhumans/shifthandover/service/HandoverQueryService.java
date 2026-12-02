@@ -77,7 +77,7 @@ public final class HandoverQueryService {
         this.users = users;
     }
 
-    /** Empty means no handover in the current 08:00 Europe/Kyiv shift, not permission to create one. */
+    /** Empty means no handover in the current 09:00 Europe/Kyiv shift, not permission to create one. */
     public Optional<CurrentHandover> current(HandoverService.Actor actor, UUID departmentId) {
         if (departmentId == null) {
             throw failure(400, "VALIDATION_ERROR", "Вкажіть відділення.");

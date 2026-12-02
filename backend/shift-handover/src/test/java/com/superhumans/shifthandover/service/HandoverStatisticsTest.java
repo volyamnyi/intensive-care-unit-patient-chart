@@ -67,8 +67,8 @@ class HandoverStatisticsTest {
         var summary = service.summary(actor, handover);
         assertEquals(department, summary.departmentId());
         assertEquals(NOW, summary.measuredAt());
-        assertEquals(Instant.parse("2026-11-27T06:00:00Z"), summary.outgoingStart());
-        assertEquals(Instant.parse("2026-11-28T06:00:00Z"), summary.outgoingEnd());
+        assertEquals(Instant.parse("2026-11-27T07:00:00Z"), summary.outgoingStart());
+        assertEquals(Instant.parse("2026-11-28T07:00:00Z"), summary.outgoingEnd());
         assertEquals(java.util.List.of("PPR_ACTIVE_EPISODES", "NEW_HOSPITALIZATIONS", "DISCHARGES",
                 "ICU_TRANSFERS", "ACTIVE_INPATIENT_EPISODES", "ICU_PATIENTS", "TEMPERATURE_OUT_OF_RANGE",
                 "BP_OUT_OF_RANGE", "PAIN_OUT_OF_RANGE", "OTHER_ATTENTION"),

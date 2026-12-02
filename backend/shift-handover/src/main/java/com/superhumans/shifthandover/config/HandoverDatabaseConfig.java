@@ -14,6 +14,8 @@ import com.superhumans.shifthandover.service.HandoverReportService;
 import com.superhumans.shifthandover.service.HandoverSourceChangeService;
 import com.superhumans.shifthandover.service.HandoverMaterialityService;
 import com.superhumans.shifthandover.service.HandoverListPprService;
+import com.superhumans.shifthandover.service.HandoverCalendarService;
+import com.superhumans.shifthandover.service.HandoverDutyService;
 import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
@@ -27,6 +29,7 @@ import com.superhumans.shifthandover.service.UnconfiguredHandoverNotificationTra
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.repository.core.UserRepository;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -152,6 +155,25 @@ public class HandoverDatabaseConfig {
             UserRepository users) {
         return new HandoverQueryService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
                 prescriptions::getIfAvailable, users);
+    }
+
+    @Bean
+    public HandoverDutyService handoverDutyService(HandoverService core,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
+        return new HandoverDutyService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+    }
+
+    @Bean
+    public HandoverCalendarService handoverCalendarService(HandoverService core,
+            HandoverQueryService queries,
+            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            UserRepository users,
+            @Value("${app.handover.calendar.horizon-days:14}") int horizonDays,
+            @Value("${app.handover.calendar.catch-up-days:7}") int catchUpDays) {
+        return new HandoverCalendarService(core, queries, jdbc, new TransactionTemplate(manager),
+                Clock.systemUTC(), users, horizonDays, catchUpDays);
     }
 
     @Bean

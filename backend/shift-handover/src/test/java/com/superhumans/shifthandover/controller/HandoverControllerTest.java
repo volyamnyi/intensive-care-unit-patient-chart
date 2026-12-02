@@ -18,6 +18,7 @@ import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverClinicalService;
 import com.superhumans.shifthandover.service.HandoverAmendmentService;
+import com.superhumans.shifthandover.service.HandoverCalendarService;
 import com.superhumans.shifthandover.service.HandoverRecipientService;
 import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverReportService;
@@ -64,12 +65,14 @@ class HandoverControllerTest {
         @Bean HandoverAmendmentService amendments() { return mock(HandoverAmendmentService.class); }
         @Bean HandoverRecipientService recipients() { return mock(HandoverRecipientService.class); }
         @Bean HandoverQueryService query() { return mock(HandoverQueryService.class); }
+        @Bean HandoverCalendarService calendar() { return mock(HandoverCalendarService.class); }
         @Bean HandoverReportService reports() { return mock(HandoverReportService.class); }
         @Bean HandoverReportController reportController(HandoverReportService reports, UserRepository users) {
             return new HandoverReportController(reports, new HandoverUserContext(users));
         }
-        @Bean HandoverQueryController queryController(HandoverQueryService query, UserRepository users) {
-            return new HandoverQueryController(query, new HandoverUserContext(users));
+        @Bean HandoverQueryController queryController(HandoverQueryService query, HandoverCalendarService calendar,
+                UserRepository users) {
+            return new HandoverQueryController(query, calendar, new HandoverUserContext(users));
         }
         @Bean HandoverRecipientController recipientController(HandoverRecipientService recipients, UserRepository users) {
             return new HandoverRecipientController(recipients, new HandoverUserContext(users));
@@ -312,6 +315,29 @@ class HandoverControllerTest {
         mvc.perform(get("/api/handovers/" + id + "/progress").with(user("nurse").roles("NURSE")))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(context.getBean(HandoverQueryService.class));
+    }
+
+    @Test
+    void calendarIsReadOnlyScopedAndRejectsNurse() throws Exception {
+        HandoverCalendarService calendarService = context.getBean(HandoverCalendarService.class);
+        when(calendarService.calendar(any(), eq(id), any(), any())).thenReturn(
+                new HandoverCalendarService.Calendar(id, "Europe/Kyiv",
+                        java.time.Instant.parse("2026-11-27T06:00:00Z"),
+                        java.time.LocalDate.of(2026, 11, 30),
+                        java.time.Instant.parse("2026-12-01T07:00:00Z"),
+                        java.time.LocalDate.of(2026, 11, 30), java.time.LocalDate.of(2026, 12, 01),
+                        java.util.List.of()));
+        mvc.perform(get("/api/handovers/departments/" + id + "/calendar")
+                .with(user("doctor").roles("DOCTOR"))
+                .param("from", "2026-11-30").param("to", "2026-12-01"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.zone").value("Europe/Kyiv"))
+                .andExpect(jsonPath("$.days.length()").value(0));
+        verify(calendarService).calendar(eq(new HandoverService.Actor(11, "DOCTOR")), eq(id),
+                eq(java.time.LocalDate.of(2026, 11, 30)), eq(java.time.LocalDate.of(2026, 12, 1)));
+        mvc.perform(get("/api/handovers/departments/" + id + "/calendar")
+                .with(user("nurse").roles("NURSE"))
+                .param("from", "2026-11-30").param("to", "2026-12-01")).andExpect(status().isForbidden());
     }
 
     @Test

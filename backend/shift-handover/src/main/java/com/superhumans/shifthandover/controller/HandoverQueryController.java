@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.controller;
 
+import com.superhumans.shifthandover.service.HandoverCalendarService;
 import com.superhumans.shifthandover.service.HandoverQueryService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import java.time.LocalDate;
@@ -21,11 +22,22 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
 public class HandoverQueryController {
     private final HandoverQueryService service;
+    private final HandoverCalendarService calendar;
     private final HandoverUserContext users;
 
-    public HandoverQueryController(HandoverQueryService service, HandoverUserContext users) {
+    public HandoverQueryController(HandoverQueryService service, HandoverCalendarService calendar,
+            HandoverUserContext users) {
         this.service = service;
+        this.calendar = calendar;
         this.users = users;
+    }
+
+    /** Read-only date range; empty days are returned as unavailable cells and never created. */
+    @GetMapping("/departments/{id}/calendar")
+    public HandoverCalendarService.Calendar calendar(Authentication auth, @PathVariable UUID id,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return calendar.calendar(users.actor(auth), id, from, to);
     }
 
     @GetMapping("/current")

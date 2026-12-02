@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.controller;
 
+import com.superhumans.shifthandover.service.HandoverCalendarService;
 import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.service.PermissionService;
@@ -22,12 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR','NURSE') or @permissionService.has('MODULE_HANDOVER_ACCESS')")
 public class HandoverDepartmentController {
     private final HandoverDepartmentService service;
+    private final HandoverCalendarService calendar;
     private final HandoverUserContext users;
     private final PermissionService permissionService;
 
-    public HandoverDepartmentController(HandoverDepartmentService service, HandoverUserContext users,
-            PermissionService permissionService) {
+    public HandoverDepartmentController(HandoverDepartmentService service, HandoverCalendarService calendar,
+            HandoverUserContext users, PermissionService permissionService) {
         this.service = service;
+        this.calendar = calendar;
         this.users = users;
         this.permissionService = permissionService;
     }
@@ -48,6 +51,10 @@ public class HandoverDepartmentController {
     @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_DEPARTMENT_MANAGE')")
     public HandoverDepartmentService.NameView rename(Authentication authentication,
             @PathVariable UUID departmentId, @RequestBody HandoverDepartmentService.NameInput input) {
-        return service.rename(users.administratorOrPermission(authentication, "HANDOVER_DEPARTMENT_MANAGE"), departmentId, input);
+        var view = service.rename(users.administratorOrPermission(authentication, "HANDOVER_DEPARTMENT_MANAGE"),
+                departmentId, input);
+        // A newly registered department gets its operational calendar window immediately.
+        calendar.ensureRegisteredDepartment(view.departmentId());
+        return view;
     }
 }

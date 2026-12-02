@@ -76,6 +76,8 @@ public final class HandoverService {
             if (!member(outgoing, department, false) || !member(incoming, department, false)) {
                 throw failure(422, "BUSINESS_RULE", "Лікарі мають бути призначені до відділення.");
             }
+            // The date key exists independently of the draft: an empty day is never a handover.
+            ensureDayRow(department, date);
             // A department/date uniqueness constraint is the concurrent-create backstop.
             var existing = jdbc.query("SELECT id FROM handovers WHERE department_id = ? AND incoming_date = ?",
                     (rs, index) -> rs.getObject(1, UUID.class), department, date);
@@ -93,6 +95,24 @@ public final class HandoverService {
             event(actor, id, 1, "CREATE", null);
             return new Result(id, 0, 1, "DRAFT");
         });
+    }
+
+    /**
+     * Calendar keys are generated ahead of time; a manual creation reuses the same key.
+     * A concurrent scheduler is settled by the primary key, never by a second row.
+     */
+    private void ensureDayRow(UUID department, LocalDate date) {
+        Integer present = jdbc.queryForObject("SELECT COUNT(*) FROM handover_days "
+                + "WHERE department_id = ? AND incoming_date = ?", Integer.class, department, date);
+        if (present != null && present > 0) {
+            return;
+        }
+        try {
+            jdbc.update("INSERT INTO handover_days (department_id, incoming_date) VALUES (?, ?)",
+                    department, date);
+        } catch (org.springframework.dao.DuplicateKeyException concurrent) {
+            // Another writer created the same key in its own transaction; the day exists.
+        }
     }
 
     public View get(Actor actor, UUID id) {

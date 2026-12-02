@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
     HandoverQueryController.class, HandoverReportController.class, HandoverSourceEventController.class, HandoverTaskController.class,
     HandoverNextShiftController.class, HandoverNotificationController.class, HandoverSourceChangeController.class,
     HandoverMaterialityController.class, HandoverStatisticsController.class,
-    HandoverDepartmentController.class, HandoverDirectoryController.class})
+    HandoverDepartmentController.class, HandoverDirectoryController.class, HandoverDutyController.class})
 public class HandoverExceptionHandler {
     public record Failure(String code, String message, String correlationId) {}
 

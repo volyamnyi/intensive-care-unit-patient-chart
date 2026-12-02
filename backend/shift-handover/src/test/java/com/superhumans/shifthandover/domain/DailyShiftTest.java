@@ -3,7 +3,9 @@ package com.superhumans.shifthandover.domain;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import org.junit.jupiter.api.Test;
 
 class DailyShiftTest {
@@ -15,6 +17,25 @@ class DailyShiftTest {
                 new DailyShift(LocalDate.of(2026, 10, 24)).end()).toHours());
         var ordinary = new DailyShift(LocalDate.of(2026, 11, 27));
         assertEquals(24, Duration.between(ordinary.start(), ordinary.end()).toHours());
+    }
+
+    @Test
+    void shiftStartsAtNineLocalAndConfirmationWindowIsThirtyMinutesEitherSide() {
+        var shift = new DailyShift(LocalDate.of(2026, 11, 27));
+        assertEquals(LocalTime.of(9, 0), shift.start().atZone(DailyShift.ZONE).toLocalTime());
+        Instant opens = shift.confirmationOpensAt();
+        Instant closes = shift.confirmationClosesAt();
+        assertEquals(Duration.ofMinutes(30), Duration.between(opens, shift.start()));
+        assertEquals(Duration.ofMinutes(30), Duration.between(shift.start(), closes));
+        assertTrue(shift.acceptsConfirmationAt(opens));
+        assertTrue(shift.acceptsConfirmationAt(shift.start()));
+        assertTrue(shift.acceptsConfirmationAt(closes));
+        assertFalse(shift.acceptsConfirmationAt(opens.minusNanos(1)));
+        assertFalse(shift.acceptsConfirmationAt(closes.plusNanos(1)));
+        assertEquals(new DailyShift(LocalDate.of(2026, 11, 27)),
+                DailyShift.containing(Instant.parse("2026-11-27T07:00:00Z")));
+        assertEquals(new DailyShift(LocalDate.of(2026, 11, 26)),
+                DailyShift.containing(Instant.parse("2026-11-27T06:59:59Z")));
     }
 
     @Test
