@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { shiftHandoverApi, type CurrentHandover } from '@/api/shiftHandover';
+import { shiftHandoverApi, type CurrentHandover, type HandoverCalendar as CalendarResponse } from '@/api/shiftHandover';
 import ShiftHandoverPage from '@/pages/shiftHandover/ShiftHandoverPage';
 
 vi.mock('@/lib/printPdf', () => ({ printPdfBlob: vi.fn().mockResolvedValue(undefined) }));
@@ -16,12 +16,20 @@ vi.mock('@/api/shiftHandover', () => ({
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
      draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentPrescriptionLists: vi.fn(),
      acceptanceBrief: vi.fn(), noShowEscalations: vi.fn(), acknowledgeNoShowEscalation: vi.fn(),
+     calendar: vi.fn(), confirmDuty: vi.fn(),
   },
 }));
 
 const api = vi.mocked(shiftHandoverApi);
 const id = '11111111-1111-4111-8111-111111111111';
 const departmentId = '22222222-2222-4222-8222-222222222222';
+
+function emptyCalendar(): CalendarResponse {
+  return {
+    departmentId, zone: 'Europe/Kyiv', serverNow: '2026-12-01T07:00:00Z', currentDate: '2026-12-01',
+    nextBoundary: '2026-12-02T07:00:00Z', from: '2026-11-30', to: '2026-12-08', days: [],
+  };
+}
 
 function current(status = 'AWAITING_ACCEPTANCE'): CurrentHandover {
   return {
@@ -51,6 +59,7 @@ beforeEach(() => {
   api.departmentDoctors.mockResolvedValue([{ userId: 2, login: 'incoming', fullName: 'Incoming Doctor',
     managesAssignments: false }]);
   api.departmentPrescriptionLists.mockResolvedValue([]);
+  api.calendar.mockResolvedValue(emptyCalendar());
   api.acceptanceBrief.mockResolvedValue({
     specialAttentionPatients: [], unresolvedProblems: [], incompleteOrders: [],
     nextShiftTasks: [], monitoringPatients: [], plannedEvacuations: [],

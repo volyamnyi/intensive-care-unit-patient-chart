@@ -141,6 +141,60 @@ export interface HandoverArchiveFilters {
   patientId?: number;
   prescriptionListId?: string;
 }
+export interface HandoverCalendarSide {
+  assignedDoctorId: number;
+  assignedDoctorName: string | null;
+  confirmedActorId: number | null;
+  confirmedActorName: string | null;
+  confirmedAt: string | null;
+  active: boolean;
+  version: number;
+  canConfirm: boolean;
+  blockedReason: string | null;
+}
+
+export interface HandoverCalendarDay {
+  date: string;
+  startAt: string;
+  endAt: string;
+  handoverId: string | null;
+  revision: number | null;
+  version: number | null;
+  assignmentEpoch: number | null;
+  status: string | null;
+  outgoing: HandoverCalendarSide | null;
+  incoming: HandoverCalendarSide | null;
+  allowedActions: string[];
+  blockingReasons: BlockingReason[];
+}
+
+export interface HandoverCalendar {
+  departmentId: string;
+  zone: string;
+  serverNow: string;
+  currentDate: string;
+  nextBoundary: string;
+  from: string;
+  to: string;
+  days: HandoverCalendarDay[];
+}
+
+export type HandoverDutySide = 'OUTGOING' | 'INCOMING';
+
+export interface HandoverDutyConfirmation {
+  departmentId: string;
+  date: string;
+  side: HandoverDutySide | string;
+  actorId: number;
+  actorRole: string;
+  confirmedAt: string;
+  version: number;
+  active: boolean;
+  correctedBy: number | null;
+  correctedAt: string | null;
+  correctionReason: string | null;
+}
+
 export interface HandoverOperations {
   departmentId: string; measuredAt: string; handovers: number; incomplete: number;
   pendingSourceChanges: number; openTasks: number; pendingNotifications: number; failedNotifications: number;
@@ -300,6 +354,15 @@ export const shiftHandoverApi = {
   },
   async departments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments')).data;
+  },
+  async calendar(departmentId: string, from: string, to: string, signal?: AbortSignal): Promise<HandoverCalendar> {
+    return (await client.get<HandoverCalendar>(`/handovers/departments/${departmentId}/calendar`,
+      { params: { from, to }, signal })).data;
+  },
+  async confirmDuty(departmentId: string, date: string, side: HandoverDutySide,
+    input: { requestKey: string; expectedVersion: number }): Promise<HandoverDutyConfirmation> {
+    return (await client.post<HandoverDutyConfirmation>(
+      `/handovers/departments/${departmentId}/duty/${date}/${side}/confirmation`, input)).data;
   },
   async registryDepartments(): Promise<HandoverDepartmentOption[]> {
     return (await client.get<HandoverDepartmentOption[]>('/handovers/departments/registry')).data;

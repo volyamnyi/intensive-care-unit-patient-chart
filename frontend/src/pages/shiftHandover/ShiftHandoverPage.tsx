@@ -42,6 +42,7 @@ import {
 import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
 import { HandoverCreate } from '@/components/handover/HandoverCreate';
 import { HandoverPpr } from '@/components/handover/HandoverPpr';
+import { HandoverCalendar } from '@/components/handover/HandoverCalendar';
 import { HandoverNotifications } from '@/components/handover/HandoverNotifications';
 import { HandoverAcceptanceBrief } from '@/components/handover/HandoverAcceptanceBrief';
 import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowEscalations';
@@ -307,7 +308,7 @@ export default function ShiftHandoverPage() {
       <div className="mb-5">
         <h1 className="text-2xl font-semibold">Передача зміни</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Робоча сторінка поточної зміни 08:00–08:00 · Europe/Kyiv. Без автоматичного створення чи підтвердження.
+          Робоча сторінка поточної зміни 09:00–09:00 · Europe/Kyiv. Без автоматичного створення чи підтвердження.
         </p>
       </div>
 
@@ -340,6 +341,8 @@ export default function ShiftHandoverPage() {
             aria-label="Відкрити оригінальну пам’ятку окремо, лише для читання">Оригінальна пам’ятка окремо</a>
         </CardContent>
       </Card>
+
+      {department && <HandoverCalendar key={`calendar:${department}`} departmentId={department} />}
 
       {error && <Alert variant="destructive" className="mb-5"><AlertTitle>Помилка</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <Alert className="mb-5" role="status"><AlertTitle>Збережено</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert>}

@@ -5,7 +5,7 @@ const department = '10000000-0000-4000-8000-000000000001';
 const handover = '20000000-0000-4000-8000-000000000001';
 const snapshot = '30000000-0000-4000-8000-000000000001';
 
-async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 'memo' = 'incoming',
+async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 'memo' | 'duty' = 'incoming',
     path = '/shift-handover') {
   const unexpected: string[] = [];
   const mutations: { path: string; body: Record<string, unknown> }[] = [];
@@ -58,6 +58,32 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
       });
     }
     if (path === '/api/handovers' && method === 'GET') return json({ items: [], total: 0, page: 0, size: 20 });
+    if (path === `/api/handovers/departments/${department}/calendar`) return json({
+      departmentId: department, zone: 'Europe/Kyiv', serverNow: '2026-11-27T07:00:00Z',
+      currentDate: '2026-11-27', nextBoundary: '2026-11-28T07:00:00Z',
+      from: '2026-11-26', to: '2026-12-04',
+      days: [{
+        date: '2026-11-27', startAt: '2026-11-27T07:00:00Z', endAt: '2026-11-28T07:00:00Z',
+        handoverId: handover, revision: 2, version: 7, assignmentEpoch: 0, status: 'AWAITING_ACCEPTANCE',
+        outgoing: { assignedDoctorId: 1, assignedDoctorName: 'Synthetic outgoing', confirmedActorId: 1,
+          confirmedActorName: 'Synthetic outgoing', confirmedAt: '2026-11-27T07:05:00Z', active: true,
+          version: 1, canConfirm: false, blockedReason: 'NOT_ASSIGNED' },
+        incoming: mode === 'duty'
+          ? { assignedDoctorId: 2, assignedDoctorName: 'Synthetic test doctor', confirmedActorId: null,
+            confirmedActorName: null, confirmedAt: null, active: false, version: 0, canConfirm: true,
+            blockedReason: null }
+          : { assignedDoctorId: 2, assignedDoctorName: 'Synthetic test doctor', confirmedActorId: null,
+            confirmedActorName: null, confirmedAt: null, active: false, version: 0, canConfirm: false,
+            blockedReason: 'WINDOW_CLOSED' },
+        allowedActions: [], blockingReasons: [],
+      }],
+    });
+    if (path.endsWith('/confirmation') && path.includes('/duty/') && method === 'POST') {
+      mutations.push({ path, body: route.request().postDataJSON() });
+      return json({ departmentId: department, date: '2026-11-27', side: 'INCOMING', actorId: 2,
+        actorRole: 'DOCTOR', confirmedAt: '2026-11-27T07:10:00Z', version: 1, active: true,
+        correctedBy: null, correctedAt: null, correctionReason: null });
+    }
     if (path.endsWith('/amendments') || path.endsWith('/reports')) return json({ items: [], total: 0, page: 0, size: 20 });
     if (path.endsWith('/acceptance-brief')) return json(mode === 'memo' ? {
       specialAttentionPatients: ['Пацієнт № 900001'],
@@ -193,6 +219,26 @@ test('mobile view preserves read controls and has no document-level overflow', a
   await expect(page.getByRole('button', { name: 'Зафіксувати неприбуття' })).toBeVisible();
   const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
+  expect(unexpected).toEqual([]);
+});
+
+test('acceptance asks the blocking question and «Ні» sends no duty mutation', async ({ page }) => {
+  const { unexpected, mutations } = await isolated(page, 'duty');
+  await expect(page.getByTestId('duty-cell-INCOMING-2026-11-27')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Зміну здав' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Зміну прийняв' })).toBeVisible();
+  await page.getByRole('button', { name: 'Підтвердити приймання', exact: true }).click();
+  await expect(page.getByText('Чи сьогодні точно Ви чергуєте?', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Ні', exact: true }).click();
+  await expect(page.getByText('Чи сьогодні точно Ви чергуєте?', { exact: true })).toHaveCount(0);
+  expect(mutations).toHaveLength(0);
+
+  await page.getByRole('button', { name: 'Підтвердити приймання', exact: true }).click();
+  await page.getByRole('button', { name: 'Так', exact: true }).click();
+  await expect.poll(() => mutations.length).toBe(1);
+  expect(mutations[0].path).toBe(`/api/handovers/departments/${department}/duty/2026-11-27/INCOMING/confirmation`);
+  expect(mutations[0].body).toMatchObject({ expectedVersion: 0 });
+  expect(mutations[0].body.requestKey).toEqual(expect.any(String));
   expect(unexpected).toEqual([]);
 });
 
