@@ -128,6 +128,7 @@ class HandoverCalendarServiceTest {
     @Test
     void accountsWithTestInTheirIdentityConfirmOutsideTheWindow() {
         current = core.create(outgoing, department, TODAY, 1, 2);
+        jdbc.update("DELETE FROM handover_department_members WHERE department_id = ? AND user_id = 1", department);
         var nightClock = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC);
         var users = org.mockito.Mockito.mock(com.superhumans.repository.core.UserRepository.class);
         org.mockito.Mockito.when(users.findById(1L)).thenReturn(java.util.Optional.of(

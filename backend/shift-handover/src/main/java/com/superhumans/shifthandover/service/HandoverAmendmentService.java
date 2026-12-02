@@ -99,10 +99,8 @@ public final class HandoverAmendmentService {
                     state(amendment, "SUBMITTED");
                     if (!("ADMINISTRATOR".equals(actor.role())
                             || "HEAD_OF_DEPARTMENT".equals(actor.role()) && actor.id() != amendment.authorId()
-                                    && core.member(actor.id(), row.department(), false)
                             || "DOCTOR".equals(actor.role()) && actor.id() == amendment.responsibleDoctorId()
-                                    && actor.id() != amendment.authorId()
-                                    && core.member(actor.id(), row.department(), false))) {
+                                    && actor.id() != amendment.authorId())) {
                         throw failure(403, "FORBIDDEN", "Доповнення підтверджує призначений відповідальний лікар.");
                     }
                     updated(jdbc.update("UPDATE handover_amendments SET status = 'ACKNOWLEDGED', acknowledged_by = ?, "
@@ -118,7 +116,6 @@ public final class HandoverAmendmentService {
                 input.responsibleDoctorId(), input.reason()), "AMENDMENT_ASSIGN", input.reason(), row -> {
                     if (!("ADMINISTRATOR".equals(actor.role())
                             || "HEAD_OF_DEPARTMENT".equals(actor.role())
-                                    && core.member(actor.id(), row.department(), false)
                             || "DOCTOR".equals(actor.role())
                                     && core.member(actor.id(), row.department(), true))) {
                         throw failure(403, "FORBIDDEN", "Немає повноважень призначати відповідального.");
@@ -128,10 +125,10 @@ public final class HandoverAmendmentService {
                         throw failure(422, "DOCUMENT_LOCKED", "Підтверджене доповнення незмінне.");
                     }
                     users.requireDoctor(input.responsibleDoctorId());
-                    if (input.responsibleDoctorId() == amendment.authorId()
-                            || !core.member(input.responsibleDoctorId(), row.department(), false)) {
+                    if (input.responsibleDoctorId() == amendment.authorId()) {
                         throw failure(422, "BUSINESS_RULE", "Вкажіть іншого чинного лікаря цього відділення.");
                     }
+                    core.ensureMember(row.department(), input.responsibleDoctorId());
                     updated(jdbc.update("UPDATE handover_amendments SET responsible_doctor_id = ?, version = version + 1 "
                             + "WHERE id = ? AND version = ?", input.responsibleDoctorId(), id, input.expectedVersion()));
                     return new Changed(new Result(id, amendment.version() + 1, amendment.status()),
@@ -234,7 +231,7 @@ public final class HandoverAmendmentService {
         if ("ADMINISTRATOR".equals(actor.role())) {
             return;
         }
-        if ("HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), row.department(), false)) {
+        if ("HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return;
         }
         if (actor.id() == authorId && "DOCTOR".equals(actor.role())) {

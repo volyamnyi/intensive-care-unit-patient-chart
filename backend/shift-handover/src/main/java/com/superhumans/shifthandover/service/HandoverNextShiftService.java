@@ -40,7 +40,6 @@ public final class HandoverNextShiftService {
             core.access(actor, original);
             if (!("ADMINISTRATOR".equals(actor.role())
                     || "HEAD_OF_DEPARTMENT".equals(actor.role())
-                            && core.member(actor.id(), original.department(), false)
                     || "DOCTOR".equals(actor.role())
                             && core.member(actor.id(), original.department(), true))) {
                 throw new HandoverFailure(403, "FORBIDDEN", "Потрібне право призначення.");

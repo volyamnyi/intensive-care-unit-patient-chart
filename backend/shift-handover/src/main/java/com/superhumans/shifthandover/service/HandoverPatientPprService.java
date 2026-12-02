@@ -229,7 +229,7 @@ public final class HandoverPatientPprService {
         if (!"DOCTOR".equals(actor.role())) {
             return ROLE_BLOCKED;
         }
-        if (!core.member(actor.id(), departmentId, false)) {
+        if (!core.member(actor.id(), departmentId, false) && !core.assigned(actor.id(), departmentId)) {
             return NOT_MEMBER;
         }
         if (duty == null || !duty.personallyAccepted(actor, departmentId, now)) {
@@ -388,7 +388,8 @@ public final class HandoverPatientPprService {
         if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return;
         }
-        if ("DOCTOR".equals(actor.role()) && core.member(actor.id(), departmentId, false)) {
+        if ("DOCTOR".equals(actor.role())
+                && (core.member(actor.id(), departmentId, false) || core.assigned(actor.id(), departmentId))) {
             return;
         }
         throw new HandoverFailure(404, "NOT_FOUND", "Відділення недоступне.");

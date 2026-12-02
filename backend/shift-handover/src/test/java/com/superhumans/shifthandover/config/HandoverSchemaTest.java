@@ -16,7 +16,9 @@ import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -35,7 +37,20 @@ class HandoverSchemaTest {
         migration.afterPropertiesSet();
         migration.afterPropertiesSet();
         JdbcTemplate jdbc = new JdbcTemplate(connection);
-        assertEquals(51, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        assertEquals(52, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        UUID bootstrapDepartment = UUID.randomUUID();
+        jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, "
+                        + "incoming_doctor_id, revision, version, status, created_at) VALUES "
+                        + "(?, ?, DATE '2026-12-01', 1, 2, 1, 0, 'DRAFT', CURRENT_TIMESTAMP), "
+                        + "(?, ?, DATE '2026-12-02', 1, 2, 1, 0, 'DRAFT', CURRENT_TIMESTAMP)",
+                UUID.randomUUID(), bootstrapDepartment, UUID.randomUUID(), bootstrapDepartment);
+        var bootstrap = new ClassPathResource("db/handover/023-handover-bootstrap.sql");
+        ScriptUtils.executeSqlScript(connection.getConnection(), bootstrap);
+        ScriptUtils.executeSqlScript(connection.getConnection(), bootstrap);
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members "
+                + "WHERE department_id = ?", Integer.class, bootstrapDepartment));
+        assertTrue(jdbc.queryForObject("SELECT manages_assignments FROM handover_department_members "
+                + "WHERE department_id = ? AND user_id = 1", Boolean.class, bootstrapDepartment));
         TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(connection));
         UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(Instant.parse("2026-11-27T06:00:00Z"));

@@ -80,16 +80,15 @@ public final class HandoverRecipientService {
                     awaiting(row);
                     boolean mayAssign = "ADMINISTRATOR".equals(actor.role())
                             || "HEAD_OF_DEPARTMENT".equals(actor.role())
-                                    && core.member(actor.id(), row.department(), false)
                             || "DOCTOR".equals(actor.role()) && core.member(actor.id(), row.department(), true);
                     if (!mayAssign) {
                         throw failure(403, "FORBIDDEN", "Немає повноважень перепризначати приймача.");
                     }
                     users.requireDoctor(input.doctorId());
-                    if (input.doctorId() == row.outgoing() || input.doctorId() == row.incoming()
-                            || !core.member(input.doctorId(), row.department(), false)) {
+                    if (input.doctorId() == row.outgoing() || input.doctorId() == row.incoming()) {
                         throw failure(422, "BUSINESS_RULE", "Оберіть іншого чинного лікаря цього відділення.");
                     }
+                    core.ensureMember(row.department(), input.doctorId());
                     jdbc.update("UPDATE handovers SET current_incoming_doctor_id = ?, "
                             + "assignment_epoch = assignment_epoch + 1, no_show = FALSE WHERE id = ?", input.doctorId(), id);
                     return false;
@@ -164,7 +163,7 @@ public final class HandoverRecipientService {
                 throw failure(404, "NOT_FOUND", "Ескалацію не знайдено.");
             }
             boolean allowed = "ADMINISTRATOR".equals(actor.role())
-                    || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), row.department(), false)
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role())
                     || target.getFirst().recipientUserId() == actor.id();
             if (!allowed) {
                 throw failure(403, "FORBIDDEN", "Підтвердити ескалацію може завідувач або адресат.");

@@ -82,6 +82,12 @@ public final class HandoverDepartmentService {
                 rs -> {
                     lastHandover.put(rs.getObject(1, UUID.class), rs.getDate(2).toLocalDate());
                 });
+        java.util.Set<UUID> assignedDepartments = new java.util.HashSet<>();
+        jdbc.query("SELECT DISTINCT department_id FROM handovers WHERE outgoing_doctor_id = ? "
+                        + "OR COALESCE(current_incoming_doctor_id, incoming_doctor_id) = ?",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    assignedDepartments.add(rs.getObject(1, UUID.class));
+                }, actor.id(), actor.id());
         var rows = jdbc.query("SELECT department_id, name, parent_name, mis_department_id FROM handover_departments "
                         + "WHERE mis_department_id IS NOT NULL ORDER BY department_id",
                 (rs, index) -> new DepartmentRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
@@ -90,7 +96,8 @@ public final class HandoverDepartmentService {
         List<Option> options = new ArrayList<>();
         for (DepartmentRow row : rows) {
             boolean member = membership.containsKey(row.id());
-            if (!allDepartments && !"ADMINISTRATOR".equals(actor.role()) && !member) {
+            boolean globalScope = "ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role());
+            if (!allDepartments && !globalScope && !member && !assignedDepartments.contains(row.id())) {
                 continue;
             }
             Long active = directory == null ? null : (long) directory.listActiveByDepartment(row.misDepartmentId()).size();

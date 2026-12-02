@@ -39,24 +39,30 @@ public final class HandoverDirectoryService {
 
     public List<Doctor> doctors(HandoverService.Actor actor, UUID departmentId) {
         requireAccess(actor, departmentId);
-        var memberships = jdbc.query("SELECT user_id, manages_assignments FROM handover_department_members "
-                        + "WHERE department_id = ? AND active = TRUE ORDER BY user_id",
-                (rs, index) -> new Membership(rs.getLong(1), rs.getBoolean(2)), departmentId);
-        if (memberships.isEmpty()) {
-            return List.of();
-        }
         Map<Long, Boolean> manages = new HashMap<>();
-        memberships.forEach(value -> manages.put(value.userId(), value.managesAssignments()));
-        Map<Long, User> found = new HashMap<>();
-        users.findAllById(manages.keySet()).forEach(user -> found.put(user.getId(), user));
+        jdbc.query("SELECT user_id, manages_assignments FROM handover_department_members "
+                        + "WHERE department_id = ? AND active = TRUE ORDER BY user_id",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        manages.put(rs.getLong(1), rs.getBoolean(2)), departmentId);
+        List<User> candidates;
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
+            // The removed doctor-assignment screen no longer maintains a separate roster;
+            // the head of department picks the shift doctors from the active clinical staff.
+            candidates = new ArrayList<>();
+            candidates.addAll(users.findByRole(UserRole.DOCTOR));
+            candidates.addAll(users.findByRole(UserRole.HEAD_OF_DEPARTMENT));
+        } else {
+            candidates = new ArrayList<>(users.findAllById(manages.keySet()).stream()
+                    .filter(user -> manages.containsKey(user.getId())).toList());
+        }
         List<Doctor> doctors = new ArrayList<>();
-        for (Membership membership : memberships) {
-            User user = found.get(membership.userId());
+        for (User user : candidates) {
             if (user == null || Boolean.TRUE.equals(user.getDeleted())
                     || !Set.of(UserRole.DOCTOR, UserRole.HEAD_OF_DEPARTMENT).contains(user.getRole())) {
                 continue;
             }
-            doctors.add(new Doctor(user.getId(), user.getLogin(), user.getFullName(), membership.managesAssignments()));
+            doctors.add(new Doctor(user.getId(), user.getLogin(), user.getFullName(),
+                    Boolean.TRUE.equals(manages.get(user.getId()))));
         }
         doctors.sort(Comparator.comparing(Doctor::fullName, Comparator.nullsLast(String::compareToIgnoreCase))
                 .thenComparing(Doctor::login, Comparator.nullsLast(String::compareToIgnoreCase))
@@ -96,7 +102,10 @@ public final class HandoverDirectoryService {
         if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
             throw new HandoverFailure(404, "NOT_FOUND", "Відділення не знайдено.");
         }
+        Integer mapped = jdbc.queryForObject("SELECT COUNT(*) FROM handover_departments "
+                + "WHERE department_id = ? AND mis_department_id IS NOT NULL", Integer.class, departmentId);
+        if (mapped == null || mapped == 0) {
+            throw new HandoverFailure(404, "NOT_FOUND", "Відділення не знайдено.");
+        }
     }
-
-    private record Membership(long userId, boolean managesAssignments) {}
 }

@@ -103,6 +103,17 @@ function command(current, overrides = {}) {
     summary: 'Synthetic handover', noIssues: true, checklist: false, administrative: false,
     reason: '', ...overrides };
 }
+// The removed doctor-assignment API no longer exists; seed the disposable handover database directly.
+function seedMember(departmentId, userId, manages) {
+  const db = dbs.handover.split('/').at(-1);
+  const result = spawnSync('psql.exe', ['-h', '127.0.0.1', '-p', '55439', '-U', 'postgres', '-d', db,
+    '-v', 'ON_ERROR_STOP=1', '-c',
+    `INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments, version) `
+    + `VALUES ('${departmentId}', ${userId}, TRUE, ${manages}, 0) `
+    + `ON CONFLICT (department_id, user_id) DO UPDATE SET active = TRUE, `
+    + `manages_assignments = EXCLUDED.manages_assignments`], { stdio: 'ignore' });
+  assert.equal(result.status, 0, 'Could not seed synthetic handover membership');
+}
 async function main() {
   let ready = false;
   for (let attempt = 0; attempt < 180; attempt++) {
@@ -122,10 +133,7 @@ async function main() {
   const episode = await ok(outgoing.cookie, 'GET', `/episodes/${episodeId}`);
   const departmentId = episode.departmentId;
   assert.ok(departmentId, 'Synthetic seed episode department');
-  for (const user of [outgoing, incoming]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${departmentId}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === outgoing,
-      reason: 'Synthetic browser acceptance assignment' });
+  for (const user of [outgoing, incoming]) seedMember(departmentId, user.id, user === outgoing);
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   let state = await ok(outgoing.cookie, 'POST', '/handovers', {
     departmentId, incomingDate: date, outgoingDoctorId: outgoing.id, incomingDoctorId: incoming.id,

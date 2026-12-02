@@ -99,6 +99,18 @@ async function login(slot) {
   assert.ok(response.cookie, 'Real httpOnly session cookie required');
   return { cookie: response.cookie, id: response.data.userId };
 }
+// The removed doctor-assignment API no longer exists; the synthetic harness seeds
+// membership directly in its disposable handover database.
+function seedMember(departmentId, userId, manages) {
+  const db = dbs.handover.split('/').at(-1);
+  const result = spawnSync('psql.exe', ['-h', '127.0.0.1', '-p', '55439', '-U', 'postgres', '-d', db,
+    '-v', 'ON_ERROR_STOP=1', '-c',
+    `INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments, version) `
+    + `VALUES ('${departmentId}', ${userId}, TRUE, ${manages}, 0) `
+    + `ON CONFLICT (department_id, user_id) DO UPDATE SET active = TRUE, `
+    + `manages_assignments = EXCLUDED.manages_assignments`], { stdio: 'ignore' });
+  assert.equal(result.status, 0, 'Could not seed synthetic handover membership');
+}
 function command(current, overrides = {}) {
   return { requestKey: randomUUID(), expectedVersion: current.version, revision: current.revision,
     summary: 'Synthetic handover', noIssues: true, checklist: false, administrative: false,
@@ -136,10 +148,7 @@ async function main() {
   const episode = await ok(outgoing.cookie, 'GET', `/episodes/${episodeId}`);
   const departmentId = episode.departmentId;
   assert.ok(departmentId, 'Synthetic seed episode department');
-  for (const user of [outgoing, incoming]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${departmentId}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === outgoing,
-      reason: 'Synthetic HTTP test assignment' });
+  for (const user of [outgoing, incoming]) seedMember(departmentId, user.id, user === outgoing);
   const doctorOptions = await ok(outgoing.cookie, 'GET',
     `/handovers/departments/${departmentId}/doctors`);
   assert.deepEqual(doctorOptions.map(option => option.userId).sort((a, b) => a - b),
@@ -184,10 +193,7 @@ async function main() {
   await ok(outgoing.cookie, 'PUT', `/handovers/ppr/${episodeId}`,
     { ...flag, requestKey: randomUUID(), departmentId: foreign, expectedSourceVersion: 1 }, 404);
   const emptyDepartment = randomUUID();
-  for (const user of [outgoing, incoming]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${emptyDepartment}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === outgoing,
-      reason: 'Synthetic empty-handover assignment' });
+  for (const user of [outgoing, incoming]) seedMember(emptyDepartment, user.id, user === outgoing);
   let empty = await ok(outgoing.cookie, 'POST', '/handovers', {
     departmentId: emptyDepartment, incomingDate: date, outgoingDoctorId: outgoing.id,
     incomingDoctorId: incoming.id,
@@ -223,10 +229,7 @@ async function main() {
   await ok(outgoing.cookie, 'PATCH', `/handovers/${emptyId}/draft`, command(accepted), 422);
   await ok(outsider.cookie, 'GET', `/handovers/${emptyId}`, undefined, 403);
   const returnDepartment = randomUUID();
-  for (const user of [outgoing, incoming]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${returnDepartment}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === outgoing,
-      reason: 'Synthetic return-flow membership' });
+  for (const user of [outgoing, incoming]) seedMember(returnDepartment, user.id, user === outgoing);
   let returned = await ok(outgoing.cookie, 'POST', '/handovers', {
     departmentId: returnDepartment, incomingDate: date, outgoingDoctorId: outgoing.id,
     incomingDoctorId: incoming.id,
@@ -269,10 +272,7 @@ async function main() {
   assert.equal(returned.status, 'COMPLETED');
   assert.equal((await ok(incoming.cookie, 'GET', `/handovers/${returnId}/revisions/2`)).confirmations.length, 2);
   const noShowDepartment = randomUUID();
-  for (const user of [outgoing, incoming, hod]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${noShowDepartment}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === hod,
-      reason: 'Synthetic no-show membership' });
+  for (const user of [outgoing, incoming, hod]) seedMember(noShowDepartment, user.id, user === hod);
   let noShow = await ok(hod.cookie, 'POST', '/handovers', {
     departmentId: noShowDepartment, incomingDate: date, outgoingDoctorId: outgoing.id,
     incomingDoctorId: incoming.id,
@@ -328,10 +328,7 @@ async function main() {
   assert.equal((await ok(reauthenticated.cookie, 'GET', `/handovers/${returnId}`)).handover.status, 'COMPLETED');
   assert.equal((await ok(reauthenticated.cookie, 'GET', `/handovers/${returnId}/revisions/2`)).confirmations.length, 2);
   const concurrentDepartment = randomUUID();
-  for (const user of [outgoing, incoming, hod]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${concurrentDepartment}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: true,
-      reason: 'Synthetic concurrent-create membership' });
+  for (const user of [outgoing, incoming, hod]) seedMember(concurrentDepartment, user.id, true);
   const createBody = { departmentId: concurrentDepartment, incomingDate: date,
     outgoingDoctorId: outgoing.id, incomingDoctorId: incoming.id };
   const [attemptA, attemptB] = await Promise.all([
@@ -346,10 +343,7 @@ async function main() {
   assert.equal((await ok(outgoing.cookie, 'GET',
     `/handovers?departmentId=${concurrentDepartment}`)).total, 1);
   const materialDepartment = randomUUID();
-  for (const user of [outgoing, incoming]) await ok(admin.cookie, 'PUT',
-    `/handovers/authority/departments/${materialDepartment}/members/${user.id}`,
-    { requestKey: randomUUID(), expectedVersion: -1, active: true, managesAssignments: user === outgoing,
-      reason: 'Synthetic materiality membership' });
+  for (const user of [outgoing, incoming]) seedMember(materialDepartment, user.id, user === outgoing);
   let material = await ok(outgoing.cookie, 'POST', '/handovers', {
     departmentId: materialDepartment, incomingDate: date, outgoingDoctorId: outgoing.id,
     incomingDoctorId: incoming.id,

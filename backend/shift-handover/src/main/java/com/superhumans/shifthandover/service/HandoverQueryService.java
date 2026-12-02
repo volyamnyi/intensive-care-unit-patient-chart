@@ -254,7 +254,7 @@ public final class HandoverQueryService {
             }
             return new Capabilities(departmentId,
                     "ADMINISTRATOR".equals(actor.role())
-                            || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), departmentId, false)
+                            || "HEAD_OF_DEPARTMENT".equals(actor.role())
                             || "DOCTOR".equals(actor.role()) && core.member(actor.id(), departmentId, true));
         });
     }
@@ -385,7 +385,7 @@ public final class HandoverQueryService {
         boolean outgoing = core.mayActAsOutgoing(actor, row);
         boolean incoming = core.mayActAsIncoming(actor, row);
         boolean assignmentAdmin = "ADMINISTRATOR".equals(actor.role())
-                || "HEAD_OF_DEPARTMENT".equals(actor.role()) && core.member(actor.id(), row.department(), false)
+                || "HEAD_OF_DEPARTMENT".equals(actor.role())
                 || "DOCTOR".equals(actor.role()) && core.member(actor.id(), row.department(), true);
         boolean editable = List.of("DRAFT", "RETURNED", "READY_TO_SUBMIT").contains(row.status());
         boolean completeness = completeness(row);

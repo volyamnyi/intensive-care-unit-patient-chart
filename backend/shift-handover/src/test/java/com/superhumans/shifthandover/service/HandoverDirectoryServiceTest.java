@@ -53,11 +53,21 @@ class HandoverDirectoryServiceTest {
         User alpha = user(3, "alpha", "Alpha Head", UserRole.HEAD_OF_DEPARTMENT, false);
         User other = user(4, "other", "Other Doctor", UserRole.DOCTOR, false);
         when(users.findAllById(any())).thenReturn(List.of(beta, nurse, alpha, other));
+        when(users.findByRole(UserRole.DOCTOR)).thenReturn(List.of(beta, other));
+        when(users.findByRole(UserRole.HEAD_OF_DEPARTMENT)).thenReturn(List.of(alpha));
     }
 
     @AfterEach
     void close() {
         ds.destroy();
+    }
+
+    @Test
+    void headOfDepartmentSeesAllActiveClinicalDoctorsWithoutMembershipRows() {
+        var service = service(directory());
+        var doctors = service.doctors(new HandoverService.Actor(10, "HEAD_OF_DEPARTMENT"), department);
+        assertEquals(List.of("Alpha Head", "Beta Doctor", "Other Doctor"), doctors.stream()
+                .map(HandoverDirectoryService.Doctor::fullName).toList());
     }
 
     @Test
@@ -92,7 +102,7 @@ class HandoverDirectoryServiceTest {
                 new HandoverService.Actor(99, "DOCTOR"), department)).status());
         assertEquals(404, assertThrows(HandoverFailure.class, () -> service.prescriptionLists(
                 new HandoverService.Actor(99, "DOCTOR"), department)).status());
-        assertEquals(2, service.doctors(new HandoverService.Actor(10, "ADMINISTRATOR"), department).size());
+        assertEquals(3, service.doctors(new HandoverService.Actor(10, "ADMINISTRATOR"), department).size());
         assertEquals(1, service.prescriptionLists(
                 new HandoverService.Actor(10, "ADMINISTRATOR"), department).size());
     }
@@ -112,7 +122,8 @@ class HandoverDirectoryServiceTest {
                 new HandoverService.Actor(1, "DOCTOR"), department)).status());
         jdbc.update("DELETE FROM handover_department_members WHERE department_id = ?", department);
         var service = service(directory());
-        assertTrue(service.doctors(new HandoverService.Actor(10, "ADMINISTRATOR"), UUID.randomUUID()).isEmpty());
+        assertEquals(404, assertThrows(HandoverFailure.class, () -> service.doctors(
+                new HandoverService.Actor(10, "ADMINISTRATOR"), UUID.randomUUID())).status());
     }
 
     @Test

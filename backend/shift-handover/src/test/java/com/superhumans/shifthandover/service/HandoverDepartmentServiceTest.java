@@ -70,7 +70,7 @@ class HandoverDepartmentServiceTest {
         assertTrue(options.getFirst().managesAssignments());
         assertEquals(2L, options.getFirst().activeEpisodes());
         assertEquals(LocalDate.of(2026, 11, 26), options.getFirst().lastHandoverDate());
-        assertEquals(1, service.list(new HandoverService.Actor(2, "DOCTOR")).size());
+        assertEquals(2, service.list(new HandoverService.Actor(2, "DOCTOR")).size());
         assertTrue(service.list(new HandoverService.Actor(99, "DOCTOR")).isEmpty());
     }
 
@@ -163,7 +163,7 @@ class HandoverDepartmentServiceTest {
     }
 
     @Test
-    void registryShowsEveryMappedDepartmentToADelegatedManagerWhileTheClinicalListStaysScoped() {
+    void headOfDepartmentSeesEveryMappedDepartmentWhileRegistryStaysManagerOnly() {
         var service = new HandoverDepartmentService(jdbc, () -> null,
                 java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         var hod = new HandoverService.Actor(2, "HEAD_OF_DEPARTMENT");
@@ -172,8 +172,10 @@ class HandoverDepartmentServiceTest {
         assertEquals(2, registry.size());
         assertEquals(List.of(37L, 19L), registry.stream()
                 .map(HandoverDepartmentService.Option::misDepartmentId).toList());
-        assertEquals(1, service.list(hod).size());
-        assertEquals(37L, service.list(hod).getFirst().misDepartmentId());
+        assertEquals(2, service.list(hod).size());
+        assertEquals(List.of(37L, 19L), service.list(hod).stream()
+                .map(HandoverDepartmentService.Option::misDepartmentId).toList());
+        assertEquals(2, service.list(new HandoverService.Actor(99, "HEAD_OF_DEPARTMENT")).size());
 
         var forbidden = assertThrows(HandoverFailure.class,
                 () -> service.registry(new HandoverService.Actor(1, "DOCTOR")));

@@ -68,14 +68,16 @@ public final class HandoverService {
         }
         return tx.execute(status -> {
             boolean mayCreate = "ADMINISTRATOR".equals(actor.role())
-                    || "HEAD_OF_DEPARTMENT".equals(actor.role()) && member(actor.id(), department, false)
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role())
                     || "DOCTOR".equals(actor.role()) && member(actor.id(), department, true);
             if (!mayCreate) {
                 throw denied();
             }
-            if (!member(outgoing, department, false) || !member(incoming, department, false)) {
-                throw failure(422, "BUSINESS_RULE", "Лікарі мають бути призначені до відділення.");
-            }
+            // Assignment is the source of truth for clinical participation. The removed
+            // registration/assignment screen no longer maintains a separate membership
+            // registry, so the personally assigned doctors become members here.
+            ensureMember(department, outgoing, true);
+            ensureMember(department, incoming, false);
             // The date key exists independently of the draft: an empty day is never a handover.
             ensureDayRow(department, date);
             // A department/date uniqueness constraint is the concurrent-create backstop.
@@ -223,10 +225,9 @@ public final class HandoverService {
             reason(command.reason());
         } else if ("ADMINISTRATOR".equals(actor.role())) {
             // Owner policy: administrator acts without additional authority.
-        } else if ("HEAD_OF_DEPARTMENT".equals(actor.role()) && member(actor.id(), row.department(), false)) {
-            // Owner policy: head of department acts without additional authority.
-        } else if ("DOCTOR".equals(actor.role()) && actor.id() == assigned
-                && member(actor.id(), row.department(), false)) {
+        } else if ("HEAD_OF_DEPARTMENT".equals(actor.role())) {
+            // Owner policy: head of department acts across all registered departments.
+        } else if ("DOCTOR".equals(actor.role()) && actor.id() == assigned) {
             // Doctor acts only within the personal assignment.
         } else {
             throw denied();
@@ -289,43 +290,31 @@ public final class HandoverService {
     }
 
     boolean departmentAccess(Actor actor, UUID department) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return true;
         }
-        return List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                && member(actor.id(), department, false);
+        return "DOCTOR".equals(actor.role())
+                && (member(actor.id(), department, false) || assigned(actor.id(), department));
     }
 
     boolean administrative(Actor actor, Row row, boolean lock) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
-            return true;
-        }
-        return "HEAD_OF_DEPARTMENT".equals(actor.role())
-                && member(actor.id(), row.department(), false);
+        return "ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role());
     }
 
-    /** Outgoing clinical actions: admin/head-of-department unrestricted in scope, doctor only personally assigned. */
+    /** Outgoing clinical actions: head/administrator unrestricted, doctor only personally assigned. */
     boolean mayActAsOutgoing(Actor actor, Row row) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return true;
         }
-        if ("HEAD_OF_DEPARTMENT".equals(actor.role())) {
-            return member(actor.id(), row.department(), false);
-        }
-        return "DOCTOR".equals(actor.role()) && actor.id() == row.outgoing()
-                && member(actor.id(), row.department(), false);
+        return "DOCTOR".equals(actor.role()) && actor.id() == row.outgoing();
     }
 
-    /** Incoming clinical actions: admin/head-of-department unrestricted in scope, doctor only personally assigned. */
+    /** Incoming clinical actions: head/administrator unrestricted, doctor only personally assigned. */
     boolean mayActAsIncoming(Actor actor, Row row) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return true;
         }
-        if ("HEAD_OF_DEPARTMENT".equals(actor.role())) {
-            return member(actor.id(), row.department(), false);
-        }
-        return "DOCTOR".equals(actor.role()) && actor.id() == row.incoming()
-                && member(actor.id(), row.department(), false);
+        return "DOCTOR".equals(actor.role()) && actor.id() == row.incoming();
     }
 
     private void confirm(Actor actor, Row row, Command command, long assigned, String side,
@@ -337,11 +326,11 @@ public final class HandoverService {
     }
 
     void access(Actor actor, Row row) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return;
         }
-        if (List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())
-                && member(actor.id(), row.department(), false)) {
+        if ("DOCTOR".equals(actor.role())
+                && (member(actor.id(), row.department(), false) || assigned(actor.id(), row.department()))) {
             return;
         }
         throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
@@ -349,25 +338,57 @@ public final class HandoverService {
 
     /** Huddle narration is visible to nurses; clinical handover writes remain doctor-only. */
     void huddleAccess(Actor actor, Row row) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return;
         }
-        if (List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE").contains(actor.role())
-                && member(actor.id(), row.department(), false)) {
+        if ("NURSE".equals(actor.role()) && member(actor.id(), row.department(), false)) {
+            return;
+        }
+        if ("DOCTOR".equals(actor.role())
+                && (member(actor.id(), row.department(), false) || assigned(actor.id(), row.department()))) {
             return;
         }
         throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
     }
 
     void huddleDepartmentAccess(Actor actor, UUID department) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return;
         }
-        if (List.of("DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE").contains(actor.role())
-                && member(actor.id(), department, false)) {
+        if ("NURSE".equals(actor.role()) && member(actor.id(), department, false)) {
+            return;
+        }
+        if ("DOCTOR".equals(actor.role())
+                && (member(actor.id(), department, false) || assigned(actor.id(), department))) {
             return;
         }
         throw failure(404, "NOT_FOUND", "Відділення недоступне.");
+    }
+
+    /** A doctor explicitly assigned in any handover of the department; assignment is authoritative. */
+    boolean assigned(long userId, UUID department) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM handovers "
+                        + "WHERE department_id = ? AND (outgoing_doctor_id = ? "
+                        + "OR COALESCE(current_incoming_doctor_id, incoming_doctor_id) = ?))",
+                Boolean.class, department, userId, userId));
+    }
+
+    void ensureMember(UUID department, long userId) {
+        ensureMember(department, userId, false);
+    }
+
+    /** Idempotent membership for personally assigned doctors; the removed admin screen no longer maintains it. */
+    void ensureMember(UUID department, long userId, boolean managesAssignments) {
+        if (member(userId, department, false)) {
+            return;
+        }
+        try {
+            jdbc.update("INSERT INTO handover_department_members "
+                    + "(department_id, user_id, active, manages_assignments, version) VALUES (?, ?, TRUE, ?, 0)",
+                    department, userId, managesAssignments);
+        } catch (org.springframework.dao.DuplicateKeyException concurrent) {
+            // Another writer enrolled the same doctor; membership is not duplicated.
+        }
     }
 
     boolean member(long userId, UUID department, boolean manages) {

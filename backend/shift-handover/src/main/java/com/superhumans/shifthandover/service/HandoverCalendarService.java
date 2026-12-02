@@ -94,7 +94,9 @@ public final class HandoverCalendarService {
             requireMappedDepartment(departmentId);
             Instant now = clock.instant();
             DailyShift shift = DailyShift.containing(now);
-            boolean member = core.member(actor.id(), departmentId, false);
+            boolean member = "HEAD_OF_DEPARTMENT".equals(actor.role())
+                    || core.member(actor.id(), departmentId, false)
+                    || core.assigned(actor.id(), departmentId);
             boolean clinical = List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role());
             boolean testUser = isTestUser(actor.id());
 

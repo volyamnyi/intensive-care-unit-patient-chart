@@ -190,7 +190,7 @@ public final class HandoverDutyService {
             throw new HandoverFailure(403, "FORBIDDEN",
                     "Підтвердження зміни доступне лише лікарю в межах клінічної ролі.");
         }
-        if (!core.member(actor.id(), departmentId, false)) {
+        if (!core.member(actor.id(), departmentId, false) && !core.assigned(actor.id(), departmentId)) {
             throw new HandoverFailure(403, "FORBIDDEN",
                     "Немає активного доступу до цього відділення.");
         }

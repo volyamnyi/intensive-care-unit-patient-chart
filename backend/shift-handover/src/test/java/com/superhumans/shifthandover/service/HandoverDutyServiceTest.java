@@ -206,6 +206,29 @@ class HandoverDutyServiceTest {
                 HandoverDutyService.INCOMING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
     }
 
+    @Test
+    void personallyAssignedDoctorConfirmsWithoutSeparateMembership() {
+        jdbc.update("DELETE FROM handover_department_members WHERE department_id = ?", department);
+        var confirmed = duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0));
+        assertTrue(confirmed.active());
+        assertEquals(1, confirmed.actorId());
+        var accepted = duty.confirm(incoming, department, TODAY, HandoverDutyService.INCOMING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0));
+        assertTrue(accepted.active());
+        assertEquals(2, accepted.actorId());
+    }
+
+    @Test
+    void headOfDepartmentCreatesAndEnrollsAssignedDoctorsWithoutMembershipRows() {
+        jdbc.update("DELETE FROM handover_department_members WHERE department_id = ?", department);
+        assertTrue(core.departmentAccess(hod, department));
+        var created = core.create(hod, department, TODAY.plusDays(1), 1, 2);
+        assertEquals("DRAFT", created.status());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members "
+                + "WHERE department_id = ? AND user_id IN (1, 2) AND active = TRUE", Integer.class, department));
+    }
+
     private int countEvents() {
         return jdbc.queryForObject("SELECT COUNT(*) FROM handover_duty_events", Integer.class);
     }

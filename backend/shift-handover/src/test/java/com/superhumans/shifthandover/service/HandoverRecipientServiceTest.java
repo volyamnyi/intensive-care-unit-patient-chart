@@ -56,6 +56,8 @@ class HandoverRecipientServiceTest {
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         users = mock(HandoverUserContext.class);
         core = core(jdbc);
+        org.mockito.Mockito.doThrow(new HandoverFailure(422, "BUSINESS_RULE", "Невідомий лікар"))
+                .when(users).requireDoctor(99);
         clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
         service = service(jdbc);
         jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
@@ -163,7 +165,7 @@ class HandoverRecipientServiceTest {
     void roleAloneWrongScopeAndInvalidRecipientsCannotChangeResponsibility() {
         failure(403, () -> service.noShow(incoming, current.id(), report()));
         failure(403, () -> service.assign(incoming, current.id(), assign(4)));
-        failure(404, () -> service.assign(new HandoverService.Actor(99, "HEAD_OF_DEPARTMENT"), current.id(), assign(4)));
+        failure(404, () -> service.assign(new HandoverService.Actor(99, "DOCTOR"), current.id(), assign(4)));
         failure(422, () -> service.assign(outgoing, current.id(), assign(1)));
         failure(422, () -> service.assign(outgoing, current.id(), assign(2)));
         failure(422, () -> service.assign(outgoing, current.id(), assign(99)));

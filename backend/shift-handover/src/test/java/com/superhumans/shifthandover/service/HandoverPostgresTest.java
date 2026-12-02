@@ -94,7 +94,7 @@ class HandoverPostgresTest {
         assertEquals("COMPLETED", service.get(incoming, submitted.id()).handover().status());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?",
                 Integer.class, submitted.id()));
-        assertEquals(63, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        assertEquals(64, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
                 "UPDATE handover_confirmations SET actor_id = 999 WHERE handover_id = ?", submitted.id()));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(
@@ -134,6 +134,23 @@ class HandoverPostgresTest {
             assertEquals(first.get(), second.get());
         }
         assertFalse(authority.membership(admin, department, 2).active());
+        // Assignment remains authoritative even when the separate membership row is gone.
+        assertEquals(submitted.id(), service.get(incoming, submitted.id()).handover().id());
+        var duty = new HandoverDutyService(service, jdbc, tx, clock, id -> true);
+        jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
+                        + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)",
+                department, java.sql.Timestamp.from(clock.instant()));
+        var dutyDate = LocalDate.of(2026, 11, 27);
+        assertTrue(duty.confirm(outgoing, department, dutyDate, HandoverDutyService.OUTGOING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0)).active());
+        assertTrue(duty.confirm(incoming, department, dutyDate, HandoverDutyService.INCOMING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0)).active());
+        assertEquals(403, assertThrows(HandoverFailure.class, () -> duty.correct(admin, department, dutyDate,
+                HandoverDutyService.OUTGOING, new HandoverDutyService.Correction(
+                        UUID.randomUUID(), 1, "Administrator must not cancel"))).status());
+        assertFalse(duty.correct(new HandoverService.Actor(3, "HEAD_OF_DEPARTMENT"), department, dutyDate,
+                HandoverDutyService.OUTGOING, new HandoverDutyService.Correction(
+                        UUID.randomUUID(), 1, "HOD cancels on PostgreSQL")).active());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_membership_audit "
                 + "WHERE department_id = ? AND user_id = 2", Integer.class, department));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(

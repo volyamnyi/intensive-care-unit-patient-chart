@@ -107,8 +107,10 @@ public final class HandoverStatisticsService {
             var row = core.row(handoverId, true);
             core.huddleAccess(actor, row);
             if (!("ADMINISTRATOR".equals(actor.role())
-                    || Set.of("DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE").contains(actor.role())
-                    && core.member(actor.id(), row.department(), false))) {
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role())
+                    || Set.of("DOCTOR", "NURSE").contains(actor.role())
+                    && (core.member(actor.id(), row.department(), false)
+                            || core.assigned(actor.id(), row.department())))) {
                 throw new HandoverFailure(403, "FORBIDDEN",
                         "Ручне значення статистики фіксує член відділення; технічний адміністратор без доступу не може.");
             }
