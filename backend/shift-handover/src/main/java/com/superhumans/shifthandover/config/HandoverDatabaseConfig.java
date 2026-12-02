@@ -123,8 +123,8 @@ public class HandoverDatabaseConfig {
     public HandoverAuthorityService handoverAuthorityService(
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            HandoverUserContext users, AdministrativeGrantService grants, PermissionService permissions) {
-        return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants, permissions);
+            HandoverUserContext users, AdministrativeGrantService grants) {
+        return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants);
     }
 
     @Bean
@@ -180,8 +180,16 @@ public class HandoverDatabaseConfig {
     @Bean
     public HandoverDutyService handoverDutyService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverDutyService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            UserRepository users) {
+        return new HandoverDutyService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
+                id -> users.findById(id)
+                        .map(user -> containsTest(user.getLogin()) || containsTest(user.getFullName()))
+                        .orElse(false));
+    }
+
+    private static boolean containsTest(String value) {
+        return value != null && value.toLowerCase(java.util.Locale.ROOT).contains("test");
     }
 
     @Bean

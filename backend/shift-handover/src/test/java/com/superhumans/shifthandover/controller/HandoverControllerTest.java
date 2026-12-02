@@ -99,7 +99,7 @@ class HandoverControllerTest {
             return new HandoverClinicalController(clinical, new HandoverUserContext(users));
         }
         @Bean HandoverAuthorityController authorityController(HandoverAuthorityService authority, UserRepository users) {
-            return new HandoverAuthorityController(authority, new HandoverUserContext(users), null);
+            return new HandoverAuthorityController(authority, new HandoverUserContext(users));
         }
         @Bean HandoverController controller(HandoverService service, UserRepository users) {
             return new HandoverController(service, new HandoverUserContext(users));
@@ -181,24 +181,6 @@ class HandoverControllerTest {
         return "{\"requestKey\":\"" + UUID.randomUUID() + "\",\"expectedVersion\":2,"
                 + "\"revision\":1,\"action\":\"ACCEPT\",\"summary\":\"\","
                 + "\"noIssues\":false,\"administrative\":false,\"checklist\":true}";
-    }
-
-    @Test
-    void onlyAdministratorCanBootstrapMembershipAndActorComesFromSession() throws Exception {
-        String path = "/api/handovers/authority/departments/" + id + "/members/11";
-        String body = "{\"requestKey\":\"" + UUID.randomUUID()
-                + "\",\"expectedVersion\":-1,\"active\":true,\"managesAssignments\":true,\"reason\":\"Explicit authority\"}";
-        for (String role : new String[] {"DOCTOR", "HEAD_OF_DEPARTMENT", "NURSE"}) {
-            mvc.perform(put(path).with(user("doctor").roles(role)).contentType(MediaType.APPLICATION_JSON).content(body))
-                    .andExpect(status().isForbidden());
-        }
-        verifyNoInteractions(authority);
-        when(authority.changeMember(any(), eq(id), eq(11L), any()))
-                .thenReturn(new HandoverAuthorityService.Result(id, 0));
-        mvc.perform(put(path).with(user("admin").roles("ADMINISTRATOR"))
-                .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
-        verify(authority).changeMember(eq(new HandoverService.Actor(10, "ADMINISTRATOR")), eq(id), eq(11L), any());
     }
 
     @Test

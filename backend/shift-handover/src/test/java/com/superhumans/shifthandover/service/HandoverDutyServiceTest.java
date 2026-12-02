@@ -121,7 +121,7 @@ class HandoverDutyServiceTest {
     }
 
     @Test
-    void hodOrAdminCorrectsAndOriginalEvidenceStays() {
+    void hodCancelsAndAdministratorCannot() {
         duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
                 new HandoverDutyService.Confirm(UUID.randomUUID(), 0));
         duty.confirm(incoming, department, TODAY, HandoverDutyService.INCOMING,
@@ -129,6 +129,9 @@ class HandoverDutyServiceTest {
         assertEquals(403, failure(() -> duty.correct(incoming, department, TODAY,
                 HandoverDutyService.INCOMING, new HandoverDutyService.Correction(
                         UUID.randomUUID(), 1, "Спробую сам"))).status());
+        assertEquals(403, failure(() -> duty.correct(admin, department, TODAY,
+                HandoverDutyService.OUTGOING, new HandoverDutyService.Correction(
+                        UUID.randomUUID(), 1, "Адміністративне скасування"))).status());
         var corrected = duty.correct(hod, department, TODAY, HandoverDutyService.INCOMING,
                 new HandoverDutyService.Correction(UUID.randomUUID(), 1, "Підписано помилково"));
         assertFalse(corrected.active());
@@ -138,13 +141,9 @@ class HandoverDutyServiceTest {
         assertEquals(3, countEvents());
         assertEquals(2, countEvents("CONFIRM"));
         assertEquals(1, countEvents("CORRECT"));
-        assertEquals(422, failure(() -> duty.correct(admin, department, TODAY,
+        assertEquals(403, failure(() -> duty.correct(admin, department, TODAY,
                 HandoverDutyService.INCOMING, new HandoverDutyService.Correction(
                         UUID.randomUUID(), 2, "Повторно"))).status());
-        assertTrue(duty.correct(admin, department, TODAY, HandoverDutyService.OUTGOING,
-                new HandoverDutyService.Correction(UUID.randomUUID(), 1, "Адміністративне виправлення"))
-                .active() == false);
-        assertEquals(4, countEvents());
     }
 
     @Test
@@ -193,6 +192,18 @@ class HandoverDutyServiceTest {
                 HandoverDutyService.OUTGOING, new HandoverDutyService.Correction(
                         UUID.randomUUID(), 0, " "))).status());
         assertEquals(0, countEvents());
+    }
+
+    @Test
+    void testUsersMayConfirmOutsideTheWindow() {
+        var testOutgoing = new HandoverDutyService(core, jdbc, tx,
+                Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC), id -> id == 1L);
+        assertTrue(testOutgoing.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 0)).active());
+        var blockedIncoming = new HandoverDutyService(core, jdbc, tx,
+                Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC), id -> false);
+        assertEquals(422, failure(() -> blockedIncoming.confirm(incoming, department, TODAY,
+                HandoverDutyService.INCOMING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
     }
 
     private int countEvents() {

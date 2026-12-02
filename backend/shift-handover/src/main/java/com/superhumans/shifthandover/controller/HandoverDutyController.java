@@ -42,7 +42,7 @@ public class HandoverDutyController {
     }
 
     @PostMapping("/{date}/{side}/correction")
-    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
+    @PreAuthorize("hasRole('HEAD_OF_DEPARTMENT')")
     public HandoverDutyService.Confirmation correct(Authentication authentication,
             @PathVariable UUID departmentId,
             @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,

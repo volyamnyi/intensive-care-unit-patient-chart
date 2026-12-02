@@ -1,8 +1,5 @@
 package com.superhumans.shifthandover.service;
 
-import com.superhumans.entity.core.PermissionCodes;
-import com.superhumans.entity.core.UserRole;
-import com.superhumans.service.PermissionService;
 import com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -34,31 +31,24 @@ public final class HandoverAuthorityService {
     private final Clock clock;
     private final HandoverUserContext users;
     private final AdministrativeGrantService grants;
-    private final PermissionService permissions;
 
     public HandoverAuthorityService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
             HandoverUserContext users, AdministrativeGrantService grants) {
-        this(jdbc, tx, clock, users, grants, null);
-    }
-
-    public HandoverAuthorityService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            HandoverUserContext users, AdministrativeGrantService grants, PermissionService permissions) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.users = users;
         this.grants = grants;
-        this.permissions = permissions;
     }
 
     public Membership membership(HandoverService.Actor actor, UUID department, long userId) {
-        admin(actor, PermissionCodes.HANDOVER_MEMBER_MANAGE);
+        admin(actor);
         return member(department, userId, false).stream().findFirst()
                 .orElseThrow(() -> failure(404, "NOT_FOUND", "Повноваження не знайдено."));
     }
 
     public List<Membership> members(HandoverService.Actor actor, UUID department) {
-        admin(actor, PermissionCodes.HANDOVER_MEMBER_MANAGE);
+        admin(actor);
         if (department == null) {
             throw failure(400, "VALIDATION_ERROR", "Вкажіть відділення.");
         }
@@ -69,7 +59,7 @@ public final class HandoverAuthorityService {
     }
 
     public Grant grant(HandoverService.Actor actor, UUID id) {
-        admin(actor, null);
+        admin(actor);
         return jdbc.query("SELECT id, user_id, department_id, valid_from, valid_until, revoked_at, version "
                         + "FROM handover_administrative_grants WHERE id = ?",
                 (rs, index) -> new Grant(rs.getObject(1, UUID.class), rs.getLong(2), rs.getObject(3, UUID.class),
@@ -79,7 +69,7 @@ public final class HandoverAuthorityService {
     }
 
     public Result changeMember(HandoverService.Actor actor, UUID department, long userId, MemberChange change) {
-        admin(actor, PermissionCodes.HANDOVER_MEMBER_MANAGE);
+        admin(actor);
         reason(change.reason());
         if (department == null || userId <= 0 || change.expectedVersion() < -1
                 || (!change.active() && change.managesAssignments())) {
@@ -119,7 +109,7 @@ public final class HandoverAuthorityService {
     }
 
     public Result createGrant(HandoverService.Actor actor, GrantCreate create) {
-        admin(actor, null);
+        admin(actor);
         reason(create.reason());
         if (create.departmentId() == null || create.validFrom() == null || create.validUntil() == null
                 || !create.validUntil().isAfter(create.validFrom())) {
@@ -142,7 +132,7 @@ public final class HandoverAuthorityService {
     }
 
     public Result revokeGrant(HandoverService.Actor actor, UUID id, Revoke revoke) {
-        admin(actor, null);
+        admin(actor);
         reason(revoke.reason());
         if (id == null || revoke.expectedVersion() < 0) {
             throw failure(400, "VALIDATION_ERROR", "Некоректна версія дозволу.");
@@ -224,18 +214,10 @@ public final class HandoverAuthorityService {
         }
     }
 
-    private void admin(HandoverService.Actor actor, String permissionCode) {
-        if (actor == null || actor.id() <= 0) {
-            throw failure(403, "FORBIDDEN", "Керування повноваженнями доступне лише уповноваженому користувачу.");
+    private void admin(HandoverService.Actor actor) {
+        if (actor == null || actor.id() <= 0 || !"ADMINISTRATOR".equals(actor.role())) {
+            throw failure(403, "FORBIDDEN", "Керування повноваженнями доступне лише адміністратору.");
         }
-        if ("ADMINISTRATOR".equals(actor.role())) {
-            return;
-        }
-        if (permissionCode != null && permissions != null
-                && permissions.hasForRole(UserRole.valueOf(actor.role()), permissionCode)) {
-            return;
-        }
-        throw failure(403, "FORBIDDEN", "Керування повноваженнями доступне лише уповноваженому користувачу.");
     }
 
     private static void reason(String value) {

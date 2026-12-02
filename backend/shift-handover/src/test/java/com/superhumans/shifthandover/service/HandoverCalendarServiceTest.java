@@ -126,6 +126,25 @@ class HandoverCalendarServiceTest {
     }
 
     @Test
+    void accountsWithTestInTheirIdentityConfirmOutsideTheWindow() {
+        current = core.create(outgoing, department, TODAY, 1, 2);
+        var nightClock = Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC);
+        var users = org.mockito.Mockito.mock(com.superhumans.repository.core.UserRepository.class);
+        org.mockito.Mockito.when(users.findById(1L)).thenReturn(java.util.Optional.of(
+                com.superhumans.entity.core.User.builder().id(1L).login("o.test_melnyk")
+                        .fullName("Олег Тестовий").role(com.superhumans.entity.core.UserRole.DOCTOR).build()));
+        var allowListed = new HandoverCalendarService(core, new HandoverQueryService(core, jdbc, tx, nightClock),
+                jdbc, tx, nightClock, users, 3, 2);
+        assertTrue(allowListed.calendar(outgoing, department, TODAY, TODAY)
+                .days().getFirst().outgoing().canConfirm());
+
+        var ordinary = new HandoverCalendarService(core, new HandoverQueryService(core, jdbc, tx, nightClock),
+                jdbc, tx, nightClock, null, 3, 2);
+        assertFalse(ordinary.calendar(outgoing, department, TODAY, TODAY)
+                .days().getFirst().outgoing().canConfirm());
+    }
+
+    @Test
     void dutyConfirmationIsVisibleToRecipientAndOnlyRecipientMayConfirmNext() {
         current = core.create(outgoing, department, TODAY, 1, 2);
         var confirmed = duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,

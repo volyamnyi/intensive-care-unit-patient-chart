@@ -11,7 +11,7 @@ import {
 import { HandoverCalendar } from '@/components/handover/HandoverCalendar';
 
 vi.mock('@/api/shiftHandover', () => ({
-  shiftHandoverApi: { calendar: vi.fn(), confirmDuty: vi.fn() },
+  shiftHandoverApi: { calendar: vi.fn(), confirmDuty: vi.fn(), correctDuty: vi.fn() },
 }));
 
 const api = vi.mocked(shiftHandoverApi);
@@ -103,9 +103,27 @@ describe('HandoverCalendar', () => {
 
     const cell = await screen.findByTestId(`duty-cell-OUTGOING-${DATE}`);
     expect(cell).toHaveAttribute('data-state', 'confirmed');
-    expect(within(cell).getByText(/Здав: Лікар А/)).toBeInTheDocument();
+    expect(within(cell).getByText('Лікар А')).toBeInTheDocument();
     expect(within(cell).getByText('Підтверджено сервером')).toBeInTheDocument();
-    expect(cell).toHaveClass('bg-sky-50');
+    expect(cell).toHaveClass('bg-emerald-50');
+  });
+
+  it('uses the screenshot palette: green for the giver, blue for the receiver', async () => {
+    api.calendar.mockResolvedValue(calendar([day({
+      outgoing: side({ confirmedActorId: 1, confirmedActorName: 'Мельник Олександр',
+        confirmedAt: '2026-12-01T07:05:00Z', active: true, version: 1, canConfirm: false }),
+      incoming: side({ assignedDoctorId: 2, assignedDoctorName: 'Бойко Наталія', confirmedActorId: 2,
+        confirmedActorName: 'Бойко Наталія', confirmedAt: '2026-12-01T07:06:00Z', active: true,
+        version: 1, canConfirm: false }),
+    })]));
+    render(<HandoverCalendar departmentId={departmentId} />);
+
+    const outgoing = await screen.findByTestId(`duty-cell-OUTGOING-${DATE}`);
+    const incoming = await screen.findByTestId(`duty-cell-INCOMING-${DATE}`);
+    expect(within(outgoing).getByText('Мельник Олександр')).toBeInTheDocument();
+    expect(within(incoming).getByText('Бойко Наталія')).toBeInTheDocument();
+    expect(outgoing).toHaveClass('bg-emerald-50');
+    expect(incoming).toHaveClass('bg-sky-50');
   });
 
   it('shows a blocked reason instead of an action outside the window', async () => {
@@ -137,6 +155,35 @@ describe('HandoverCalendar', () => {
     }));
     await waitFor(() => expect(api.calendar).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Приймання зміни підтверджено сервером.')).toBeInTheDocument();
+  });
+
+  it('lets a head of department cancel an active confirmation with a reason', async () => {
+    api.calendar.mockResolvedValue(calendar([day({
+      outgoing: side({ assignedDoctorId: 1, confirmedActorId: 1, confirmedActorName: 'Лікар А',
+        confirmedAt: '2026-12-01T07:05:00Z', active: true, version: 1, canConfirm: false }),
+    })]));
+    api.correctDuty.mockResolvedValue(confirmation('OUTGOING'));
+    render(<HandoverCalendar departmentId={departmentId} canCorrect />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Скасувати' }));
+    const dialog = await screen.findByTestId('duty-cancel-dialog');
+    const submit = within(dialog).getByRole('button', { name: 'Скасувати підтвердження' });
+    expect(submit).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText('Причина скасування'), 'Помилковий підпис');
+    await userEvent.click(submit);
+    await waitFor(() => expect(api.correctDuty).toHaveBeenCalledWith(departmentId, DATE, 'OUTGOING', {
+      requestKey: 'request-key', expectedVersion: 1, reason: 'Помилковий підпис',
+    }));
+  });
+
+  it('does not offer cancellation to a doctor without the HOD role', async () => {
+    api.calendar.mockResolvedValue(calendar([day({
+      outgoing: side({ confirmedActorId: 1, confirmedActorName: 'Лікар А',
+        confirmedAt: '2026-12-01T07:05:00Z', active: true, version: 1, canConfirm: false }),
+    })]));
+    render(<HandoverCalendar departmentId={departmentId} />);
+    await screen.findByTestId(`duty-cell-OUTGOING-${DATE}`);
+    expect(screen.queryByRole('button', { name: 'Скасувати' })).not.toBeInTheDocument();
   });
 
   it('confirms the outgoing side directly, without the acceptance dialog', async () => {

@@ -217,7 +217,7 @@ class PermissionServiceTest {
 
     @Test
     void catalog_containsAllDefinedCodes() {
-        assertThat(permissionService.catalog()).hasSize(40);
+        assertThat(permissionService.catalog()).hasSize(38);
         assertThat(PermissionCatalog.allCodes())
                 .contains(PermissionCatalog.EPISODE_CREATE, PermissionCatalog.AUDIT_ACCESS,
                         PermissionCatalog.AUDIT_SECURITY_ACCESS,
@@ -230,8 +230,7 @@ class PermissionServiceTest {
                         PermissionCatalog.PROSTHETICS_PRODUCTION_VIEW_ALL,
                         PermissionCatalog.PROSTHETICS_PRODUCTION_PATIENT_VIEW,
                         PermissionCatalog.PROSTHETICS_PRODUCTION_QUALITY_VIEW,
-                        PermissionCatalog.MODULE_HANDOVER_ACCESS,
-                        PermissionCatalog.HANDOVER_DEPARTMENT_MANAGE);
+                        PermissionCatalog.MODULE_HANDOVER_ACCESS);
     }
 
     @Test
@@ -286,8 +285,7 @@ class PermissionServiceTest {
                 .containsExactlyInAnyOrder(PermissionCatalog.PATIENT_VIEW, PermissionCatalog.AUDIT_ACCESS,
                         PermissionCatalog.MODULE_ADMIN_ACCESS,
                         PermissionCatalog.HANDOVER_VIEW, PermissionCatalog.HANDOVER_CREATE,
-                        PermissionCatalog.HANDOVER_SUBMIT_ACCEPT, PermissionCatalog.HANDOVER_DEPARTMENT_MANAGE,
-                        PermissionCatalog.HANDOVER_MEMBER_MANAGE,
+                        PermissionCatalog.HANDOVER_SUBMIT_ACCEPT,
                         PermissionCatalog.HANDOVER_HUDDLE_REPORT, PermissionCatalog.MODULE_HANDOVER_ACCESS);
         /**
          * A prosthetist provisions the MIS order they are about to work on, so

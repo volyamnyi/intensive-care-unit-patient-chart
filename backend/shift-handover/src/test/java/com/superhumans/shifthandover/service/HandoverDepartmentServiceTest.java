@@ -164,11 +164,8 @@ class HandoverDepartmentServiceTest {
 
     @Test
     void registryShowsEveryMappedDepartmentToADelegatedManagerWhileTheClinicalListStaysScoped() {
-        var permissions = org.mockito.Mockito.mock(com.superhumans.service.PermissionService.class);
-        org.mockito.Mockito.when(permissions.hasForRole(UserRole.HEAD_OF_DEPARTMENT,
-                com.superhumans.entity.core.PermissionCodes.HANDOVER_DEPARTMENT_MANAGE)).thenReturn(true);
         var service = new HandoverDepartmentService(jdbc, () -> null,
-                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), permissions);
+                java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC));
         var hod = new HandoverService.Actor(2, "HEAD_OF_DEPARTMENT");
 
         var registry = service.registry(hod);

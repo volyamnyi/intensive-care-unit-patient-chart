@@ -17,6 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   addDaysIso,
   blockedReasonLabel,
@@ -34,18 +36,19 @@ interface DutyCellProps {
   day: HandoverCalendarDay;
   side: HandoverDutySide;
   busy: boolean;
+  canCorrect: boolean;
   onConfirm: (date: string, version: number) => void;
   onAccept: (version: number) => void;
+  onCancel: (date: string, side: HandoverDutySide, version: number) => void;
 }
 
-function DutyCell({ day, side, busy, onConfirm, onAccept }: DutyCellProps) {
+function DutyCell({ day, side, busy, canCorrect, onConfirm, onAccept, onCancel }: DutyCellProps) {
   const state: HandoverCalendarSide | null = side === 'OUTGOING' ? day.outgoing : day.incoming;
-  const label = side === 'OUTGOING' ? 'Здав' : 'Прийняв';
   const confirmed = Boolean(state?.active && state.confirmedAt);
   const tone = confirmed
     ? side === 'OUTGOING'
-      ? 'bg-sky-50 text-sky-950 dark:bg-sky-950 dark:text-sky-100'
-      : 'bg-emerald-50 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100'
+      ? 'bg-emerald-50 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-100'
+      : 'bg-sky-50 text-sky-950 dark:bg-sky-950 dark:text-sky-100'
     : '';
   return <td data-testid={`duty-cell-${side}-${day.date}`} data-state={confirmed ? 'confirmed' : 'pending'}
     className={`min-w-[150px] border-l border-t p-2 align-top ${tone}`}>
@@ -54,10 +57,14 @@ function DutyCell({ day, side, busy, onConfirm, onAccept }: DutyCellProps) {
     ) : confirmed ? (
       <>
         <p className="text-xs font-semibold">
-          {label}: {state.confirmedActorName || `Лікар № ${state.confirmedActorId}`}
+          {state.confirmedActorName || `Лікар № ${state.confirmedActorId}`}
         </p>
         <p className="text-xs">{state.confirmedAt ? formatKyivTime(state.confirmedAt) : ''}</p>
         <p className="text-xs">Підтверджено сервером</p>
+        {canCorrect && state.confirmedAt && (
+          <Button type="button" size="sm" variant="outline" className="mt-1" disabled={busy}
+            onClick={() => onCancel(day.date, side, state.version)}>Скасувати</Button>
+        )}
       </>
     ) : (
       <>
@@ -87,13 +94,21 @@ function DutyCell({ day, side, busy, onConfirm, onAccept }: DutyCellProps) {
 }
 
 /** Paired duty cells per date: the left cell is the outgoing side, the right one the incoming side. */
-export function HandoverCalendar({ departmentId }: { departmentId: string }) {
+export function HandoverCalendar({ departmentId, canCorrect = false }: {
+  departmentId: string;
+  canCorrect?: boolean;
+}) {
   const [data, setData] = useState<CalendarData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingAcceptance, setPendingAcceptance] = useState<{ date: string; expectedVersion: number } | null>(null);
+  const [pendingCorrection, setPendingCorrection] = useState<{
+    date: string; side: HandoverDutySide; expectedVersion: number;
+  } | null>(null);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionBusy, setCorrectionBusy] = useState(false);
   const sequence = useRef(0);
 
   const load = useCallback(async () => {
@@ -147,6 +162,36 @@ export function HandoverCalendar({ departmentId }: { departmentId: string }) {
     setPendingAcceptance({ date: day.date, expectedVersion });
   }
 
+  function openCorrection(date: string, side: HandoverDutySide, expectedVersion: number) {
+    if (!canCorrect || busyKey || correctionBusy) return;
+    setCorrectionReason('');
+    setPendingCorrection({ date, side, expectedVersion });
+  }
+
+  async function cancelConfirmation() {
+    if (!pendingCorrection || correctionBusy) return;
+    const reason = correctionReason.trim();
+    if (!reason) return;
+    setCorrectionBusy(true);
+    setNotice(null);
+    try {
+      await shiftHandoverApi.correctDuty(departmentId, pendingCorrection.date, pendingCorrection.side, {
+        requestKey: crypto.randomUUID(),
+        expectedVersion: pendingCorrection.expectedVersion,
+        reason,
+      });
+      await load();
+      setNotice('Підтвердження скасовано завідувачем; оригінальний підпис залишився в історії.');
+      setPendingCorrection(null);
+      setCorrectionReason('');
+    } catch (failure) {
+      await load();
+      setError(messageOf(failure, 'Не вдалося скасувати підтвердження. Оновіть календар.'));
+    } finally {
+      setCorrectionBusy(false);
+    }
+  }
+
   const busy = busyKey !== null;
   return (
     <Card className="mb-5" data-testid="handover-calendar">
@@ -195,12 +240,14 @@ export function HandoverCalendar({ departmentId }: { departmentId: string }) {
                   </th>
                   {data.days.map(day => (
                     <Fragment key={`cells:${day.date}`}>
-                      <DutyCell day={day} side="OUTGOING" busy={busy}
+                      <DutyCell day={day} side="OUTGOING" busy={busy} canCorrect={canCorrect}
                         onConfirm={(date, version) => { void confirm(date, 'OUTGOING', version); }}
-                        onAccept={() => undefined} />
-                      <DutyCell day={day} side="INCOMING" busy={busy}
+                        onAccept={() => undefined}
+                        onCancel={openCorrection} />
+                      <DutyCell day={day} side="INCOMING" busy={busy} canCorrect={canCorrect}
                         onConfirm={() => undefined}
-                        onAccept={(version) => openAcceptance(day, version)} />
+                        onAccept={(version) => openAcceptance(day, version)}
+                        onCancel={openCorrection} />
                     </Fragment>
                   ))}
                 </tr>
@@ -223,6 +270,33 @@ export function HandoverCalendar({ departmentId }: { departmentId: string }) {
               <Button type="button" disabled={busy} onClick={() => {
                 if (pendingAcceptance) void confirm(pendingAcceptance.date, 'INCOMING', pendingAcceptance.expectedVersion);
               }}>Так</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={pendingCorrection !== null} onOpenChange={open => {
+          if (!open) { setPendingCorrection(null); setCorrectionReason(''); }
+        }}>
+          <DialogContent data-testid="duty-cancel-dialog" showCloseButton={false}>
+            <DialogHeader>
+              <DialogTitle>Скасувати підтвердження?</DialogTitle>
+              <DialogDescription>
+                Скасувати підтвердження може лише завідувач відділення. Оригінальний підпис, автор і час
+                залишаться в історії; вкажіть причину.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="duty-cancel-reason">Причина скасування</Label>
+              <Textarea id="duty-cancel-reason" value={correctionReason} maxLength={500}
+                disabled={correctionBusy}
+                onChange={event => setCorrectionReason(event.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" disabled={correctionBusy}
+                onClick={() => { setPendingCorrection(null); setCorrectionReason(''); }}>Закрити</Button>
+              <Button type="button" variant="destructive"
+                disabled={correctionBusy || correctionReason.trim().length === 0}
+                onClick={() => { void cancelConfirmation(); }}>Скасувати підтвердження</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

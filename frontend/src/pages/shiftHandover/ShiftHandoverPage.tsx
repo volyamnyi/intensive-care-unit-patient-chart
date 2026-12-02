@@ -17,7 +17,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageContainer } from '@/layouts/PageContainer';
-import { HandoverDepartmentAdmin } from '@/components/handover/HandoverDepartmentAdmin';
 import { useAuth } from '@/services/AuthContext';
 import { HandoverSourceChanges } from '@/components/handover/HandoverSourceChanges';
 import { HandoverTasks } from '@/components/handover/HandoverTasks';
@@ -49,8 +48,7 @@ import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowE
 
 export default function ShiftHandoverPage() {
   const [searchParams] = useSearchParams();
-  const { user, hasPermission } = useAuth();
-  const isAdmin = user?.role === 'ADMINISTRATOR' || hasPermission('HANDOVER_DEPARTMENT_MANAGE');
+  const { user } = useAuth();
   // Deep link from the prescription list strip; loaded once the department list is available.
   const requestedDepartment = useRef(searchParams.get('department') ?? '');
   const [department, setDepartment] = useState(requestedDepartment.current);
@@ -304,7 +302,6 @@ export default function ShiftHandoverPage() {
 
   return (
     <PageContainer className="py-4 sm:py-6">
-  {isAdmin && <HandoverDepartmentAdmin onChanged={() => { void loadDepartments(); }} />}
       <div className="mb-5">
         <h1 className="text-2xl font-semibold">Передача зміни</h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -335,14 +332,15 @@ export default function ShiftHandoverPage() {
           </form>
           {departmentsError && <Alert variant="destructive" className="mt-3"><AlertDescription>{departmentsError}</AlertDescription></Alert>}
           {!loadingDepartments && !departmentsError && departments.length === 0 && <Alert className="mt-3">
-            <AlertDescription>Немає відділень, доступних цьому користувачу. Зверніться до адміністратора, щоб він призначив лікарів у відділенні.</AlertDescription>
+            <AlertDescription>Немає відділень, доступних цьому користувачу. Зверніться до адміністратора системи.</AlertDescription>
           </Alert>}
           <a className="mt-3 inline-block text-sm underline" href="/handover/algorithm.png" target="_blank" rel="noreferrer"
             aria-label="Відкрити оригінальну пам’ятку окремо, лише для читання">Оригінальна пам’ятка окремо</a>
         </CardContent>
       </Card>
 
-      {department && <HandoverCalendar key={`calendar:${department}`} departmentId={department} />}
+      {department && <HandoverCalendar key={`calendar:${department}`} departmentId={department}
+        canCorrect={user?.role === 'HEAD_OF_DEPARTMENT'} />}
 
       {error && <Alert variant="destructive" className="mb-5"><AlertTitle>Помилка</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <Alert className="mb-5" role="status"><AlertTitle>Збережено</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert>}

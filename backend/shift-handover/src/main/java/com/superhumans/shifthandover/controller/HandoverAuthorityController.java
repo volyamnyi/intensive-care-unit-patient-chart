@@ -2,49 +2,29 @@ package com.superhumans.shifthandover.controller;
 
 import com.superhumans.shifthandover.service.HandoverAuthorityService;
 import com.superhumans.shifthandover.service.HandoverUserContext;
-import com.superhumans.service.PermissionService;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-/** Explicit bootstrap/authority API; never grants clinical confirmation by role. */
+/** Explicit administrative grants; department/member administration was removed from the product. */
 @RestController
 @RequestMapping("/api/handovers/authority")
 @ConditionalOnProperty(name = "app.handover.enabled", havingValue = "true")
-@PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_MEMBER_MANAGE')")
+@PreAuthorize("hasRole('ADMINISTRATOR')")
 public class HandoverAuthorityController {
     private final HandoverAuthorityService service;
     private final HandoverUserContext users;
-    private final PermissionService permissionService;
 
-    public HandoverAuthorityController(HandoverAuthorityService service, HandoverUserContext users,
-            PermissionService permissionService) {
+    public HandoverAuthorityController(HandoverAuthorityService service, HandoverUserContext users) {
         this.service = service;
         this.users = users;
-        this.permissionService = permissionService;
-    }
-
-    @GetMapping("/departments/{department}/members/{userId}")
-    public HandoverAuthorityService.Membership member(Authentication authentication,
-            @PathVariable UUID department, @PathVariable long userId) {
-        return service.membership(users.administratorOrPermission(authentication, "HANDOVER_MEMBER_MANAGE"), department, userId);
-    }
-
-    @GetMapping("/departments/{department}/members")
-    public List<HandoverAuthorityService.Membership> members(Authentication authentication,
-            @PathVariable UUID department) {
-        return service.members(users.administratorOrPermission(authentication, "HANDOVER_MEMBER_MANAGE"), department);
-    }
-
-    @PutMapping("/departments/{department}/members/{userId}")
-    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('HANDOVER_MEMBER_MANAGE')")
-    public HandoverAuthorityService.Result changeMember(Authentication authentication,
-            @PathVariable UUID department, @PathVariable long userId,
-            @RequestBody HandoverAuthorityService.MemberChange change) {
-        return service.changeMember(users.administratorOrPermission(authentication, "HANDOVER_MEMBER_MANAGE"), department, userId, change);
     }
 
     @PostMapping("/grants")

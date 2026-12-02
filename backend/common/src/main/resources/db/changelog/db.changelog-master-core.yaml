@@ -56,3 +56,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: core/019-prosthetics-delegation-permissions.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/020-remove-handover-admin-permissions.sql

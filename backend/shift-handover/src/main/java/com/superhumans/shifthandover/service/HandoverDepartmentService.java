@@ -10,7 +10,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import com.superhumans.entity.core.PermissionCodes;
 import com.superhumans.entity.core.User;
 import com.superhumans.entity.core.UserRole;
 import com.superhumans.repository.core.UserRepository;
@@ -168,20 +167,10 @@ public final class HandoverDepartmentService {
     }
 
     private void requireManager(HandoverService.Actor actor) {
-        if ("ADMINISTRATOR".equals(actor.role())) {
+        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
             return;
         }
-        if (permissions != null) {
-            try {
-                if (permissions.hasForRole(UserRole.valueOf(actor.role()),
-                        PermissionCodes.HANDOVER_DEPARTMENT_MANAGE)) {
-                    return;
-                }
-            } catch (IllegalArgumentException ignored) {
-                // Unknown role codes never inherit the permission.
-            }
-        }
-        throw new HandoverFailure(403, "FORBIDDEN", "Назву відділення змінює адміністратор.");
+        throw new HandoverFailure(403, "FORBIDDEN", "Керування відділенням доступне адміністратору або завідувачу.");
     }
 
     /** Auto-assignment never duplicates or re-activates an existing membership. */

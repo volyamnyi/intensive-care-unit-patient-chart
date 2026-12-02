@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -21,8 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the personal duty fact, deliberately separate from the clinical handover package. Only
  * the doctor assigned to that side may confirm, only inside 08:30–09:30 local time, and
  * nobody — not an administrator, not a head of department — can sign in someone else's
- * name. A head of department or an administrator may append an explicit correction; the
- * original evidence is kept forever.
+ * name. Only a head of department may cancel a confirmation; the original evidence is kept forever.
+ * Accounts whose login or full name contains {@code test} are exempt from the time window so a
+ * demonstration account can prove both sides at any hour; the bypass is decided on the server.
  */
 public final class HandoverDutyService {
     public static final String OUTGOING = "OUTGOING";
@@ -39,12 +41,19 @@ public final class HandoverDutyService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final Predicate<Long> testUser;
 
     public HandoverDutyService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
+        this(core, jdbc, tx, clock, id -> false);
+    }
+
+    public HandoverDutyService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            Predicate<Long> testUser) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
+        this.testUser = testUser;
     }
 
     public Confirmation confirm(HandoverService.Actor actor, UUID departmentId, LocalDate date, String side,
@@ -60,7 +69,7 @@ public final class HandoverDutyService {
             requireMappedDepartment(departmentId);
             Assignment assignment = assignmentForUpdate(departmentId, date);
             requirePersonalAssignment(actor, departmentId, assignment, normalized);
-            if (!new DailyShift(date).acceptsConfirmationAt(clock.instant())) {
+            if (!testUser.test(actor.id()) && !new DailyShift(date).acceptsConfirmationAt(clock.instant())) {
                 throw new HandoverFailure(422, "DUTY_CONFIRMATION_WINDOW",
                         "Підтвердити зміну можна лише з 08:30 до 09:30 дати зміни.");
             }
@@ -193,9 +202,9 @@ public final class HandoverDutyService {
     }
 
     private void requireCorrectionAuthority(HandoverService.Actor actor) {
-        if (!"ADMINISTRATOR".equals(actor.role()) && !"HEAD_OF_DEPARTMENT".equals(actor.role())) {
+        if (!"HEAD_OF_DEPARTMENT".equals(actor.role())) {
             throw new HandoverFailure(403, "FORBIDDEN",
-                    "Виправити підтвердження може лише завідувач або адміністратор.");
+                    "Скасувати підтвердження може лише завідувач відділення.");
         }
     }
 
