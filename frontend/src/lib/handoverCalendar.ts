@@ -1,9 +1,10 @@
 const BLOCKED_LABELS: Record<string, string> = {
   NOT_MEMBER: 'Немає доступу до відділення',
-  NOT_ASSIGNED: 'Ви не призначені на цю сторону',
+  NOT_ASSIGNED: 'Підтверджує лише лікар або завідувач',
   WINDOW_CLOSED: 'Поза вікном дії (08:30–09:30)',
   AWAITING_OUTGOING: 'Спочатку підтвердіть здачу',
   ALREADY_CONFIRMED: 'Підтверджено',
+  SAME_ACTOR_OTHER_SIDE: 'Ви вже підтвердили іншу сторону',
 };
 
 export function blockedReasonLabel(code: string): string {

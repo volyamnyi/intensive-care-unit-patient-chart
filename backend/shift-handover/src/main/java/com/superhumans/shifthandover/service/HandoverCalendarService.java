@@ -50,6 +50,7 @@ public final class HandoverCalendarService {
     public static final String WINDOW_CLOSED = "WINDOW_CLOSED";
     public static final String ALREADY_CONFIRMED = "ALREADY_CONFIRMED";
     public static final String AWAITING_OUTGOING = "AWAITING_OUTGOING";
+    public static final String SAME_ACTOR_OTHER_SIDE = "SAME_ACTOR_OTHER_SIDE";
 
     private final HandoverService core;
     private final HandoverQueryService queries;
@@ -94,7 +95,8 @@ public final class HandoverCalendarService {
             requireMappedDepartment(departmentId);
             Instant now = clock.instant();
             DailyShift shift = DailyShift.containing(now);
-            boolean member = "HEAD_OF_DEPARTMENT".equals(actor.role())
+            boolean member = "ADMINISTRATOR".equals(actor.role())
+                    || "HEAD_OF_DEPARTMENT".equals(actor.role())
                     || core.member(actor.id(), departmentId, false)
                     || core.assigned(actor.id(), departmentId);
             boolean clinical = List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role());
@@ -132,24 +134,24 @@ public final class HandoverCalendarService {
             for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
                 DailyShift dayShift = new DailyShift(date);
                 HandoverRow row = rows.get(date);
-                if (row == null) {
-                    days.add(new Day(date, dayShift.start(), dayShift.end(), null, null, null, null, null,
-                            null, null, List.of(), List.of()));
-                    continue;
-                }
                 DutyState outgoingDuty = duties.get(dutyKey(date, HandoverDutyService.OUTGOING));
                 DutyState incomingDuty = duties.get(dutyKey(date, HandoverDutyService.INCOMING));
-                boolean outgoingConfirmed = outgoingDuty != null && outgoingDuty.active()
-                        && outgoingDuty.actorId() == row.outgoing();
+                boolean outgoingConfirmed = outgoingDuty != null && outgoingDuty.active();
+                boolean outgoingByActor = outgoingDuty != null && outgoingDuty.active()
+                        && outgoingDuty.actorId() == actor.id();
+                boolean incomingByActor = incomingDuty != null && incomingDuty.active()
+                        && incomingDuty.actorId() == actor.id();
                 boolean windowOpen = testUser || dayShift.acceptsConfirmationAt(now);
-                var progress = queries.progress(actor, row.id());
-                days.add(new Day(date, dayShift.start(), dayShift.end(), row.id(), row.revision(),
-                        row.version(), row.assignmentEpoch(), row.status(),
-                        side(actor, row.outgoing(), names, outgoingDuty, false, member, clinical, windowOpen,
-                                true),
-                        side(actor, row.incoming(), names, incomingDuty, true, member, clinical, windowOpen,
-                                outgoingConfirmed),
-                        progress.allowedActions(), progress.blockingReasons()));
+                var progress = row == null ? null : queries.progress(actor, row.id());
+                days.add(new Day(date, dayShift.start(), dayShift.end(), row == null ? null : row.id(),
+                        row == null ? null : row.revision(), row == null ? null : row.version(),
+                        row == null ? null : row.assignmentEpoch(), row == null ? null : row.status(),
+                        side(row == null ? 0 : row.outgoing(), names, outgoingDuty, false, member,
+                                clinical, windowOpen, true, incomingByActor),
+                        side(row == null ? 0 : row.incoming(), names, incomingDuty, true, member,
+                                clinical, windowOpen, outgoingConfirmed, outgoingByActor),
+                        progress == null ? List.of() : progress.allowedActions(),
+                        progress == null ? List.of() : progress.blockingReasons()));
             }
             return new Calendar(departmentId, DailyShift.ZONE.getId(), now, shift.date(), shift.end(),
                     from, to, List.copyOf(days));
@@ -236,21 +238,23 @@ public final class HandoverCalendarService {
         }
     }
 
-    private Side side(HandoverService.Actor actor, long assigned, Map<Long, String> names, DutyState duty,
-            boolean incoming, boolean member, boolean clinical, boolean windowOpen, boolean outgoingConfirmed) {
-        boolean actorIsAssigned = actor.id() == assigned;
-        boolean active = duty != null && duty.active() && duty.actorId() == assigned;
+    private Side side(long assigned, Map<Long, String> names, DutyState duty,
+            boolean incoming, boolean member, boolean clinical, boolean windowOpen, boolean outgoingConfirmed,
+            boolean actorSignedOtherSide) {
+        boolean active = duty != null && duty.active();
         String blocked = null;
         if (!member) {
             blocked = NOT_MEMBER;
-        } else if (!clinical || !actorIsAssigned) {
+        } else if (!clinical) {
             blocked = NOT_ASSIGNED;
         } else if (!windowOpen) {
             blocked = WINDOW_CLOSED;
-        } else if (duty != null && duty.active()) {
-            // The current assignee never sees an active signature as editable; a signature
+        } else if (active) {
+            // The current signer never sees an active signature as editable; a signature
             // left by a previously assigned doctor is stale and may be superseded explicitly.
             blocked = ALREADY_CONFIRMED;
+        } else if (actorSignedOtherSide) {
+            blocked = SAME_ACTOR_OTHER_SIDE;
         } else if (incoming && !outgoingConfirmed) {
             blocked = AWAITING_OUTGOING;
         }

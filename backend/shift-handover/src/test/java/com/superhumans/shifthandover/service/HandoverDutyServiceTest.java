@@ -68,12 +68,8 @@ class HandoverDutyServiceTest {
     }
 
     @Test
-    void onlyTheAssignedDoctorConfirmsAndIncomingNeedsOutgoingFirst() {
-        assertEquals(403, failure(() -> duty.confirm(hod, department, TODAY,
-                HandoverDutyService.OUTGOING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
+    void clinicalUserSignsOwnNameAndIncomingNeedsOutgoingFirst() {
         assertEquals(403, failure(() -> duty.confirm(admin, department, TODAY,
-                HandoverDutyService.OUTGOING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
-        assertEquals(403, failure(() -> duty.confirm(incoming, department, TODAY,
                 HandoverDutyService.OUTGOING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
         var waiting = failure(() -> duty.confirm(incoming, department, TODAY,
                 HandoverDutyService.INCOMING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0)));
@@ -81,26 +77,28 @@ class HandoverDutyServiceTest {
         assertEquals("DUTY_SUBMIT_REQUIRED", waiting.code());
 
         var sent = new HandoverDutyService.Confirm(UUID.randomUUID(), 0);
-        var confirmed = duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING, sent);
+        var confirmed = duty.confirm(incoming, department, TODAY, HandoverDutyService.OUTGOING, sent);
         assertEquals(1, confirmed.version());
         assertTrue(confirmed.active());
-        assertEquals(1, confirmed.actorId());
+        assertEquals(2, confirmed.actorId());
 
-        var replay = duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING, sent);
+        var replay = duty.confirm(incoming, department, TODAY, HandoverDutyService.OUTGOING, sent);
         assertEquals(confirmed, replay);
         assertEquals(1, countEvents());
-        var noOp = duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
+        var noOp = duty.confirm(incoming, department, TODAY, HandoverDutyService.OUTGOING,
                 new HandoverDutyService.Confirm(UUID.randomUUID(), 1));
         assertEquals(1, noOp.version());
         assertEquals(1, countEvents());
-        assertEquals(409, failure(() -> duty.confirm(outgoing, department, TODAY,
+        assertEquals(409, failure(() -> duty.confirm(incoming, department, TODAY,
                 HandoverDutyService.OUTGOING, new HandoverDutyService.Confirm(sent.requestKey(), 1))).status());
+        assertEquals(409, failure(() -> duty.confirm(incoming, department, TODAY,
+                HandoverDutyService.INCOMING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
 
-        var accepted = duty.confirm(incoming, department, TODAY, HandoverDutyService.INCOMING,
+        var accepted = duty.confirm(outgoing, department, TODAY, HandoverDutyService.INCOMING,
                 new HandoverDutyService.Confirm(UUID.randomUUID(), 0));
-        assertEquals(2, accepted.actorId());
-        assertTrue(duty.personallyAccepted(incoming, department, NOW));
-        assertFalse(duty.personallyAccepted(outgoing, department, NOW));
+        assertEquals(1, accepted.actorId());
+        assertTrue(duty.personallyAccepted(outgoing, department, NOW));
+        assertFalse(duty.personallyAccepted(incoming, department, NOW));
         assertFalse(duty.personallyAccepted(replacement, department, NOW));
     }
 

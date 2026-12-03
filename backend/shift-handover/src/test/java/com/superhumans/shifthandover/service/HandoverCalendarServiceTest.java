@@ -108,8 +108,11 @@ class HandoverCalendarServiceTest {
         assertEquals(TODAY, view.currentDate());
         var empty = view.days().getFirst();
         assertNull(empty.handoverId());
-        assertNull(empty.outgoing());
-        assertNull(empty.incoming());
+        assertNotNull(empty.outgoing());
+        assertNotNull(empty.incoming());
+        assertEquals(0, empty.outgoing().assignedDoctorId());
+        assertFalse(empty.outgoing().canConfirm());
+        assertEquals(HandoverCalendarService.WINDOW_CLOSED, empty.outgoing().blockedReason());
         var day = view.days().get(1);
         assertEquals(current.id(), day.handoverId());
         assertEquals("DRAFT", day.status());
@@ -117,8 +120,8 @@ class HandoverCalendarServiceTest {
         assertEquals(2, day.incoming().assignedDoctorId());
         assertNull(day.outgoing().confirmedAt());
         assertFalse(day.outgoing().active());
-        assertFalse(day.outgoing().canConfirm());
-        assertEquals(HandoverCalendarService.NOT_ASSIGNED, day.outgoing().blockedReason());
+        assertTrue(day.outgoing().canConfirm());
+        assertNull(day.outgoing().blockedReason());
         assertFalse(day.incoming().canConfirm());
         assertEquals(HandoverCalendarService.AWAITING_OUTGOING, day.incoming().blockedReason());
         assertTrue(day.allowedActions().contains("REVIEW"));
@@ -160,13 +163,13 @@ class HandoverCalendarServiceTest {
         assertTrue(day.outgoing().active());
         assertEquals(1, day.outgoing().version());
         assertFalse(day.outgoing().canConfirm());
-        assertEquals(HandoverCalendarService.NOT_ASSIGNED, day.outgoing().blockedReason());
+        assertEquals(HandoverCalendarService.ALREADY_CONFIRMED, day.outgoing().blockedReason());
         assertNull(day.incoming().confirmedAt());
         assertTrue(day.incoming().canConfirm());
 
         var authorView = calendar.calendar(outgoing, department, TODAY, TODAY);
         assertFalse(authorView.days().getFirst().incoming().canConfirm());
-        assertEquals(HandoverCalendarService.NOT_ASSIGNED,
+        assertEquals(HandoverCalendarService.SAME_ACTOR_OTHER_SIDE,
                 authorView.days().getFirst().incoming().blockedReason());
         assertEquals(404, failure(() -> calendar.calendar(outsider, department, TODAY, TODAY)).status());
     }

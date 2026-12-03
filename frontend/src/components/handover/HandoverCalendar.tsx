@@ -52,7 +52,7 @@ function DutyCell({ day, side, busy, canCorrect, onConfirm, onAccept, onCancel }
     : '';
   return <td data-testid={`duty-cell-${side}-${day.date}`} data-state={confirmed ? 'confirmed' : 'pending'}
     className={`min-w-[150px] border-l border-t p-2 align-top ${tone}`}>
-    {!day.handoverId || !state ? (
+    {!state ? (
       <p className="text-xs text-muted-foreground">Немає призначення</p>
     ) : confirmed ? (
       <>
@@ -68,26 +68,30 @@ function DutyCell({ day, side, busy, canCorrect, onConfirm, onAccept, onCancel }
       </>
     ) : (
       <>
-        <p className="text-xs font-medium">
-          Призначено: {state.assignedDoctorName || `Лікар № ${state.assignedDoctorId}`}
-        </p>
+        {state.assignedDoctorId > 0 && (
+          <p className="text-xs font-medium">
+            Призначено: {state.assignedDoctorName || `Лікар № ${state.assignedDoctorId}`}
+          </p>
+        )}
         {state.confirmedAt && (
           <p className="text-xs text-muted-foreground">
             Попередній підпис: {state.confirmedActorName || `Лікар № ${state.confirmedActorId}`}
             {', '}{formatKyivTime(state.confirmedAt)}
           </p>
         )}
-        {state.canConfirm && (
-          <Button type="button" size="sm" variant="outline" className="mt-1" disabled={busy}
-            onClick={() => side === 'OUTGOING' ? onConfirm(day.date, state.version) : onAccept(state.version)}>
-            {side === 'OUTGOING' ? 'Підтвердити здачу' : 'Підтвердити приймання'}
-          </Button>
-        )}
-        {!state.canConfirm && state.blockedReason && (
+        {state.canConfirm ? (
+          <button type="button" disabled={busy}
+            aria-label={side === 'OUTGOING' ? 'Підтвердити здачу' : 'Підтвердити приймання'}
+            onClick={() => side === 'OUTGOING' ? onConfirm(day.date, state.version) : onAccept(state.version)}
+            className="mt-1 block min-h-11 w-full cursor-pointer rounded border border-dashed bg-background/60 p-2 text-left text-xs font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60">
+            <span className="block">{side === 'OUTGOING' ? 'Здати зміну' : 'Прийняти зміну'}</span>
+            <span className="block text-muted-foreground">Натисніть, щоб підтвердити</span>
+          </button>
+        ) : state.blockedReason ? (
           <p className="text-xs text-muted-foreground">
             {blockedReasonLabel(state.blockedReason)}
           </p>
-        )}
+        ) : null}
       </>
     )}
   </td>;
@@ -200,7 +204,7 @@ export function HandoverCalendar({ departmentId, canCorrect = false }: {
         <p className="text-sm text-muted-foreground">
           Дати створює система; лікарів призначає уповноважена особа. Пара «Зміну здав / Зміну прийняв»
           підтверджує лише факт вашого чергування, не клінічний пакет. Дії доступні з 08:30 до 09:30
-          ({data?.zone ?? 'Europe/Kyiv'}). Час, автора й версію фіксує сервер.
+          ({data?.zone ?? 'Europe/Kyiv'}); для тестових акаунтів — будь-коли. Час, автора й версію фіксує сервер.
         </p>
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         {notice && <Alert role="status"><AlertDescription>{notice}</AlertDescription></Alert>}

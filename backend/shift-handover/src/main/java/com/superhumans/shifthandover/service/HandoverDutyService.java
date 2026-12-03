@@ -19,10 +19,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Personal duty confirmation for one side of one shift date.
  *
  * <p>Owner decisions Р-02/Р-02а/Р-03/Р-04/Р-05 (#505): the calendar cells confirm only
- * the personal duty fact, deliberately separate from the clinical handover package. Only
- * the doctor assigned to that side may confirm, only inside 08:30–09:30 local time, and
- * nobody — not an administrator, not a head of department — can sign in someone else's
- * name. Only a head of department may cancel a confirmation; the original evidence is kept forever.
+ * the personal duty fact, deliberately separate from the clinical handover package. A doctor
+ * confirms their own side with a click; no prior assignment is required, only inside
+ * 08:30–09:30 local time, and nobody can sign in someone else's name. Only a head of
+ * department may cancel a confirmation; the original evidence is kept forever.
  * Accounts whose login or full name contains {@code test} are exempt from the time window so a
  * demonstration account can prove both sides at any hour; the bypass is decided on the server.
  */
@@ -67,8 +67,7 @@ public final class HandoverDutyService {
                 input.expectedVersion());
         return tx.execute(status -> {
             requireMappedDepartment(departmentId);
-            Assignment assignment = assignmentForUpdate(departmentId, date);
-            requirePersonalAssignment(actor, departmentId, assignment, normalized);
+            requireClinical(actor);
             if (!testUser.test(actor.id()) && !new DailyShift(date).acceptsConfirmationAt(clock.instant())) {
                 throw new HandoverFailure(422, "DUTY_CONFIRMATION_WINDOW",
                         "Підтвердити зміну можна лише з 08:30 до 09:30 дати зміни.");
@@ -82,17 +81,22 @@ public final class HandoverDutyService {
                 throw new HandoverFailure(409, "VERSION_CONFLICT",
                         "Підтвердження змінилося. Оновіть дані.");
             }
+            DutyRow otherSide = readState(departmentId, date,
+                    INCOMING.equals(normalized) ? OUTGOING : INCOMING);
+            if (otherSide != null && otherSide.active() && otherSide.actorId() == actor.id()) {
+                throw new HandoverFailure(409, "SAME_ACTOR_OTHER_SIDE",
+                        "Ви вже підтвердили іншу сторону цієї зміни.");
+            }
             if (current != null && current.active() && current.actorId() == actor.id()) {
                 return current.confirmation(departmentId, date, normalized);
             }
-            // A signature left by a previously assigned doctor is stale; the new
-            // assignee supersedes it explicitly and both events stay on record.
+            // A signature left by another doctor is stale; the current signer supersedes it
+            // explicitly and both events stay on record.
             if (INCOMING.equals(normalized)) {
                 DutyRow outgoing = lockState(departmentId, date, OUTGOING);
-                if (outgoing == null || !outgoing.active()
-                        || outgoing.actorId() != assignment.outgoing()) {
+                if (outgoing == null || !outgoing.active()) {
                     throw new HandoverFailure(422, "DUTY_SUBMIT_REQUIRED",
-                            "Спочатку підтвердьте здачу зміни призначеним лікарем.");
+                            "Спочатку підтвердьте здачу зміни.");
                 }
             }
             Instant now = clock.instant();
@@ -184,20 +188,10 @@ public final class HandoverDutyService {
         return rows.getFirst().confirmation(departmentId, date, normalized);
     }
 
-    private void requirePersonalAssignment(HandoverService.Actor actor, UUID departmentId,
-            Assignment assignment, String side) {
-        if (!List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
+    private void requireClinical(HandoverService.Actor actor) {
+        if (actor == null || !List.of("DOCTOR", "HEAD_OF_DEPARTMENT").contains(actor.role())) {
             throw new HandoverFailure(403, "FORBIDDEN",
-                    "Підтвердження зміни доступне лише лікарю в межах клінічної ролі.");
-        }
-        if (!core.member(actor.id(), departmentId, false) && !core.assigned(actor.id(), departmentId)) {
-            throw new HandoverFailure(403, "FORBIDDEN",
-                    "Немає активного доступу до цього відділення.");
-        }
-        long assigned = OUTGOING.equals(side) ? assignment.outgoing() : assignment.incoming();
-        if (actor.id() != assigned) {
-            throw new HandoverFailure(403, "FORBIDDEN",
-                    "Підтвердити цю сторону може лише призначений на неї лікар.");
+                    "Підтвердження зміни доступне лише лікарю або завідувачу відділення.");
         }
     }
 
@@ -208,22 +202,21 @@ public final class HandoverDutyService {
         }
     }
 
-    private Assignment assignmentForUpdate(UUID departmentId, LocalDate date) {
-        var rows = jdbc.query("SELECT outgoing_doctor_id, "
-                        + "COALESCE(current_incoming_doctor_id, incoming_doctor_id) "
-                        + "FROM handovers WHERE department_id = ? AND incoming_date = ? FOR UPDATE",
-                (rs, index) -> new Assignment(rs.getLong(1), rs.getLong(2)), departmentId, date);
-        if (rows.isEmpty()) {
-            throw new HandoverFailure(422, "DUTY_ASSIGNMENT_REQUIRED",
-                    "На цю дату немає призначених лікарів.");
-        }
-        return rows.getFirst();
-    }
-
     private DutyRow lockState(UUID departmentId, LocalDate date, String side) {
         var rows = jdbc.query("SELECT actor_id, actor_role, confirmed_at, version, active, corrected_by, "
                         + "corrected_at, correction_reason FROM handover_duty_confirmations "
                         + "WHERE department_id = ? AND incoming_date = ? AND side = ? FOR UPDATE",
+                (rs, index) -> new DutyRow(rs.getLong(1), rs.getString(2), rs.getTimestamp(3).toInstant(),
+                        rs.getInt(4), rs.getBoolean(5), rs.getObject(6, Long.class),
+                        rs.getTimestamp(7) == null ? null : rs.getTimestamp(7).toInstant(),
+                        rs.getString(8)), departmentId, date, side);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    private DutyRow readState(UUID departmentId, LocalDate date, String side) {
+        var rows = jdbc.query("SELECT actor_id, actor_role, confirmed_at, version, active, corrected_by, "
+                        + "corrected_at, correction_reason FROM handover_duty_confirmations "
+                        + "WHERE department_id = ? AND incoming_date = ? AND side = ?",
                 (rs, index) -> new DutyRow(rs.getLong(1), rs.getString(2), rs.getTimestamp(3).toInstant(),
                         rs.getInt(4), rs.getBoolean(5), rs.getObject(6, Long.class),
                         rs.getTimestamp(7) == null ? null : rs.getTimestamp(7).toInstant(),
@@ -294,8 +287,6 @@ public final class HandoverDutyService {
             throw new IllegalStateException(impossible);
         }
     }
-
-    private record Assignment(long outgoing, long incoming) {}
 
     private record DutyRow(long actorId, String actorRole, Instant confirmedAt, int version, boolean active,
             Long correctedBy, Instant correctedAt, String correctionReason) {

@@ -126,6 +126,23 @@ describe('HandoverCalendar', () => {
     expect(incoming).toHaveClass('bg-sky-50');
   });
 
+  it('offers a clickable cell even when no handover assignment exists yet', async () => {
+    api.calendar.mockResolvedValue(calendar([day({
+      handoverId: null,
+      outgoing: side({ assignedDoctorId: 0, assignedDoctorName: null }),
+      incoming: side({ assignedDoctorId: 0, assignedDoctorName: null, canConfirm: false,
+        blockedReason: 'AWAITING_OUTGOING' }),
+    })]));
+    render(<HandoverCalendar departmentId={departmentId} />);
+
+    const cell = await screen.findByTestId(`duty-cell-OUTGOING-${DATE}`);
+    expect(within(cell).getByText('Здати зміну')).toBeInTheDocument();
+    await userEvent.click(within(cell).getByRole('button', { name: 'Підтвердити здачу' }));
+    await waitFor(() => expect(api.confirmDuty).toHaveBeenCalledWith(departmentId, DATE, 'OUTGOING', {
+      requestKey: 'request-key', expectedVersion: 0,
+    }));
+  });
+
   it('shows a blocked reason instead of an action outside the window', async () => {
     api.calendar.mockResolvedValue(calendar([day({
       incoming: side({ assignedDoctorId: 2, assignedDoctorName: 'Лікар Б', canConfirm: false,
