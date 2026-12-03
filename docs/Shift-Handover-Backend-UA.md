@@ -12,13 +12,21 @@
 `GET/PUT /authority/departments/{id}/members/{userId}` і реєстрація відділень
 видалені. Особисте призначення здавача/приймача в передачі є джерелом доступу
 до клінічної передачі: `HandoverService.create` ідемпотентно створює членство для
-обох лікарів, а `023-handover-bootstrap.sql` доліковує наявні передачі.
+обох лікарів, а `023-handover-bootstrap.sql` доліковує наявні передачі. Публічного
+`POST /api/handovers` більше немає; `HandoverService.create` лишається лише для
+`next-shift`.
 **Календарне підтвердження не потребує ні призначення, ні членства:** клік по
 клітинці фіксує самого актора (лікар або HOD), INCOMING — після OUTGOING, одна
 людина не може підписати обидві сторони. **HOD — глобальна роль** на всі
 зареєстровані відділення (без окремого членства); підписувати за лікаря він не
 може. Акаунти з `test` у логіні або ПІБ підтверджують зміну поза вікном
 08:30–09:30; перевірка виконується на сервері.
+**Архів:** фільтри `status` і `prescriptionListId` видалені; пацієнт вибирається
+з MIS-реєстру `module=medication`, а не зі створених листків. **Повністю
+видалені** `GET /operations`, `GET /capabilities`, `POST /handovers`, нарада
+медсестри (`/huddle`, `/statistics`), її permission-коди та історичні
+`handover_statistic_attestations` / `handover_huddle_attestations`
+(`024-drop-handover-statistics.sql`).
 
 ## Реалізовано
 
@@ -536,7 +544,7 @@ Full regression/live UI/E2E/CI/deploy не запускалися; issues лиш
 `HandoverQueryService` / `HandoverQueryController`, без змін міграції:
 
 - `GET /api/handovers/current?departmentId={uuid}` — чинна зміна `DailyShift.containing`, **08:00 Europe/Kyiv**, тобто `[08:00, 08:00 next date)`; вибір існуючого aggregate, **без implicit creation**. Empty current → порожній результат, не 404/створення. Відповідь містить `handover`, `role`, `shift`, `progress`, `noImplicitCreation=true`. Немає доступу до відділення → 404.
-- `GET /api/handovers?departmentId={uuid}&from=yyyy-MM-dd&to=yyyy-MM-dd&status=...&page=0&size=20` — scope-checked list; `from/to` inclusive, `status` точний; `page>=0`, size 1–100; `ORDER BY incoming_date DESC, created_at DESC, id`; response `{items,total,page,size}`. `items` містять Result; історичні revisions окремо.
+- `GET /api/handovers?departmentId={uuid}&from=yyyy-MM-dd&to=yyyy-MM-dd&page=0&size=20` — scope-checked list; `from/to` inclusive; додаткові фільтри `outgoingDoctorId`, `incomingDoctorId`, `patientId`; `page>=0`, size 1–100; `ORDER BY incoming_date DESC, created_at DESC, id`; response `{items,total,page,size}`. `items` містять Result; історичні revisions окремо.
 - `GET /api/handovers/{id}/progress` — scope-checked fresh read, без змін і fake refresh.
 
 `progress` завжди містить `allowedActions`, `blockingReasons`, `reviewProgress`, `dataFreshness`. Core allowedActions розраховується зі стану + фактичної ролі/scope + тих самих completeness/source guards: `EDIT`, `READY`, `SUBMIT`, `ACCEPT`, `RETURN`, `WITHDRAW`, а також `NO_SHOW`, `RECIPIENT_ASSIGN`, `REVIEW`, `SOURCE_ACK`, `AMEND`, коли backend policy дозволяє. Personal/administrative вимоги, обов'язкова причина, checklist/ack/version усе одно перевіряються під час mutation. `blockingReasons={code,message}` не приховує джерельні/no-show/completeness блокери. `reviewProgress={totalCards,reviewedCards,unreviewedCards,sourceAcknowledged}` стосується **особистого actor + revision + assignmentEpoch**; latest unreview домінує.

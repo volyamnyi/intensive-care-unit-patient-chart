@@ -1,0 +1,47 @@
+--liquibase formatted sql
+
+--changeset shift-handover:65
+--comment Nurse huddle and statistic attestations are retired with the feature; drop their evidence tables.
+DROP TABLE IF EXISTS handover_huddle_attestations;
+DROP TABLE IF EXISTS handover_statistic_attestations;
+--rollback CREATE TABLE handover_statistic_attestations (
+--rollback     id UUID PRIMARY KEY,
+--rollback     attestation_seq BIGSERIAL,
+--rollback     handover_id UUID NOT NULL REFERENCES handovers(id),
+--rollback     department_id UUID NOT NULL,
+--rollback     metric_code VARCHAR(64) NOT NULL
+--rollback         CHECK (metric_code IN ('NEW_HOSPITALIZATIONS', 'DISCHARGES', 'ICU_TRANSFERS', 'ACTIVE_INPATIENT_EPISODES')),
+--rollback     metric_value BIGINT NOT NULL CHECK (metric_value >= 0),
+--rollback     attested_for TIMESTAMP WITH TIME ZONE NOT NULL,
+--rollback     provenance VARCHAR(1000) NOT NULL CHECK (LENGTH(TRIM(provenance)) > 0),
+--rollback     reason VARCHAR(1000) NOT NULL CHECK (LENGTH(TRIM(reason)) > 0),
+--rollback     author_id BIGINT NOT NULL,
+--rollback     author_role VARCHAR(32) NOT NULL,
+--rollback     request_key UUID NOT NULL,
+--rollback     recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+--rollback     UNIQUE (author_id, request_key)
+--rollback );
+--rollback CREATE INDEX handover_statistic_attestation_lookup
+--rollback     ON handover_statistic_attestations (handover_id, metric_code, recorded_at);
+--rollback CREATE TRIGGER handover_statistic_attestations_immutable
+--rollback     BEFORE UPDATE OR DELETE ON handover_statistic_attestations
+--rollback     FOR EACH ROW EXECUTE FUNCTION handover_reject_evidence_mutation();
+--rollback CREATE TABLE handover_huddle_attestations (
+--rollback     id UUID PRIMARY KEY,
+--rollback     handover_id UUID NOT NULL REFERENCES handovers(id),
+--rollback     department_id UUID NOT NULL,
+--rollback     metric_code VARCHAR(64) NOT NULL
+--rollback         CHECK (metric_code IN ('ICU_PATIENTS', 'TEMPERATURE_OUT_OF_RANGE', 'BP_OUT_OF_RANGE',
+--rollback             'PAIN_OUT_OF_RANGE', 'OTHER_ATTENTION')),
+--rollback     metric_value BIGINT NOT NULL CHECK (metric_value >= 0),
+--rollback     attested_for TIMESTAMP WITH TIME ZONE NOT NULL,
+--rollback     provenance VARCHAR(1000) NOT NULL CHECK (LENGTH(TRIM(provenance)) > 0),
+--rollback     reason VARCHAR(1000) NOT NULL CHECK (LENGTH(TRIM(reason)) > 0),
+--rollback     author_id BIGINT NOT NULL,
+--rollback     author_role VARCHAR(32) NOT NULL,
+--rollback     request_key UUID NOT NULL,
+--rollback     recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
+--rollback     UNIQUE (author_id, request_key)
+--rollback );
+--rollback CREATE INDEX handover_huddle_attestation_lookup
+--rollback     ON handover_huddle_attestations (handover_id, metric_code, recorded_at);

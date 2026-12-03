@@ -135,11 +135,9 @@ export interface HandoverPage<T> { items: T[]; total: number; page: number; size
 export interface HandoverArchiveFilters {
   from?: string;
   to?: string;
-  status?: string;
   outgoingDoctorId?: number;
   incomingDoctorId?: number;
   patientId?: number;
-  prescriptionListId?: string;
 }
 export interface HandoverCalendarSide {
   assignedDoctorId: number;
@@ -250,29 +248,6 @@ export interface HandoverDutyConfirmation {
   correctionReason: string | null;
 }
 
-export interface HandoverOperations {
-  departmentId: string; measuredAt: string; handovers: number; incomplete: number;
-  pendingSourceChanges: number; openTasks: number; pendingNotifications: number; failedNotifications: number;
-  clinicalCoverage: string; overdueRule: string;
-}
-export interface HandoverMetric {
-  code: string; label: string; value: number | null; unit: string;
-  status: 'LOCAL_MEASURED' | 'MANUAL_ATTESTED' | 'UNAVAILABLE' | 'RULE_NOT_CONFIGURED';
-  source: string; asOf: string; note: string;
-  authorId?: number | null; provenance?: string | null;
-}
-export interface HandoverStatisticAttestationView {
-  id: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;
-  authorId: number; authorRole: string; recordedAt: string;
-}
-export interface HandoverStatistics {
-  departmentId: string; measuredAt: string; outgoingStart: string; outgoingEnd: string;
-  metrics: HandoverMetric[];
-}
-export interface CurrentHuddle {
-  handoverId: string;
-  summary: HandoverStatistics;
-}
 export interface HandoverNoShowEscalation {
   id: string;
   revision: number;
@@ -368,23 +343,8 @@ export interface HandoverNotification {
 }
 
 export const shiftHandoverApi = {
-  async capabilities(departmentId: string): Promise<{ departmentId: string; canCreate: boolean }> {
-    return (await client.get<{ departmentId: string; canCreate: boolean }>('/handovers/capabilities', { params: { departmentId } })).data;
-  },
-  async create(departmentId: string, incomingDate: string, outgoingDoctorId: number, incomingDoctorId: number): Promise<HandoverResult> {
-    return (await client.post<HandoverResult>('/handovers', { departmentId, incomingDate, outgoingDoctorId, incomingDoctorId })).data;
-  },
   async revision(id: string, revision: number): Promise<HandoverRevision> {
     return (await client.get<HandoverRevision>(`/handovers/${id}/revisions/${revision}`)).data;
-  },
-  async operations(departmentId: string): Promise<HandoverOperations> {
-    return (await client.get<HandoverOperations>('/handovers/operations', { params: { departmentId } })).data;
-  },
-  async statistics(id: string): Promise<HandoverStatistics> {
-    return (await client.get<HandoverStatistics>(`/handovers/${id}/statistics`)).data;
-  },
-  async huddleCurrent(departmentId: string): Promise<CurrentHuddle> {
-    return (await client.get<CurrentHuddle>('/handovers/huddle/current', { params: { departmentId } })).data;
   },
   async acceptanceBrief(id: string): Promise<HandoverAcceptanceBrief> {
     return (await client.get<HandoverAcceptanceBrief>(`/handovers/${id}/acceptance-brief`)).data;
@@ -439,12 +399,6 @@ export const shiftHandoverApi = {
   async departmentPrescriptionLists(departmentId: string): Promise<HandoverPrescriptionListOption[]> {
     return (await client.get<HandoverPrescriptionListOption[]>(
       `/handovers/departments/${departmentId}/prescription-lists`)).data;
-  },
-  async attestStatistic(id: string, request: {
-    requestKey: string; metricCode: string; value: number; asOf: string; provenance: string; reason: string;
-  }): Promise<HandoverStatisticAttestationView> {
-    return (await client.post<HandoverStatisticAttestationView>(
-      `/handovers/${id}/statistics/attestations`, request)).data;
   },
   async get(id: string): Promise<HandoverView> {
     return (await client.get<HandoverView>(`/handovers/${id}`)).data;

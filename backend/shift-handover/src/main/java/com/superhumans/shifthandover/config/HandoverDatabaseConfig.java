@@ -20,7 +20,6 @@ import com.superhumans.shifthandover.service.HandoverPprViewService;
 import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
-import com.superhumans.shifthandover.service.HandoverStatisticsService;
 import com.superhumans.service.PermissionService;
 import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverDirectoryService;
@@ -235,13 +234,6 @@ public class HandoverDatabaseConfig {
             PermissionService permissions,
             UserRepository users) {
         return new HandoverDepartmentService(jdbc, prescriptions::getIfAvailable, Clock.systemUTC(), permissions, users);
-    }
-
-    @Bean
-    public HandoverStatisticsService handoverStatisticsService(HandoverService core,
-            @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverStatisticsService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
     }
 
     @Bean

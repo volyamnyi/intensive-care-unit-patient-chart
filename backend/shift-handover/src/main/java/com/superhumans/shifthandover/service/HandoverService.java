@@ -336,35 +336,6 @@ public final class HandoverService {
         throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
     }
 
-    /** Huddle narration is visible to nurses; clinical handover writes remain doctor-only. */
-    void huddleAccess(Actor actor, Row row) {
-        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
-            return;
-        }
-        if ("NURSE".equals(actor.role()) && member(actor.id(), row.department(), false)) {
-            return;
-        }
-        if ("DOCTOR".equals(actor.role())
-                && (member(actor.id(), row.department(), false) || assigned(actor.id(), row.department()))) {
-            return;
-        }
-        throw failure(404, "NOT_FOUND", "Передачу не знайдено.");
-    }
-
-    void huddleDepartmentAccess(Actor actor, UUID department) {
-        if ("ADMINISTRATOR".equals(actor.role()) || "HEAD_OF_DEPARTMENT".equals(actor.role())) {
-            return;
-        }
-        if ("NURSE".equals(actor.role()) && member(actor.id(), department, false)) {
-            return;
-        }
-        if ("DOCTOR".equals(actor.role())
-                && (member(actor.id(), department, false) || assigned(actor.id(), department))) {
-            return;
-        }
-        throw failure(404, "NOT_FOUND", "Відділення недоступне.");
-    }
-
     /** A doctor explicitly assigned in any handover of the department; assignment is authoritative. */
     boolean assigned(long userId, UUID department) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM handovers "

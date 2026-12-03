@@ -599,9 +599,9 @@ icu-patient-chart/
 CI jobs run in parallel when triggered; if any fails, fix and repeat until every check passes.
 
 ### Testing Summary
-- **Backend tests**: 292 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (64) + shift-handover (30) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
+- **Backend tests**: 291 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (64) + shift-handover (29) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
 - **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1274 tests (149 files) — includes responsive + prosthetics + shift-handover suites
+- **Frontend Vitest tests**: 1266 tests (145 files) — includes responsive + prosthetics + shift-handover suites
 - **E2E Playwright tests**: 113 files (556 tests), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 

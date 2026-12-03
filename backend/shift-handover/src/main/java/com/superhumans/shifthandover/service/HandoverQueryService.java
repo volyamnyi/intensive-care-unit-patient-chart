@@ -33,10 +33,6 @@ public final class HandoverQueryService {
     public record HistoryEvent(UUID id, UUID handoverId, int revision, long actorId, String actorRole,
             String action, String reason, Instant occurredAt) {}
     public record HistoryPage(List<HistoryEvent> items, long total, int page, int size) {}
-    public record Operations(UUID departmentId, Instant measuredAt, long handovers, long incomplete,
-            long pendingSourceChanges, long openTasks, long pendingNotifications, long failedNotifications,
-            String clinicalCoverage, String overdueRule) {}
-    public record Capabilities(UUID departmentId, boolean canCreate) {}
     public record AcceptanceBrief(List<String> specialAttentionPatients, List<String> unresolvedProblems,
             List<String> incompleteOrders, List<String> nextShiftTasks, List<String> monitoringPatients,
             List<String> plannedEvacuations) {}
@@ -188,20 +184,17 @@ public final class HandoverQueryService {
 
     /** Backward-compatible page-only overload; no patient/doctor narrowing. */
     public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
-            String status, int page, int size) {
-        return list(actor, departmentId, from, to, status, null, null, null, null, page, size);
+            int page, int size) {
+        return list(actor, departmentId, from, to, null, null, null, page, size);
     }
 
     public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
-            String status, Long outgoingDoctorId, Long incomingDoctorId, Long patientId, UUID prescriptionListId,
-            int page, int size) {
+            Long outgoingDoctorId, Long incomingDoctorId, Long patientId, int page, int size) {
         if (departmentId == null || page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE
                 || from != null && to != null && to.isBefore(from)
                 || outgoingDoctorId != null && outgoingDoctorId <= 0
                 || incomingDoctorId != null && incomingDoctorId <= 0
-                || patientId != null && patientId <= 0
-                || status != null && !List.of("DRAFT", "READY_TO_SUBMIT", "AWAITING_ACCEPTANCE", "RETURNED", "COMPLETED")
-                        .contains(status)) {
+                || patientId != null && patientId <= 0) {
             throw failure(400, "VALIDATION_ERROR", "Некоректні фільтри або параметри сторінки.");
         }
         return tx.execute(txStatus -> {
@@ -210,23 +203,17 @@ public final class HandoverQueryService {
             }
             String filters = "department_id = ? AND (CAST(? AS DATE) IS NULL OR incoming_date >= CAST(? AS DATE)) "
                     + "AND (CAST(? AS DATE) IS NULL OR incoming_date <= CAST(? AS DATE)) "
-                    + "AND (CAST(? AS VARCHAR) IS NULL OR status = CAST(? AS VARCHAR)) "
                     + "AND (CAST(? AS BIGINT) IS NULL OR outgoing_doctor_id = CAST(? AS BIGINT)) "
                     + "AND (CAST(? AS BIGINT) IS NULL OR COALESCE(current_incoming_doctor_id, incoming_doctor_id) = CAST(? AS BIGINT)) "
                     + "AND (CAST(? AS BIGINT) IS NULL OR EXISTS (SELECT 1 FROM handover_patient_snapshots p "
                     + "WHERE p.handover_id = handovers.id AND p.revision = handovers.revision "
-                    + "AND p.patient_id = CAST(? AS BIGINT))) "
-                    + "AND (CAST(? AS UUID) IS NULL OR EXISTS (SELECT 1 FROM handover_patient_snapshots p "
-                    + "WHERE p.handover_id = handovers.id AND p.revision = handovers.revision "
-                    + "AND p.prescription_list_id = CAST(? AS UUID)))";
+                    + "AND p.patient_id = CAST(? AS BIGINT)))";
             var params = new ArrayList<Object>();
             params.add(departmentId);
             params.add(from); params.add(from); params.add(to); params.add(to);
-            params.add(status); params.add(status);
             params.add(outgoingDoctorId); params.add(outgoingDoctorId);
             params.add(incomingDoctorId); params.add(incomingDoctorId);
             params.add(patientId); params.add(patientId);
-            params.add(prescriptionListId); params.add(prescriptionListId);
             // Scope was checked explicitly above; no caller-controlled SQL is accepted.
             long total = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE " + filters, Long.class, params.toArray());
             var queryParams = new ArrayList<>(params);
@@ -245,46 +232,6 @@ public final class HandoverQueryService {
             core.access(actor, row);
             return buildProgress(actor, id);
         });
-    }
-
-    public Capabilities capabilities(HandoverService.Actor actor, UUID departmentId) {
-        return tx.execute(status -> {
-            if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
-                throw notFound();
-            }
-            return new Capabilities(departmentId,
-                    "ADMINISTRATOR".equals(actor.role())
-                            || "HEAD_OF_DEPARTMENT".equals(actor.role())
-                            || "DOCTOR".equals(actor.role()) && core.member(actor.id(), departmentId, true));
-        });
-    }
-
-    /** Local evidence counts only; no clinical source population or timing threshold is invented. */
-    public Operations operations(HandoverService.Actor actor, UUID departmentId) {
-        return tx.execute(status -> {
-            if (departmentId == null || !core.departmentAccess(actor, departmentId)) {
-                throw notFound();
-            }
-            long total = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE department_id = ?",
-                    Long.class, departmentId);
-            long incomplete = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE department_id = ? "
-                    + "AND status <> 'COMPLETED'", Long.class, departmentId);
-            long pending = jdbc.queryForObject("SELECT COUNT(*) FROM handover_source_changes c JOIN handovers h "
-                    + "ON h.id = c.handover_id AND h.revision = c.revision WHERE h.department_id = ? AND c.status = 'PENDING'",
-                    Long.class, departmentId);
-            long tasks = jdbc.queryForObject("SELECT COUNT(*) FROM handover_tasks t JOIN handovers h ON h.id = t.handover_id "
-                    + "WHERE h.department_id = ? AND t.status NOT IN ('COMPLETED','CANCELLED')", Long.class, departmentId);
-            long pendingNotifications = notificationCount(departmentId, "PENDING");
-            long failedNotifications = notificationCount(departmentId, "FAILED");
-            return new Operations(departmentId, clock.instant(), total, incomplete, pending, tasks,
-                    pendingNotifications, failedNotifications, "UNAVAILABLE", "RULE_NOT_CONFIGURED");
-        });
-    }
-
-    private long notificationCount(UUID departmentId, String status) {
-        return jdbc.queryForObject("SELECT COUNT(*) FROM handover_notifications n JOIN handover_events e ON e.id = n.event_id "
-                + "JOIN handovers h ON h.id = e.handover_id WHERE h.department_id = ? AND n.status = ?",
-                Long.class, departmentId, status);
     }
 
     public HistoryPage history(HandoverService.Actor actor, UUID id, int page, int size) {

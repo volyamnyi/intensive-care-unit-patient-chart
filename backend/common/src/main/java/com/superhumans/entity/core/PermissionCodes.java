@@ -59,7 +59,5 @@ public final class PermissionCodes {
 
     // Shift handover (Передача зміни)
     public static final String HANDOVER_VIEW = "HANDOVER_VIEW";
-    public static final String HANDOVER_CREATE = "HANDOVER_CREATE";
     public static final String HANDOVER_SUBMIT_ACCEPT = "HANDOVER_SUBMIT_ACCEPT";
-    public static final String HANDOVER_HUDDLE_REPORT = "HANDOVER_HUDDLE_REPORT";
 }

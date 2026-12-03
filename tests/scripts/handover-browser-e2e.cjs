@@ -114,6 +114,20 @@ function seedMember(departmentId, userId, manages) {
     + `manages_assignments = EXCLUDED.manages_assignments`], { stdio: 'ignore' });
   assert.equal(result.status, 0, 'Could not seed synthetic handover membership');
 }
+function seedHandover(departmentId, date, outgoingId, incomingId) {
+  const id = randomUUID();
+  const db = dbs.handover.split('/').at(-1);
+  const result = spawnSync('psql.exe', ['-h', '127.0.0.1', '-p', '55439', '-U', 'postgres', '-d', db,
+    '-v', 'ON_ERROR_STOP=1', '-c',
+    `INSERT INTO handover_days (department_id, incoming_date) VALUES ('${departmentId}', DATE '${date}') `
+    + `ON CONFLICT DO NOTHING; `
+    + `INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, `
+    + `revision, version, status, created_at) VALUES ('${id}', '${departmentId}', DATE '${date}', `
+    + `${outgoingId}, ${incomingId}, 1, 0, 'DRAFT', CURRENT_TIMESTAMP); `
+    + `INSERT INTO handover_revisions (handover_id, revision) VALUES ('${id}', 1);`], { stdio: 'ignore' });
+  assert.equal(result.status, 0, 'Could not seed synthetic handover');
+  return { id, version: 0, revision: 1, status: 'DRAFT' };
+}
 async function main() {
   let ready = false;
   for (let attempt = 0; attempt < 180; attempt++) {
@@ -135,9 +149,7 @@ async function main() {
   assert.ok(departmentId, 'Synthetic seed episode department');
   for (const user of [outgoing, incoming]) seedMember(departmentId, user.id, user === outgoing);
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  let state = await ok(outgoing.cookie, 'POST', '/handovers', {
-    departmentId, incomingDate: date, outgoingDoctorId: outgoing.id, incomingDoctorId: incoming.id,
-  });
+  let state = seedHandover(departmentId, date, outgoing.id, incoming.id);
   state = await ok(outgoing.cookie, 'PATCH', `/handovers/${state.id}/draft`,
     command(state, { summary: 'Synthetic full-stack browser handover' }));
   state = await ok(outgoing.cookie, 'POST', `/handovers/${state.id}/source/manual`, {

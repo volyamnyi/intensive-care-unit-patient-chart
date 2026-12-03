@@ -26,6 +26,6 @@ class HandoverWriteGateTest {
     @Test
     void enabledGateDoesNotReplaceServiceAuthorization() throws Exception {
         assertTrue(new HandoverWriteGate(true).interceptor().preHandle(
-                new MockHttpServletRequest("POST", "/api/handovers"), new MockHttpServletResponse(), new Object()));
+                new MockHttpServletRequest("POST", "/api/handovers/h1/submit"), new MockHttpServletResponse(), new Object()));
     }
 }

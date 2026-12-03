@@ -30,8 +30,11 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
       email: '', specialityCode: '', specialityName: '', phone: '',
     });
     if (path === '/api/users/me/permissions') return json(['MODULE_ICU_ACCESS', 'PATIENT_VIEW']);
+    if (path === '/api/patients') return json([{
+      id: 900001, fullName: 'Синтетичний Пацієнт', departmentId: 19,
+    }]);
     if (path === '/api/handovers/departments') return json([{ id: department,
-      name: 'Хірургія', parentName: null, member: true,
+      name: 'Хірургія', parentName: null, member: true, misDepartmentId: 19,
       managesAssignments: mode === 'incoming', activeEpisodes: 1, lastHandoverDate: null }]);
     if (path === `/api/handovers/departments/${department}/doctors`) return json([{
       userId: mode === 'outgoing' ? 1 : 2, login: 'synthetic', fullName: 'Synthetic test doctor',
@@ -150,6 +153,7 @@ test('deep link from the prescription list opens the mapped department without e
   const { unexpected, mutations } = await isolated(page, 'incoming', `/shift-handover?department=${department}`);
   await expect(page.getByLabel('Відділення')).toHaveValue(department);
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Пацієнт № 900001 — Синтетичний Пацієнт' })).toBeAttached();
   expect(mutations).toHaveLength(0);
   expect(unexpected).toEqual([]);
 });

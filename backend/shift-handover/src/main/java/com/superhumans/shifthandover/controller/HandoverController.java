@@ -2,7 +2,6 @@ package com.superhumans.shifthandover.controller;
 
 import com.superhumans.shifthandover.service.HandoverUserContext;
 import com.superhumans.shifthandover.service.HandoverService;
-import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -21,18 +20,6 @@ public class HandoverController {
     public HandoverController(HandoverService service, HandoverUserContext users) {
         this.service = service;
         this.users = users;
-    }
-
-    public record Create(UUID departmentId, LocalDate incomingDate, long outgoingDoctorId, long incomingDoctorId) {}
-
-    @PostMapping
-    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')")
-    public HandoverService.Result create(Authentication authentication, @RequestBody Create request) {
-        var actor = users.actor(authentication);
-        users.requireDoctor(request.outgoingDoctorId());
-        users.requireDoctor(request.incomingDoctorId());
-        return service.create(actor, request.departmentId(), request.incomingDate(),
-                request.outgoingDoctorId(), request.incomingDoctorId());
     }
 
     @GetMapping("/{id}")

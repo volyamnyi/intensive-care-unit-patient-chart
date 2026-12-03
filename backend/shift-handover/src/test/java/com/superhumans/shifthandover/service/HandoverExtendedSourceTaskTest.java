@@ -189,19 +189,6 @@ class HandoverExtendedSourceTaskTest {
     }
 
     @Test
-    void operationalCountsAreDepartmentScopedAndDoNotClaimClinicalCoverage() {
-        var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        var queries = new HandoverQueryService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC));
-        var data = queries.operations(actor, department);
-        assertEquals(1, data.handovers());
-        assertEquals(1, data.incomplete());
-        assertEquals("UNAVAILABLE", data.clinicalCoverage());
-        assertEquals("RULE_NOT_CONFIGURED", data.overdueRule());
-        assertEquals(404, assertThrows(HandoverFailure.class,
-                () -> queries.operations(new HandoverService.Actor(99, "DOCTOR"), department)).status());
-    }
-
-    @Test
     void sourceChangeBlocksAcceptAndSurvivesWithdrawalWithoutConfirmation() {
         insertCard(handover, 1, listId, 900001, "PPR");
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);

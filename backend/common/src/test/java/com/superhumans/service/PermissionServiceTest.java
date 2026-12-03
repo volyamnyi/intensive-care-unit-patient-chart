@@ -217,7 +217,7 @@ class PermissionServiceTest {
 
     @Test
     void catalog_containsAllDefinedCodes() {
-        assertThat(permissionService.catalog()).hasSize(38);
+        assertThat(permissionService.catalog()).hasSize(36);
         assertThat(PermissionCatalog.allCodes())
                 .contains(PermissionCatalog.EPISODE_CREATE, PermissionCatalog.AUDIT_ACCESS,
                         PermissionCatalog.AUDIT_SECURITY_ACCESS,
@@ -251,7 +251,8 @@ class PermissionServiceTest {
                 .contains(PermissionCatalog.MODULE_ICU_ACCESS, PermissionCatalog.MODULE_MEDICATION_ACCESS)
                 .doesNotContain(PermissionCatalog.MODULE_PROSTHETICS_ACCESS, PermissionCatalog.MODULE_ADMIN_ACCESS);
         assertThat(matrix.get(UserRole.NURSE))
-                .contains(PermissionCatalog.MODULE_ICU_ACCESS, PermissionCatalog.MODULE_MEDICATION_ACCESS);
+                .contains(PermissionCatalog.MODULE_ICU_ACCESS, PermissionCatalog.MODULE_MEDICATION_ACCESS)
+                .doesNotContain(PermissionCatalog.MODULE_HANDOVER_ACCESS);
         assertThat(matrix.get(UserRole.ADMINISTRATOR))
                 .contains(PermissionCatalog.MODULE_ADMIN_ACCESS)
                 .doesNotContain(PermissionCatalog.MODULE_PROSTHETICS_ACCESS);
@@ -284,9 +285,8 @@ class PermissionServiceTest {
         assertThat(matrix.get(UserRole.ADMINISTRATOR))
                 .containsExactlyInAnyOrder(PermissionCatalog.PATIENT_VIEW, PermissionCatalog.AUDIT_ACCESS,
                         PermissionCatalog.MODULE_ADMIN_ACCESS,
-                        PermissionCatalog.HANDOVER_VIEW, PermissionCatalog.HANDOVER_CREATE,
-                        PermissionCatalog.HANDOVER_SUBMIT_ACCEPT,
-                        PermissionCatalog.HANDOVER_HUDDLE_REPORT, PermissionCatalog.MODULE_HANDOVER_ACCESS);
+                        PermissionCatalog.HANDOVER_VIEW, PermissionCatalog.HANDOVER_SUBMIT_ACCEPT,
+                        PermissionCatalog.MODULE_HANDOVER_ACCESS);
         /**
          * A prosthetist provisions the MIS order they are about to work on, so
          * they need PROSTHETICS_ORDER_MANAGE. #369 re-gated the provision write

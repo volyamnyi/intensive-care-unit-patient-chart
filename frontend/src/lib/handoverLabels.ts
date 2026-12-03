@@ -170,26 +170,6 @@ export const INCLUSION_REASON_LABELS: Record<string, string> = {
   MANUAL_PPR: 'Ручне ППР',
 };
 
-export const UNIT_LABELS: Record<string, string> = {
-  episodes: 'епізодів',
-  patients: 'пацієнтів',
-  events: 'подій',
-  records: 'записів',
-};
-
-export const METRIC_SOURCE_LABELS: Record<string, string> = {
-  LOCAL_PPR_REGISTRY: 'Локальний реєстр ППР',
-  NO_APPROVED_SOURCE_ADAPTER: 'Немає погодженого джерела даних',
-  MANUAL_ATTESTED: 'Ручне засвідчення',
-};
-
-export const METRIC_STATUS_LABELS: Record<string, string> = {
-  LOCAL_MEASURED: 'Локальний вимір',
-  MANUAL_ATTESTED: 'Ручне засвідчення',
-  UNAVAILABLE: 'Недоступно',
-  RULE_NOT_CONFIGURED: 'Правило не налаштоване',
-};
-
 export const OPERATIONAL_STATUS_LABELS: Record<string, string> = {
   UNAVAILABLE: 'Недоступно',
   RULE_NOT_CONFIGURED: 'Правило не налаштоване',
@@ -335,18 +315,6 @@ export function patientLabel(patientId: number, patientName?: string | null): st
   return patientName && patientName.trim()
     ? `Пацієнт № ${patientId} — ${patientName.trim()}`
     : `Пацієнт № ${patientId}`;
-}
-
-export function unitLabel(unit: string | null | undefined): string {
-  return labelOf(UNIT_LABELS, unit, 'одиниць');
-}
-
-export function metricSourceLabel(source: string | null | undefined): string {
-  return labelOf(METRIC_SOURCE_LABELS, source, 'Джерело не вказано');
-}
-
-export function metricStatusLabel(status: string | null | undefined): string {
-  return labelOf(METRIC_STATUS_LABELS, status, 'Невідомий стан показника');
 }
 
 export function operationalStatusLabel(value: string | null | undefined): string {

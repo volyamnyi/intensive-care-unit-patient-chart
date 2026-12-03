@@ -28,10 +28,12 @@ export function useNavItems() {
   return useMemo<NavItem[]>(() => {
     const prefix = user?.role === 'NURSE' ? '/icu/nurse' : '/icu/doctor';
     const rxPrefix = user?.role === 'NURSE' ? '/prescriptions/nurse' : '/prescriptions/doctor';
-    const shiftHandoverRoles = ['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR', 'NURSE'];
-    const shiftHandoverTo = user?.role === 'NURSE' ? '/shift-handover/huddle' : '/shift-handover';
+    const shiftHandoverRoles = ['DOCTOR', 'HEAD_OF_DEPARTMENT', 'ADMINISTRATOR'];
+    const shiftHandoverTo = '/shift-handover';
+    const canOpenHandover = shiftHandoverRoles.includes(user?.role ?? '')
+      || (user?.role !== 'NURSE' && hasPermission('MODULE_HANDOVER_ACCESS'));
     return [
-      ...(shiftHandoverRoles.includes(user?.role ?? '') || hasPermission('MODULE_HANDOVER_ACCESS')
+      ...(canOpenHandover
         ? [{ label: 'Передача зміни', to: shiftHandoverTo, icon: <FileText className="size-5" /> }]
         : []),
       ...(hasPermission('MODULE_ICU_ACCESS')

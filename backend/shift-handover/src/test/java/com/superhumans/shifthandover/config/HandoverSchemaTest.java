@@ -37,7 +37,7 @@ class HandoverSchemaTest {
         migration.afterPropertiesSet();
         migration.afterPropertiesSet();
         JdbcTemplate jdbc = new JdbcTemplate(connection);
-        assertEquals(52, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
+        assertEquals(53, jdbc.queryForObject("SELECT COUNT(*) FROM DATABASECHANGELOG", Integer.class));
         UUID bootstrapDepartment = UUID.randomUUID();
         jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, "
                         + "incoming_doctor_id, revision, version, status, created_at) VALUES "

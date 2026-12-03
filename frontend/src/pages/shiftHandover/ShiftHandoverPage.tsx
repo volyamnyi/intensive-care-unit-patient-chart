@@ -26,9 +26,9 @@ import { HandoverPatients } from '@/components/handover/HandoverPatients';
 import { HandoverSourcePanel } from '@/components/handover/HandoverSourcePanel';
 import { HandoverNextShift } from '@/components/handover/HandoverNextShift';
 import { HandoverAmendments } from '@/components/handover/HandoverAmendments';
-import { HandoverOperations } from '@/components/handover/HandoverOperations';
-import { HandoverMeetingSummary } from '@/components/handover/HandoverMeetingSummary';
 import { printPdfBlob } from '@/lib/printPdf';
+import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
+import { HandoverCalendar } from '@/components/handover/HandoverCalendar';
 import {
   NOT_AVAILABLE,
   allowedActionLabel,
@@ -38,9 +38,6 @@ import {
   roleLabel,
   sourceTypeLabel,
 } from '@/lib/handoverLabels';
-import { HandoverRevisionHistory } from '@/components/handover/HandoverRevisionHistory';
-import { HandoverCreate } from '@/components/handover/HandoverCreate';
-import { HandoverCalendar } from '@/components/handover/HandoverCalendar';
 import { HandoverPprSummary } from '@/components/handover/HandoverPprSummary';
 import { HandoverNotifications } from '@/components/handover/HandoverNotifications';
 import { HandoverAcceptanceBrief } from '@/components/handover/HandoverAcceptanceBrief';
@@ -491,11 +488,9 @@ export default function ShiftHandoverPage() {
       ) : null}
 
       {archive && <HandoverArchive key={`${loadedDepartment}:${archive.total}:${result?.version ?? ''}`}
-        departmentId={loadedDepartment} departmentName={departmentName} initial={archive} onOpen={openArchive} />}
-      {loadedDepartment && <HandoverOperations key={loadedDepartment} departmentId={loadedDepartment} />}
-      {handover && <HandoverMeetingSummary key={`summary:${handover.handover.id}`} handoverId={handover.handover.id}
-        canAttest={current?.role === 'DOCTOR' || current?.role === 'HEAD_OF_DEPARTMENT'} />}
-      {loadedDepartment && <HandoverCreate key={`create:${loadedDepartment}`} departmentId={loadedDepartment} onCreated={openArchive} />}
+        departmentId={loadedDepartment} departmentName={departmentName}
+        misDepartmentId={selectedDepartment?.misDepartmentId ?? null}
+        initial={archive} onOpen={openArchive} />}
     </PageContainer>
   );
 }

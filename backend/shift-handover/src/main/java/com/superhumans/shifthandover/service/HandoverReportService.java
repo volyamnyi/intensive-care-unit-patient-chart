@@ -107,9 +107,6 @@ public final class HandoverReportService {
             Map.entry("EVERY_1_HOUR", "Щогодини"), Map.entry("EVERY_2_HOURS", "Кожні 2 години"),
             Map.entry("EVERY_4_HOURS", "Кожні 4 години"), Map.entry("OTHER", "Інша частота"),
             Map.entry("true", "Так"), Map.entry("false", "Ні"));
-    private static final java.util.Set<String> LEGACY_METRICS = java.util.Set.of("NEW_HOSPITALIZATIONS",
-            "DISCHARGES", "ICU_TRANSFERS", "ACTIVE_INPATIENT_EPISODES");
-
     private final HandoverService core;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -317,7 +314,6 @@ public final class HandoverReportService {
                         + row.originalIncoming() + "\nПоточний приймач № " + row.incoming() + "\nПочатковий призначений приймач не переписується неприбуттям або тимчасовим перепризначенням.").setKeepTogether(false));
 
                 document.add(new Paragraph("1. ПІДСУМОК ЗМІНИ").setBold().setFontSize(13));
-                huddle(document, row.id());
                 document.add(new Paragraph(text(source.summary())).setKeepTogether(false));
                 document.add(new Paragraph("Явно «без питань»: " + source.noIssues()));
                 document.add(new Paragraph("Зафіксовано: " + source.frozenAt() + "\nАтестація джерела редакції № "
@@ -392,48 +388,7 @@ public final class HandoverReportService {
         }
     }
 
-     private void huddle(Document document, UUID id) {
-        document.add(new Paragraph("1.1 ЩОДЕННА 5-ХВИЛИННА НАРАДА").setBold().setFontSize(13));
-        document.add(new Paragraph("Показники наради з явним джерелом і часом; невідоме не друкується як нуль."));
-        Long ppr = jdbc.queryForObject("SELECT COUNT(*) FROM patient_ppr_state WHERE department_id = "
-                + "(SELECT department_id FROM handovers WHERE id = ?) AND active = TRUE", Long.class, id);
-        metric(document, id, "PPR_ACTIVE_EPISODES", "Пацієнти ППР", "пацієнтів", ppr,
-                "Локальний реєстр ППР пацієнтів", null, null);
-        metric(document, id, "NEW_HOSPITALIZATIONS", "Нові госпіталізації", "подій", null, null, null, null);
-        metric(document, id, "DISCHARGES", "Виписки", "подій", null, null, null, null);
-        metric(document, id, "ICU_TRANSFERS", "Переведення у ВАІТ", "подій", null, null, null, null);
-        metric(document, id, "ACTIVE_INPATIENT_EPISODES", "Загальна кількість пацієнтів", "епізодів", null, null, null, null);
-        metric(document, id, "ICU_PATIENTS", "Пацієнти в ПІТ", "пацієнтів", null, null, null, null);
-        metric(document, id, "TEMPERATURE_OUT_OF_RANGE", "Температура поза межами", "пацієнтів", null, null, null, null);
-        metric(document, id, "BP_OUT_OF_RANGE", "Артеріальний тиск поза межами", "пацієнтів", null, null, null, null);
-        metric(document, id, "PAIN_OUT_OF_RANGE", "Біль поза межами", "пацієнтів", null, null, null, null);
-        metric(document, id, "OTHER_ATTENTION", "Інші ситуації уваги", "пацієнтів", null, null, null, null);
-    }
-
-    private void metric(Document document, UUID id, String code, String label, String unit, Long measured,
-            String measuredSource, String provenance, Long author) {
-        if (measured != null) {
-            document.add(new Paragraph(label + ": " + measured + " " + unit
-                    + " · джерело: " + measuredSource + (author == null ? "" : " · автор № " + author)));
-            return;
-        }
-        String table = LEGACY_METRICS.contains(code) ? "handover_statistic_attestations" : "handover_huddle_attestations";
-        String order = LEGACY_METRICS.contains(code) ? "recorded_at DESC, attestation_seq DESC" : "recorded_at DESC, id DESC";
-        var rows = jdbc.query("SELECT metric_value, attested_for, provenance, author_id FROM " + table
-                        + " WHERE handover_id = ? AND metric_code = ? ORDER BY " + order + " LIMIT 1",
-                (rs, index) -> new Object[] {rs.getLong(1), rs.getTimestamp(2).toInstant(), rs.getString(3), rs.getLong(4)},
-                id, code);
-        if (rows.isEmpty()) {
-            document.add(new Paragraph(label + ": Недоступно · автоматичне джерело не підключене"));
-        } else {
-            Object[] row = rows.getFirst();
-            document.add(new Paragraph(label + ": " + row[0] + " " + unit + " · ручне засвідчення"
-                    + " · станом на " + row[1] + " · автор № " + row[3]
-                    + " · походження: " + text((String) row[2])));
-        }
-    }
-
-    private void structuredSections(Document document, UUID id, int revision) {
+     private void structuredSections(Document document, UUID id, int revision) {
         document.add(new Paragraph("3.1 СТРУКТУРОВАНІ РОЗДІЛИ 2.2–2.4").setBold().setFontSize(13));
         var cards = jdbc.query("SELECT patient_id, prescription_list_id, content FROM handover_patient_snapshots "
                         + "WHERE handover_id = ? AND revision = ? ORDER BY patient_id, prescription_list_id NULLS LAST",

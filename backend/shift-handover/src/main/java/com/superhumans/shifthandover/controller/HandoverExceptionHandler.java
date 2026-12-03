@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
     HandoverClinicalController.class, HandoverAmendmentController.class, HandoverRecipientController.class,
     HandoverQueryController.class, HandoverReportController.class, HandoverSourceEventController.class, HandoverTaskController.class,
     HandoverNextShiftController.class, HandoverNotificationController.class, HandoverSourceChangeController.class,
-    HandoverMaterialityController.class, HandoverStatisticsController.class,
+    HandoverMaterialityController.class,
     HandoverDepartmentController.class, HandoverDirectoryController.class, HandoverDutyController.class,
     HandoverPatientPprController.class, HandoverListPprController.class, HandoverPprReadController.class})
 public class HandoverExceptionHandler {
