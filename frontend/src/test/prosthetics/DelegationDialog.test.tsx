@@ -123,7 +123,9 @@ describe('DelegationDialog', () => {
           itemCount: 1,
           reason: null,
           createdAt: '2026-12-01T10:00:00Z',
-          expiresAt: '2026-12-04T10:00:00Z',
+          // Relative expiry — the fixture must stay pending whenever the
+          // suite runs (a fixed date silently expired the test on 2026-12-04).
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
           decidedAt: null,
         }],
       },
