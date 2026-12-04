@@ -1,6 +1,8 @@
 package com.superhumans.mis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -8,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.superhumans.exception.BadRequestException;
 import com.superhumans.mis.dto.DocumentMisDTO;
 import com.superhumans.mis.dto.MedicineMisDTO;
 import com.superhumans.mis.dto.PatientDTO;
@@ -276,20 +279,34 @@ class MisServiceImplTest {
     }
 
     @Test
-    void getPatientPool_filtersByQueryAndStatus() {
+    void getPatientPool_filtersByQueryAndExposedStatus() {
         stubPoolOfFive();
         var query = service.getPatientPool("alpha", null,
                 org.springframework.data.domain.PageRequest.of(0, 20));
         assertThat(query.getContent()).extracting(PatientDTO::getId)
                 .containsExactly(1L);
-        var status = service.getPatientPool(null, "CMP",
+        var status = service.getPatientPool(null, "MOV",
                 org.springframework.data.domain.PageRequest.of(0, 20));
         assertThat(status.getContent()).extracting(PatientDTO::getId)
-                .containsExactly(3L);
-        var unknown = service.getPatientPool(null, "XYZ",
-                org.springframework.data.domain.PageRequest.of(0, 20));
-        assertThat(unknown.getContent()).extracting(PatientDTO::getId)
-                .containsExactly(5L);
+                .containsExactly(2L);
+    }
+
+    @Test
+    void getPatientPool_rejectsRetiredStatusFilters() {
+        stubPoolOfFive();
+        // Only the chips exposed by the pool toolbar are valid filters.
+        for (String exposed : MisService.POOL_STATUS_FILTERS) {
+            assertThatCode(() -> service.getPatientPool(null, exposed,
+                    org.springframework.data.domain.PageRequest.of(0, 20)))
+                    .doesNotThrowAnyException();
+        }
+        for (String retired : List.of("RES", "RET", "REP", "AWY", "CMP", "CLS", "CNC",
+                "REJ", "DED", "XYZ", "treat")) {
+            assertThatThrownBy(() -> service.getPatientPool(null, retired,
+                    org.springframework.data.domain.PageRequest.of(0, 20)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining(retired);
+        }
     }
 
     @Test

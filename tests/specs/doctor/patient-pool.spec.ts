@@ -10,7 +10,10 @@ import type { Page } from '@playwright/test';
 //   10607 — DED (dept 19), label «Померлий», zinc tint, pool-ONLY row
 //     (terminal codes never reach the main roster);
 //   10401 — MOV, label «Переведено»;
+//   10608 — PLN, label «Заплановано»;
 //   10602 (dept 37) stays pool-only while the surgery tab is active.
+// The chip toolbar is limited to «Усі/В ході/Заплановано/Переведено»
+// (owner decision 2026-12-04); the other MIS codes still label pool rows.
 // No assertions depend on live MIS data; totalElements is stub-pinned (19).
 
 test.describe('Doctor — «Всі пацієнти» pool (MIS statuses)', () => {
@@ -62,6 +65,17 @@ test.describe('Doctor — «Всі пацієнти» pool (MIS statuses)', () =
     const statusGroup = page.getByRole('group', { name: 'Статус' });
     await expect(statusGroup).toBeVisible({ timeout: 15_000 });
 
+    // Owner decision 2026-12-04: only these four chips stay in the toolbar.
+    for (const label of ['Усі', 'В ході', 'Заплановано', 'Переведено']) {
+      await expect(statusGroup.getByRole('button', { name: label })).toBeVisible();
+    }
+    for (const label of [
+      'Зарезервовано', 'Повернено', 'В ремонті', 'Відсутній', 'Виписано',
+      'Закрито', 'Скасовано', 'Відхилено', 'Померлий',
+    ]) {
+      await expect(statusGroup.getByRole('button', { name: label })).toHaveCount(0);
+    }
+
     // PRG chip → ?status=PRG, DED row disappears, PRG rows stay.
     const prgReq = page.waitForResponse(
       (r) => r.url().includes('/api/patients/pool') && r.url().includes('status=PRG') && r.ok(),
@@ -71,6 +85,15 @@ test.describe('Doctor — «Всі пацієнти» pool (MIS statuses)', () =
     await prgReq;
     await expect(poolRow(page, '10601')).toBeVisible({ timeout: 15_000 });
     await expect(poolRow(page, '10607')).toHaveCount(0);
+
+    // PLN chip → ?status=PLN, planned patient 10608 listed as «Заплановано».
+    const plnReq = page.waitForResponse(
+      (r) => r.url().includes('/api/patients/pool') && r.url().includes('status=PLN') && r.ok(),
+      { timeout: 15_000 },
+    );
+    await statusGroup.getByRole('button', { name: 'Заплановано' }).click();
+    await plnReq;
+    await expect(poolRow(page, '10608')).toBeVisible({ timeout: 15_000 });
 
     // MOV chip → ?status=MOV, stub MOV patient 10401 listed as «Переведено».
     const movReq = page.waitForResponse(

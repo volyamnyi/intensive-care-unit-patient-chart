@@ -32,6 +32,15 @@ public interface MisService {
     Set<String> NON_TREATMENT_STATUSES = Set.of("MOV", "CMP", "CNC", "REJ", "CLS", "DED");
 
     /**
+     * Stay-status filters exposed by the «Всі пацієнти» pool toolbar
+     * (owner decision 2026-12-04): live active ({@code PRG}), planned
+     * ({@code PLN}) and transferred ({@code MOV}). Any other status filter is
+     * rejected by the pool endpoint, so retired chips cannot be re-enabled
+     * through the API.
+     */
+    Set<String> POOL_STATUS_FILTERS = Set.of("PRG", "PLN", "MOV");
+
+    /**
      * Treatment check: a patient counts as under treatment unless MIS reports
      * a known terminal status. Null, blank and unknown codes fail open — a
      * patient is never hidden from care delivery because of an unrecognized
@@ -53,6 +62,10 @@ public interface MisService {
      * Paged pool of patients for the «all patients» views, with optional
      * query/status filters. One bulk MIS fetch per call, sliced in memory —
      * callers must never fan out per-patient requests over the pool.
+     * <p>
+     * The status filter is limited to {@link #POOL_STATUS_FILTERS}; an absent
+     * or blank value returns the unfiltered pool, any other code is a
+     * {@link com.superhumans.exception.BadRequestException}.
      */
     Page<PatientDTO> getPatientPool(String query, String status, Pageable pageable);
 

@@ -292,3 +292,7 @@ getPatientDocuments/searchMedicineCatalog/sendPdf` (`sendPdf` — не `spz`, л
 - Пул «Всі пацієнти» — сирий ростер (`GET /api/patients/pool`, без dept-фільтра,
   exact-match фільтр `?status=`); основний ростер — `getPatientsUnderTreatment`
   + dept 19/37. Колір рядка — чиста функція MIS-статусу (не стану листків).
+- Фільтр-чіпи пулу обмежені набором `POOL_STATUS_FILTERS` = `PRG/PLN/MOV`
+  (рішення власника 2026-12-04: «Усі/В ході/Заплановано/Переведено»);
+  `?status=` з будь-яким іншим кодом → 400 `BAD_REQUEST`, хоча такі пацієнти
+  далі видимі в нефільтрованому пулі та мають свій підпис/колір рядка.

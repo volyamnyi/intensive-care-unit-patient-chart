@@ -152,11 +152,28 @@ describe('PatientPoolSection', () => {
     await openSection();
     expect(await screen.findByText('Пацієнт 9')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Виписано' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Заплановано' }));
     expect(mockedPool).toHaveBeenLastCalledWith(
-      expect.objectContaining({ status: 'CMP', page: 0 }),
+      expect.objectContaining({ status: 'PLN', page: 0 }),
       expect.any(AbortSignal),
     );
+  });
+
+  it('exposes only the approved status chips', async () => {
+    mockedPool.mockResolvedValue(pageOf([patient(10)]));
+    await openSection();
+    expect(await screen.findByText('Пацієнт 10')).toBeInTheDocument();
+
+    const group = screen.getByRole('group', { name: 'Статус' });
+    for (const label of ['Усі', 'В ході', 'Заплановано', 'Переведено']) {
+      expect(within(group).getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    for (const label of [
+      'Зарезервовано', 'Повернено', 'В ремонті', 'Відсутній',
+      'Виписано', 'Закрито', 'Скасовано', 'Відхилено', 'Померлий',
+    ]) {
+      expect(within(group).queryByRole('button', { name: label })).not.toBeInTheDocument();
+    }
   });
 
   it('searches by query and surfaces errors with retry', async () => {

@@ -24,12 +24,13 @@ import {
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 400;
-/** Full 12-code MIS stay-state dictionary (issue #341); '' = unfiltered pool. */
-const STATUS_FILTERS = [
-  '',
-  'PRG', 'PLN', 'RES', 'RET', 'REP', 'AWY',
-  'MOV', 'CMP', 'CLS', 'CNC', 'REJ', 'DED',
-];
+/**
+ * Status chips exposed by the pool toolbar (owner decision 2026-12-04):
+ * all patients, live active, planned and transferred. Other MIS stay
+ * states stay visible as row labels but are no longer filter options.
+ * The backend rejects any other `?status=` value.
+ */
+const STATUS_FILTERS = ['', 'PRG', 'PLN', 'MOV'];
 
 interface PatientPoolSectionProps {
   onOpenDrawer: (patient: PatientDto, lists: PrescriptionList[]) => void;

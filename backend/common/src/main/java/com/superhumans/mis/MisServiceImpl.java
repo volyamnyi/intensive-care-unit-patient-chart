@@ -1,5 +1,6 @@
 package com.superhumans.mis;
 
+import com.superhumans.exception.BadRequestException;
 import com.superhumans.mis.dto.*;
 import com.superhumans.service.AuditService;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -65,8 +66,12 @@ public class MisServiceImpl implements MisService {
             pool = filterPatients(pool, query);
         }
         if (status != null && !status.isBlank()) {
+            String filter = status.strip();
+            if (!MisService.POOL_STATUS_FILTERS.contains(filter)) {
+                throw new BadRequestException("Unsupported patient status filter: " + status);
+            }
             pool = pool.stream()
-                    .filter(patient -> status.equals(patient.getPatientStatus()))
+                    .filter(patient -> filter.equals(patient.getPatientStatus()))
                     .toList();
         }
         int size = Math.min(Math.max(pageable.getPageSize(), 1), 100);
