@@ -46,9 +46,8 @@ import { HandoverNoShowEscalations } from '@/components/handover/HandoverNoShowE
 export default function ShiftHandoverPage() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  // Deep link from the prescription list strip; loaded once the department list is available.
-  const requestedDepartment = useRef(searchParams.get('department') ?? '');
-  const [department, setDepartment] = useState(requestedDepartment.current);
+  // A deep link from the prescription list strip preselects the department; loading is automatic.
+  const [department, setDepartment] = useState(searchParams.get('department') ?? '');
   const [departments, setDepartments] = useState<HandoverDepartmentOption[]>([]);
   const [doctors, setDoctors] = useState<HandoverDoctorOption[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(false);
@@ -140,11 +139,11 @@ export default function ShiftHandoverPage() {
     }
   }, []);
 
+  // Selecting a department (or the server preselecting the only one) is the only load trigger.
   useEffect(() => {
-    const requested = requestedDepartment.current;
-    if (!requested || loadedDepartment || loadingDepartments || department !== requested) return;
-    if (!departments.some(option => option.id === requested)) return;
-    void load(requested);
+    if (!department || loadingDepartments || department === loadedDepartment) return;
+    if (!departments.some(option => option.id === department)) return;
+    void load(department);
   }, [departments, department, load, loadedDepartment, loadingDepartments]);
 
    async function refresh() {
@@ -309,24 +308,19 @@ export default function ShiftHandoverPage() {
       <Card className="mb-5">
         <CardHeader><CardTitle>Відділення</CardTitle></CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={event => {
-            event.preventDefault();
-            void load(department);
-          }}>
-            <div className="flex-1">
-              <Label htmlFor="handover-department">Відділення</Label>
-              <select id="handover-department" value={department} disabled={loadingDepartments}
-                onChange={event => setDepartment(event.target.value)}
-                className="min-h-11 w-full rounded border bg-background p-2">
-                <option value="">{loadingDepartments ? 'Завантаження відділень…' : 'Оберіть відділення'}</option>
-                {departments.map(option => <option key={option.id} value={option.id}>
-                  {option.parentName ? `${option.parentName} → ${option.name}` : option.name}
-                  {option.activeEpisodes != null ? ` · активних листків: ${option.activeEpisodes}` : ''}
-                </option>)}
-              </select>
-            </div>
-            <Button type="submit" disabled={!department.trim() || loading || loadingDepartments}>Завантажити</Button>
-          </form>
+          <div className="max-w-xl">
+            <Label htmlFor="handover-department">Відділення</Label>
+            <select id="handover-department" value={department} disabled={loadingDepartments}
+              onChange={event => setDepartment(event.target.value)}
+              className="min-h-11 w-full rounded border bg-background p-2">
+              <option value="">{loadingDepartments ? 'Завантаження відділень…' : 'Оберіть відділення'}</option>
+              {departments.map(option => <option key={option.id} value={option.id}>
+                {option.parentName ? `${option.parentName} → ${option.name}` : option.name}
+                {option.activeEpisodes != null ? ` · активних листків: ${option.activeEpisodes}` : ''}
+              </option>)}
+            </select>
+            <p className="mt-1 text-sm text-muted-foreground">Передача обраного відділення завантажується автоматично.</p>
+          </div>
           {departmentsError && <Alert variant="destructive" className="mt-3"><AlertDescription>{departmentsError}</AlertDescription></Alert>}
           {!loadingDepartments && !departmentsError && departments.length === 0 && <Alert className="mt-3">
             <AlertDescription>Немає відділень, доступних цьому користувачу. Зверніться до адміністратора системи.</AlertDescription>
@@ -339,7 +333,13 @@ export default function ShiftHandoverPage() {
       {department && <HandoverCalendar key={`calendar:${department}`} departmentId={department}
         canCorrect={user?.role === 'HEAD_OF_DEPARTMENT'} />}
 
-      {error && <Alert variant="destructive" className="mb-5"><AlertTitle>Помилка</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive" className="mb-5"><AlertTitle>Помилка</AlertTitle>
+        <AlertDescription>
+          <p>{error}</p>
+          <Button type="button" variant="outline" disabled={!department.trim() || loading || loadingDepartments}
+            onClick={() => void load(department)}>Спробувати ще раз</Button>
+        </AlertDescription>
+      </Alert>}
       {notice && <Alert className="mb-5" role="status"><AlertTitle>Збережено</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert>}
       {archiveSelection && <Alert className="mb-5"><AlertTitle>Відкрита архівна передача</AlertTitle>
         <AlertDescription>Це вибраний запис архіву, а не автоматично визначена поточна зміна.
@@ -349,7 +349,7 @@ export default function ShiftHandoverPage() {
 
       {loading ? <p role="status">Завантаження…</p> : !current ? (
         <Alert>
-          <AlertTitle>{error ? 'Стан передачі недоступний' : !loadedDepartment ? 'Оберіть відділення та завантажте передачу' : 'Немає поточної передачі'}</AlertTitle>
+          <AlertTitle>{error ? 'Стан передачі недоступний' : !loadedDepartment ? 'Оберіть відділення' : 'Немає поточної передачі'}</AlertTitle>
           <AlertDescription>{error ? 'Відсутність передачі не підтверджено. ' : ''}Поточна зміна не створюється автоматично. Архів не підміняє поточний стан. Немає даних ≠ нуль клінічних подій.</AlertDescription>
         </Alert>
       ) : handover && result && progress ? (

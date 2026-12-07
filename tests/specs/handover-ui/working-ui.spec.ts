@@ -9,6 +9,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
     path = '/shift-handover') {
   const unexpected: string[] = [];
   const mutations: { path: string; body: Record<string, unknown> }[] = [];
+  let currentRequests = 0;
   await page.addInitScript(() => localStorage.setItem('auth:session', '1'));
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -45,6 +46,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
       departmentId: 19, hospitalizationId: null, documentName: 'Листок', status: 'Saved', version: 1, itemCount: 1,
     }]);
     if (path === '/api/handovers/current') {
+      currentRequests += 1;
       if (mode === 'offline') return json({ code: 'HANDOVER_SOURCES_UNAVAILABLE', message: 'Synthetic outage' }, 503);
       return json({
         handover: { handover: { id: handover, revision: 2, version: 7, status: 'AWAITING_ACCEPTANCE' },
@@ -146,7 +148,7 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
   });
   await page.goto(path);
   await expect(page.getByRole('heading', { name: 'Передача зміни', exact: true })).toBeVisible();
-  return { unexpected, mutations };
+  return { unexpected, mutations, currentRequests: () => currentRequests };
 }
 
 test('deep link from the prescription list opens the mapped department without extra clicks', async ({ page }) => {
@@ -161,8 +163,6 @@ test('deep link from the prescription list opens the mapped department without e
 test('personal review is explicit, exact-versioned and independent of opening/filtering', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page);
   expect(mutations).toHaveLength(0);
-  await page.getByLabel('Відділення').selectOption(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Зміну прийняв', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Завантажити картки', exact: true }).click();
@@ -179,8 +179,6 @@ test('personal review is explicit, exact-versioned and independent of opening/fi
 
 test('unavailable backend is not rendered as clinical all-clear', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page, 'offline');
-  await page.getByLabel('Відділення').selectOption(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByText('Synthetic outage', { exact: true })).toBeVisible();
   await expect(page.getByText('Стан передачі недоступний', { exact: true })).toBeVisible();
   await expect(page.getByText('Немає поточної передачі', { exact: true })).toHaveCount(0);
@@ -188,12 +186,9 @@ test('unavailable backend is not rendered as clinical all-clear', async ({ page 
   expect(unexpected).toEqual([]);
 });
 
-test('keyboard-only load opens a card and can start an explicit personal review', async ({ page }) => {
+test('keyboard-only navigation opens a card and can start an explicit personal review', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page);
-  await page.getByLabel('Відділення').focus();
   await expect(page.getByLabel('Відділення')).toHaveValue(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).focus();
-  await page.keyboard.press('Enter');
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
   const cards = page.getByRole('button', { name: 'Завантажити картки', exact: true });
   await cards.focus();
@@ -210,21 +205,21 @@ test('keyboard-only load opens a card and can start an explicit personal review'
 });
 
 test('load errors are announced in an alert and the user can retry', async ({ page }) => {
-  const { unexpected } = await isolated(page, 'offline');
-  await page.getByLabel('Відділення').selectOption(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
+  const { unexpected, currentRequests } = await isolated(page, 'offline');
   const alert = page.getByRole('alert').filter({ hasText: 'Synthetic outage' });
   await expect(alert).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Завантажити', exact: true })).toBeEnabled();
   await expect(page.getByText('Стан передачі недоступний', { exact: true })).toBeVisible();
+  const before = currentRequests();
+  const retry = page.getByRole('button', { name: 'Спробувати ще раз', exact: true });
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect.poll(currentRequests).toBeGreaterThan(before);
   expect(unexpected, JSON.stringify(unexpected)).toEqual([]);
 });
 
 test('zoom-equivalent 640px viewport keeps controls reachable without overflow', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 720 });
   const { unexpected } = await isolated(page);
-  await page.getByLabel('Відділення').selectOption(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Завантажити картки', exact: true })).toBeVisible();
   const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
@@ -234,8 +229,6 @@ test('zoom-equivalent 640px viewport keeps controls reachable without overflow',
 test('mobile view preserves read controls and has no document-level overflow', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const { unexpected } = await isolated(page, 'outgoing');
-  await page.getByLabel('Відділення').selectOption(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Зафіксувати неприбуття' })).toBeVisible();
   const width = await page.evaluate(() => ({ document: document.documentElement.scrollWidth, viewport: innerWidth }));
   expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
@@ -275,8 +268,6 @@ test('handover PPR projection is read-only and keeps frozen old/new history', as
 
 test('full memo surfaces structured sections, no-show escalation and acceptance brief', async ({ page }) => {
   const { unexpected } = await isolated(page, 'memo');
-  await page.getByLabel('Відділення').selectOption(department);
-  await page.getByRole('button', { name: 'Завантажити', exact: true }).click();
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
 
   await expect(page.getByText('Що має знати приймаючий', { exact: true })).toBeVisible();

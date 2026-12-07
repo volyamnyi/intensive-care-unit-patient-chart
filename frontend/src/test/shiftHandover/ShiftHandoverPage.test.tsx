@@ -76,14 +76,13 @@ function renderPage(entry = '/shift-handover') {
 }
 
 describe('ShiftHandoverPage', () => {
-  it('does not implicitly create or fetch a handover and does not invent an empty-state zero', async () => {
+  it('loads the only department automatically and does not invent an empty-state zero', async () => {
     api.current.mockResolvedValue(null);
     renderPage();
-    expect(api.current).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
     expect(screen.getByRole('option', { name: /Хірургія → ICU/ })).toBeInTheDocument();
     expect(screen.queryByText(/ви член/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
+    expect(screen.queryByRole('button', { name: /^Завантажити$/ })).not.toBeInTheDocument();
     expect(await screen.findByText('Немає поточної передачі')).toBeInTheDocument();
     expect(api.current).toHaveBeenCalledWith(departmentId);
     expect(screen.getByText(/Немає даних ≠ нуль клінічних подій/)).toBeInTheDocument();
@@ -103,7 +102,6 @@ describe('ShiftHandoverPage', () => {
     api.current.mockResolvedValue(current());
     renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
-    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText('Synthetic confirmed summary')).toBeInTheDocument();
     expect(screen.getAllByText(/Ручний резерв/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Ручний резерв засвідчено/)).toBeInTheDocument();
@@ -114,7 +112,6 @@ describe('ShiftHandoverPage', () => {
     api.current.mockResolvedValue(current());
     renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
-    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     await screen.findByRole('button', { name: 'Зафіксувати неприбуття' });
     await userEvent.type(screen.getByLabelText('Причина неприбуття'), 'Synthetic no-show');
     await userEvent.click(screen.getByRole('button', { name: 'Зафіксувати неприбуття' }));
@@ -128,7 +125,6 @@ describe('ShiftHandoverPage', () => {
     api.current.mockResolvedValue(current());
     renderPage();
     await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
-    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     const draft = await screen.findByRole('button', { name: 'Друкувати чернетку (не прийнято)' });
     expect(screen.queryByRole('button', { name: 'Створити незмінний PDF' })).toBeDisabled();
     await userEvent.click(draft);
@@ -137,7 +133,7 @@ describe('ShiftHandoverPage', () => {
     expect(api.createReport).not.toHaveBeenCalled();
   });
 
-  it('lists server departments and requires an explicit choice when several exist', async () => {
+  it('loads a selected department when several exist and needs no manual confirmation', async () => {
     const other = '44444444-4444-4444-8444-444444444444';
     api.departments.mockResolvedValue([
       { id: departmentId, name: 'ICU (інтенсивна терапія)', parentName: 'Хірургія',
@@ -149,10 +145,10 @@ describe('ShiftHandoverPage', () => {
     renderPage();
     const select = await screen.findByLabelText('Відділення');
     await waitFor(() => expect(select).toHaveValue(''));
-    expect(screen.getByRole('button', { name: 'Завантажити' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Завантажити$/ })).not.toBeInTheDocument();
+    expect(api.current).not.toHaveBeenCalled();
     await userEvent.selectOptions(select, departmentId);
-    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
-    expect(api.current).toHaveBeenCalledWith(departmentId);
+    await waitFor(() => expect(api.current).toHaveBeenCalledWith(departmentId));
   });
 
   it('does not offer a manual UUID field when no departments are available', async () => {
@@ -160,15 +156,20 @@ describe('ShiftHandoverPage', () => {
     renderPage();
     expect(await screen.findByText(/Немає відділень, доступних цьому користувачу/)).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('00000000-0000-0000-0000-000000000000')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Завантажити' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Завантажити$/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Відділення')).toHaveValue('');
   });
 
-  it('keeps server errors visible instead of rendering a false empty success', async () => {
-    api.current.mockRejectedValue(new Error('synthetic backend failure'));
+  it('keeps server errors visible and lets the user retry the automatic load', async () => {
+    api.current.mockRejectedValueOnce(new Error('synthetic backend failure')).mockResolvedValue(current());
     renderPage();
-    await waitFor(() => expect(screen.getByLabelText('Відділення')).toHaveValue(departmentId));
-    await userEvent.click(screen.getByRole('button', { name: 'Завантажити' }));
     expect(await screen.findByText(/synthetic backend failure/)).toBeInTheDocument();
+    expect(screen.getByText('Стан передачі недоступний')).toBeInTheDocument();
+    const retry = screen.getByRole('button', { name: 'Спробувати ще раз' });
+    expect(retry).toBeEnabled();
+    await userEvent.click(retry);
+    expect(await screen.findByText('Synthetic confirmed summary')).toBeInTheDocument();
+    expect(api.current).toHaveBeenCalledTimes(2);
   });
 });
 
