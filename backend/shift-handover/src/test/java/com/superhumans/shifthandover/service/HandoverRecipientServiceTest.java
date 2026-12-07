@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -42,6 +44,7 @@ class HandoverRecipientServiceTest {
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
     private final HandoverService.Actor head = new HandoverService.Actor(3, "HEAD_OF_DEPARTMENT");
     private final HandoverService.Actor replacement = new HandoverService.Actor(4, "DOCTOR");
+    private final List<com.superhumans.audit.AuditEvent> events = new ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
@@ -58,7 +61,7 @@ class HandoverRecipientServiceTest {
         core = core(jdbc);
         org.mockito.Mockito.doThrow(new HandoverFailure(422, "BUSINESS_RULE", "Невідомий лікар"))
                 .when(users).requireDoctor(99);
-        clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
+        clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists, HandoverAuditFixture.silent());
         service = service(jdbc);
         jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
                 + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)", department, java.sql.Timestamp.from(clock.instant()));
@@ -75,6 +78,20 @@ class HandoverRecipientServiceTest {
     @AfterEach
     void close() {
         ds.destroy();
+    }
+
+    @Test
+    void recipientCommandsEmitTheirCanonicalActions() {
+        current = service.noShow(outgoing, current.id(), report());
+        current = service.assign(head, current.id(), assign(4));
+        var escalation = service.escalations(head, current.id()).getFirst();
+        service.acknowledge(head, current.id(), escalation.id());
+
+        var codes = events.stream().map(com.superhumans.audit.AuditEvent::action).toList();
+        assertTrue(codes.containsAll(List.of(
+                "handover.no_show.record",
+                "handover.recipient.reassign",
+                "handover.no_show.escalation.acknowledge")), codes.toString());
     }
 
     @Test
@@ -236,11 +253,12 @@ class HandoverRecipientServiceTest {
     }
 
     private HandoverService core(JdbcTemplate template) {
-        return new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template, () -> lists), () -> lists);
+        return new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template, () -> lists), () -> lists, HandoverAuditFixture.silent());
     }
 
     private HandoverRecipientService service(JdbcTemplate template) {
-        return new HandoverRecipientService(core(template), template, tx, users);
+        return new HandoverRecipientService(core(template), template, tx, users,
+                HandoverAuditFixture.recording(events));
     }
 
     private HandoverClinicalService.Mutation mutation() {

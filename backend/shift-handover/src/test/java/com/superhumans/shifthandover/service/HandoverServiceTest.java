@@ -6,11 +6,14 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
 import org.h2.jdbcx.JdbcDataSource;
@@ -30,6 +33,7 @@ class HandoverServiceTest {
     private JdbcTemplate jdbc;
     private TransactionTemplate tx;
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-27T06:00:00Z"), ZoneOffset.UTC);
+    private final List<AuditEvent> events = new ArrayList<>();
     private final HandoverService.Actor outgoing = new HandoverService.Actor(1, "DOCTOR");
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
     private final UUID department = UUID.randomUUID();
@@ -48,7 +52,8 @@ class HandoverServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         // Test-only adapter certifies a genuinely empty synthetic handover.
-        service = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {});
+        service = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {},
+                HandoverAuditFixture.recording(events));
         jdbc.update("INSERT INTO handover_department_members "
                 + "(department_id, user_id, manages_assignments) VALUES (?, 1, TRUE), (?, 2, FALSE)",
                 department, department);
@@ -77,10 +82,41 @@ class HandoverServiceTest {
     }
 
     @Test
+    void lifecycleTransitionsEmitTheirCanonicalActions() {
+        act(outgoing, "EDIT");
+        act(outgoing, "READY");
+        act(outgoing, "SUBMIT");
+        act(incoming, "ACCEPT");
+
+        assertEquals(List.of("handover.lifecycle.draft.edit", "handover.lifecycle.ready",
+                "handover.lifecycle.submit", "handover.lifecycle.accept"),
+                events.stream().map(AuditEvent::action).toList());
+        assertTrue(events.stream().allMatch(event -> "Handover".equals(event.target().entityType())
+                && event.relatedEntities().size() == 1));
+    }
+
+    @Test
+    void returnAndWithdrawEmitTheirCanonicalActions() {
+        act(outgoing, "EDIT");
+        act(outgoing, "READY");
+        act(outgoing, "SUBMIT");
+        act(incoming, "RETURN");
+        act(outgoing, "READY");
+        act(outgoing, "SUBMIT");
+        act(outgoing, "WITHDRAW");
+
+        List<String> actions = events.stream().map(AuditEvent::action).toList();
+        assertEquals("handover.lifecycle.return", actions.get(3));
+        assertEquals("handover.lifecycle.withdraw", actions.get(actions.size() - 1));
+    }
+
+    @Test
     void replayReturnsOriginalResultAndDifferentPayloadConflicts() {
         var command = command("EDIT", true, false, "");
         var first = service.execute(outgoing, current.id(), command);
         assertEquals(first, service.execute(outgoing, current.id(), command));
+        assertEquals(1, events.size());
+        assertEquals("handover.lifecycle.draft.edit", events.getFirst().action());
         assertEquals(1, count("handover_commands"));
         assertFailure(409, () -> service.execute(outgoing, current.id(),
                 new HandoverService.Command(command.requestKey(), 0, 1, "EDIT",
@@ -128,7 +164,7 @@ class HandoverServiceTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic audit unavailable")).when(broken)
                 .update(startsWith(insert), any(Object[].class));
-        HandoverService failure = new HandoverService(broken, tx, clock, (id, revision, operation, actorId) -> {});
+        HandoverService failure = new HandoverService(broken, tx, clock, (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         assertThrows(IllegalStateException.class, () -> failure.execute(outgoing,
                 current.id(), command("SUBMIT", true, false, "")));
         assertEquals(0, count("handover_confirmations"));
@@ -146,7 +182,7 @@ class HandoverServiceTest {
         act(outgoing, "READY");
         HandoverService unavailable = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {
             throw new HandoverFailure(503, "HANDOVER_SOURCES_UNAVAILABLE", "Недоступно");
-        });
+        }, HandoverAuditFixture.silent());
         assertFailure(503, () -> unavailable.execute(outgoing, current.id(), command("SUBMIT", true, false, "")));
         assertEquals(0, count("handover_confirmations"));
     }

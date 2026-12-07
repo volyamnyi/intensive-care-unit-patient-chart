@@ -34,6 +34,7 @@ class HandoverAuthorityServiceTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-27T06:00:00Z"), ZoneOffset.UTC);
     private final HandoverService.Actor admin = new HandoverService.Actor(10, "ADMINISTRATOR");
     private final UUID department = UUID.randomUUID();
+    private final java.util.List<com.superhumans.audit.AuditEvent> events = new java.util.ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
@@ -119,6 +120,9 @@ class HandoverAuthorityServiceTest {
         failure(409, () -> service.revokeGrant(admin, created.id(),
                 new HandoverAuthorityService.Revoke(UUID.randomUUID(), 0, "Stale revoke")));
         assertEquals(2, count("handover_authority_audit"));
+        assertEquals(1, events.stream().filter(event -> "handover.authority.grant".equals(event.action())).count());
+        assertEquals(1, events.stream().filter(event -> "handover.authority.revoke".equals(event.action())).count());
+        assertEquals("HandoverAuthorityGrant", events.getFirst().target().entityType());
     }
 
     @ParameterizedTest
@@ -150,7 +154,8 @@ class HandoverAuthorityServiceTest {
     }
 
     private HandoverAuthorityService service(JdbcTemplate template, Clock time) {
-        return new HandoverAuthorityService(template, tx, time, users, new AdministrativeGrantService(template, tx, time));
+        return new HandoverAuthorityService(template, tx, time, users,
+                new AdministrativeGrantService(template, tx, time), HandoverAuditFixture.recording(events));
     }
 
     private HandoverAuthorityService.MemberChange member(int version, boolean active, boolean manages) {

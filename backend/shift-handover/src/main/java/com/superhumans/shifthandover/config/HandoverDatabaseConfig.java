@@ -136,38 +136,43 @@ public class HandoverDatabaseConfig {
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
             HandoverSourceGuard sources,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions,
+            HandoverAudit audit) {
         return new HandoverService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), sources,
-                prescriptions::getIfAvailable);
+                prescriptions::getIfAvailable, audit);
     }
 
     @Bean
     public HandoverAuthorityService handoverAuthorityService(
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            HandoverUserContext users, AdministrativeGrantService grants) {
-        return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants);
+            HandoverUserContext users, AdministrativeGrantService grants, HandoverAudit audit) {
+        return new HandoverAuthorityService(jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users, grants,
+                audit);
     }
 
     @Bean
     public HandoverClinicalService handoverClinicalService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
-        return new HandoverClinicalService(core, jdbc, Clock.systemUTC(), prescriptions::getIfAvailable);
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
+        return new HandoverClinicalService(core, jdbc, Clock.systemUTC(), prescriptions::getIfAvailable, audit);
     }
 
     @Bean
     public HandoverAmendmentService handoverAmendmentService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverUserContext users) {
-        return new HandoverAmendmentService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users);
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverUserContext users,
+            HandoverAudit audit) {
+        return new HandoverAmendmentService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), users,
+                audit);
     }
 
     @Bean
     public HandoverRecipientService handoverRecipientService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverUserContext users) {
-        return new HandoverRecipientService(core, jdbc, new TransactionTemplate(manager), users);
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverUserContext users,
+            HandoverAudit audit) {
+        return new HandoverRecipientService(core, jdbc, new TransactionTemplate(manager), users, audit);
     }
 
     @Bean
@@ -184,9 +189,10 @@ public class HandoverDatabaseConfig {
     public HandoverPatientPprService handoverPatientPprService(HandoverService core, HandoverDutyService duty,
             com.superhumans.mis.MisService mis,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            HandoverAudit audit) {
         return new HandoverPatientPprService(core, jdbc, new TransactionTemplate(manager), duty, mis,
-                Clock.systemUTC());
+                Clock.systemUTC(), audit);
     }
 
     @Bean
@@ -230,16 +236,17 @@ public class HandoverDatabaseConfig {
     public HandoverReportService handoverReportService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
         return new HandoverReportService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
-                prescriptions::getIfAvailable);
+                prescriptions::getIfAvailable, audit);
     }
 
     @Bean
     public HandoverSourceChangeService handoverSourceChangeService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverSourceChangeService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverAudit audit) {
+        return new HandoverSourceChangeService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
+                audit);
     }
 
     @Bean
@@ -262,8 +269,9 @@ public class HandoverDatabaseConfig {
     @Bean
     public HandoverMaterialityService handoverMaterialityService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverMaterialityService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverAudit audit) {
+        return new HandoverMaterialityService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
+                audit);
     }
 
     @Bean
@@ -271,25 +279,26 @@ public class HandoverDatabaseConfig {
             HandoverSourceChangeService changes, HandoverMaterialityService materiality,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
         return new HandoverSourceEventService(core, changes, jdbc, new TransactionTemplate(manager),
-                Clock.systemUTC(), materiality, prescriptions::getIfAvailable);
+                Clock.systemUTC(), materiality, prescriptions::getIfAvailable, audit);
     }
 
     @Bean
     public HandoverTaskService handoverTaskService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            ObjectProvider<HandoverPrescriptionDirectory> prescriptions) {
+            ObjectProvider<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
         return new HandoverTaskService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
-                prescriptions::getIfAvailable);
+                prescriptions::getIfAvailable, audit);
     }
 
     @Bean
     public HandoverNextShiftService handoverNextShiftService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
-            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager) {
-        return new HandoverNextShiftService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC());
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager, HandoverAudit audit) {
+        return new HandoverNextShiftService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
+                audit);
     }
 
     @Bean
@@ -302,7 +311,8 @@ public class HandoverDatabaseConfig {
     public HandoverNotificationService handoverNotificationService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            HandoverNotificationTransport transport) {
-        return new HandoverNotificationService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(), transport);
+            HandoverNotificationTransport transport, HandoverAudit audit) {
+        return new HandoverNotificationService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
+                transport, audit);
     }
 }

@@ -40,7 +40,7 @@ class HandoverDirectoryServiceTest {
         jdbc = new JdbcTemplate(ds);
         var tx = new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.jdbc.support.JdbcTransactionManager(ds));
-        core = new HandoverService(jdbc, tx, java.time.Clock.systemUTC(), (id, revision, operation, actorId) -> {});
+        core = new HandoverService(jdbc, tx, java.time.Clock.systemUTC(), (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments) "
                         + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, TRUE), (?, 3, TRUE, FALSE), (?, 4, TRUE, TRUE)",
                 department, department, department, otherDepartment);

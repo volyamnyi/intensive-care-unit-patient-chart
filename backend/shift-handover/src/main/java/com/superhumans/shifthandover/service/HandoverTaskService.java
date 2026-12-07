@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -31,18 +32,22 @@ public final class HandoverTaskService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Supplier<com.superhumans.handovercontract.HandoverPrescriptionDirectory> prescriptions;
+    private final HandoverAudit audit;
 
-    public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, () -> null);
+    public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            HandoverAudit audit) {
+        this(core, jdbc, tx, clock, () -> null, audit);
     }
 
     public HandoverTaskService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<com.superhumans.handovercontract.HandoverPrescriptionDirectory> prescriptions) {
+            Supplier<com.superhumans.handovercontract.HandoverPrescriptionDirectory> prescriptions,
+            HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.prescriptions = prescriptions;
+        this.audit = audit;
     }
 
     public TaskView create(HandoverService.Actor actor, UUID handoverId, int revision, TaskCreate input) {
@@ -83,6 +88,8 @@ public final class HandoverTaskService {
                     input.reason(), input.sourceEventId(), input.risks(), now, now);
             includePatientCard(row, input);
             changed(actor, row, "TASK_CREATED", input.reason());
+            audit.append("handover.task.create", actor, HandoverService.handoverTarget(handoverId),
+                    List.of(new AuditEvent.AuditTarget("HandoverTask", taskId.toString(), null)));
             return task(taskId);
         });
     }
@@ -108,6 +115,8 @@ public final class HandoverTaskService {
                 throw failure(409, "VERSION_CONFLICT", "Завдання змінилося. Оновіть дані.");
             }
             changed(actor, row, "TASK_CHANGED", input.reason());
+            audit.append("handover.task.update", actor, HandoverService.handoverTarget(handoverId),
+                    List.of(new AuditEvent.AuditTarget("HandoverTask", taskId.toString(), null)));
             return task(taskId);
         });
     }

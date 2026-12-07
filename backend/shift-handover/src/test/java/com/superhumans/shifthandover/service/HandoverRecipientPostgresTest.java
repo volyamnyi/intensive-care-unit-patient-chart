@@ -44,10 +44,10 @@ class HandoverRecipientPostgresTest {
         UUID department = UUID.randomUUID();
         UUID listId = UUID.randomUUID();
         var lists = new StubHandoverPrescriptionDirectory().add(listId, 900001, 19, "Saved", 1);
-        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> lists), () -> lists);
-        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
+        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> lists), () -> lists, HandoverAuditFixture.silent());
+        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists, HandoverAuditFixture.silent());
         var users = mock(HandoverUserContext.class);
-        var recipients = new HandoverRecipientService(core, jdbc, tx, users);
+        var recipients = new HandoverRecipientService(core, jdbc, tx, users, HandoverAuditFixture.silent());
         jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
                 + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)", department, java.sql.Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
@@ -78,8 +78,8 @@ class HandoverRecipientPostgresTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory assignment history failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_recipient_assignments"), any(Object[].class));
-        var brokenCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken, () -> lists), () -> lists);
-        var failing = new HandoverRecipientService(brokenCore, broken, tx, users);
+        var brokenCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken, () -> lists), () -> lists, HandoverAuditFixture.silent());
+        var failing = new HandoverRecipientService(brokenCore, broken, tx, users, HandoverAuditFixture.silent());
         assertThrows(IllegalStateException.class, () -> failing.assign(head, noShow.id(), assign));
         assertTrue(core.get(head, state.id()).noShow());
         assertEquals(0, core.get(head, state.id()).assignmentEpoch());

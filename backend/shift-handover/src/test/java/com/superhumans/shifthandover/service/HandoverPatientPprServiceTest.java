@@ -34,6 +34,7 @@ class HandoverPatientPprServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final java.util.List<com.superhumans.audit.AuditEvent> events = new java.util.ArrayList<>();
     private final UUID department = UUID.randomUUID();
     private final HandoverService.Actor doctor = new HandoverService.Actor(1, "DOCTOR");
     private final HandoverService.Actor incomingDoctor = new HandoverService.Actor(2, "DOCTOR");
@@ -61,14 +62,15 @@ class HandoverPatientPprServiceTest {
         jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, clock,
-                (id, revision, operation, actorId) -> {});
-        service = new HandoverPatientPprService(core, jdbc, tx);
+                (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
+        service = new HandoverPatientPprService(core, jdbc, tx, HandoverAuditFixture.silent());
         duty = new HandoverDutyService(core, jdbc, tx, clock, id -> false,
                 new HandoverAudit(new com.superhumans.audit.AuditEventFactory(), event -> {}, clock));
         mis = mock(MisService.class);
         when(mis.getPatient(anyLong())).thenReturn(Optional.of(PatientDTO.builder()
                 .id(101L).departmentId(19L).build()));
-        commandService = new HandoverPatientPprService(core, jdbc, tx, duty, mis, clock);
+        commandService = new HandoverPatientPprService(core, jdbc, tx, duty, mis, clock,
+                HandoverAuditFixture.recording(events));
         jdbc.update("INSERT INTO handover_department_members "
                         + "(department_id, user_id, active, manages_assignments) "
                         + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, FALSE)",
@@ -155,6 +157,17 @@ class HandoverPatientPprServiceTest {
         insertEventWithKey(202, 2, "EDIT", true, true, "Початковий текст", "Оновлено", key);
         assertThrows(DataIntegrityViolationException.class,
                 () -> insertEventWithKey(202, 3, "CLEAR", true, false, "Оновлено", null, key));
+    }
+
+    @Test
+    void pprChangeEmitsOneEventAndReplayDoesNotDuplicate() {
+        var set = new HandoverPatientPprService.Change("SET", "Під наглядом", 0, UUID.randomUUID());
+        commandService.change(hod, department, 101, set);
+        commandService.change(hod, department, 101, set);
+
+        assertEquals(1, events.size());
+        assertEquals("handover.patient_ppr.change", events.getFirst().action());
+        assertEquals("PatientPprEvent", events.getFirst().relatedEntities().getFirst().entityType());
     }
 
     @Test

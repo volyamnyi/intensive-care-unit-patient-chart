@@ -9,6 +9,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
 import org.h2.jdbcx.JdbcDataSource;
@@ -30,6 +32,7 @@ class HandoverAmendmentServiceTest {
     private HandoverUserContext users;
     private HandoverService.Result parent;
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-27T06:00:00Z"), ZoneOffset.UTC);
+    private final List<com.superhumans.audit.AuditEvent> events = new ArrayList<>();
     private final HandoverService.Actor outgoing = new HandoverService.Actor(1, "DOCTOR");
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
     private final HandoverService.Actor head = new HandoverService.Actor(3, "HEAD_OF_DEPARTMENT");
@@ -48,8 +51,8 @@ class HandoverAmendmentServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         users = mock(HandoverUserContext.class);
-        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc));
-        clinical = new HandoverClinicalService(core, jdbc, clock, () -> null);
+        core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc), HandoverAuditFixture.silent());
+        clinical = new HandoverClinicalService(core, jdbc, clock, () -> null, HandoverAuditFixture.silent());
         service = service(jdbc);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
                 + "VALUES (?, 1, TRUE), (?, 2, FALSE), (?, 3, TRUE), (?, 4, FALSE)",
@@ -88,6 +91,27 @@ class HandoverAmendmentServiceTest {
         assertEquals(acceptedAt, jdbc.queryForObject("SELECT accepted_at FROM handovers WHERE id = ?",
                 java.sql.Timestamp.class, parent.id()));
         assertEquals(4, count("handover_amendment_history"));
+    }
+
+    @Test
+    void amendmentCommandsEmitTheirCanonicalActions() {
+        complete();
+        var amendment = service.create(outgoing, parent.id(), create());
+        amendment = service.edit(outgoing, parent.id(), amendment.id(),
+                new HandoverAmendmentService.Edit(UUID.randomUUID(), 0, "Уточнений синтетичний зміст", "Уточнення"));
+        var assignable = service.create(outgoing, parent.id(), create());
+        service.assign(head, parent.id(), assignable.id(),
+                new HandoverAmendmentService.Assign(UUID.randomUUID(), 0, 4, "Synthetic reassignment"));
+        amendment = service.submit(outgoing, parent.id(), amendment.id(), action(amendment));
+        service.acknowledge(incoming, parent.id(), amendment.id(), action(amendment));
+
+        List<String> codes = events.stream().map(com.superhumans.audit.AuditEvent::action).toList();
+        assertTrue(codes.containsAll(List.of(
+                "handover.amendment.create",
+                "handover.amendment.edit",
+                "handover.amendment.submit",
+                "handover.amendment.acknowledge",
+                "handover.amendment.recipient_assign")), codes.toString());
     }
 
     @Test
@@ -195,8 +219,9 @@ class HandoverAmendmentServiceTest {
     }
 
     private HandoverAmendmentService service(JdbcTemplate template) {
-        var eventCore = new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template));
-        return new HandoverAmendmentService(eventCore, template, tx, clock, users);
+        var eventCore = new HandoverService(template, tx, clock, new ManualHandoverSourceGuard(template), HandoverAuditFixture.silent());
+        return new HandoverAmendmentService(eventCore, template, tx, clock, users,
+                HandoverAuditFixture.recording(events));
     }
 
     private HandoverAmendmentService.Create create() {

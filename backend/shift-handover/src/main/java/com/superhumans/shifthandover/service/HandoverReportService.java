@@ -14,6 +14,7 @@ import com.itextpdf.layout.element.Table;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.layout.properties.UnitValue;
 import com.itextpdf.layout.properties.VerticalAlignment;
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -112,18 +113,21 @@ public final class HandoverReportService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
+    private final HandoverAudit audit;
 
-    public HandoverReportService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, () -> null);
+    public HandoverReportService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            HandoverAudit audit) {
+        this(core, jdbc, tx, clock, () -> null, audit);
     }
 
     public HandoverReportService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Supplier<HandoverPrescriptionDirectory> prescriptions) {
+            Supplier<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.prescriptions = prescriptions;
+        this.audit = audit;
     }
 
     public ReportView create(HandoverService.Actor actor, UUID handoverId, ReportRequest request) {
@@ -183,6 +187,8 @@ public final class HandoverReportService {
                 jdbc.update("INSERT INTO handover_report_amendments (report_id, amendment_id, position) VALUES (?, ?, ?)",
                         reportId, amendments.get(i), i);
             }
+            audit.append("handover.report.generate", actor, HandoverService.handoverTarget(handoverId),
+                    List.of(new AuditEvent.AuditTarget("HandoverReport", reportId.toString(), null)));
             return view(handoverId, reportId);
         });
     }
@@ -242,7 +248,9 @@ public final class HandoverReportService {
             Instant printedAt = clock.instant();
             String fileName = "handover-" + handoverId + "-revision-" + revision + "-DRAFT.pdf";
             byte[] pdf = render(actor, row, revision, source, List.of(), UUID.randomUUID(), printedAt, fileName, true);
-            core.auditOnly(actor, handoverId, revision, "REPORT_DRAFT_PRINTED");
+            UUID draftEvent = core.auditOnly(actor, handoverId, revision, "REPORT_DRAFT_PRINTED");
+            audit.append("handover.report.draft_print", actor, HandoverService.handoverTarget(handoverId),
+                    List.of(HandoverService.eventTarget(draftEvent)));
             return new ReportDownload(pdf, fileName, CONTENT_TYPE, sha256(pdf));
         });
     }

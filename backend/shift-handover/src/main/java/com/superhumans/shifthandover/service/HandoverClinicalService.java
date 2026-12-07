@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -32,17 +33,19 @@ public final class HandoverClinicalService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
+    private final HandoverAudit audit;
 
-    public HandoverClinicalService(HandoverService core, JdbcTemplate jdbc, Clock clock) {
-        this(core, jdbc, clock, () -> null);
+    public HandoverClinicalService(HandoverService core, JdbcTemplate jdbc, Clock clock, HandoverAudit audit) {
+        this(core, jdbc, clock, () -> null, audit);
     }
 
     public HandoverClinicalService(HandoverService core, JdbcTemplate jdbc, Clock clock,
-            Supplier<HandoverPrescriptionDirectory> prescriptions) {
+            Supplier<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.clock = clock;
         this.prescriptions = prescriptions;
+        this.audit = audit;
     }
 
     public HandoverService.Result putCard(HandoverService.Actor actor, UUID id, CardInput input) {
@@ -69,7 +72,9 @@ public final class HandoverClinicalService {
                                 "Підозра порушення перфузії клаптя: " + input.content().get("reconstructionEscalationRecipient"));
                     }
                     return true;
-                });
+                }, (row, event) -> audit.append("handover.clinical.card.save", actor,
+                        HandoverService.handoverTarget(id),
+                        List.of(HandoverService.eventTarget(event))));
     }
 
     private void putListCard(HandoverService.Row row, CardInput input, String content) {
@@ -147,7 +152,9 @@ public final class HandoverClinicalService {
                             source, actor.id(), input.reason(), input.provenance(), Timestamp.from(clock.instant()), id);
                     jdbc.update("UPDATE handovers SET source_attestation_id = ? WHERE id = ?", source, id);
                     return true;
-                });
+                }, (row, event) -> audit.append("handover.clinical.source.attest", actor,
+                        HandoverService.handoverTarget(id),
+                        List.of(HandoverService.eventTarget(event))));
     }
 
     public HandoverService.Result acknowledge(HandoverService.Actor actor, UUID id, Mutation input) {
@@ -169,7 +176,9 @@ public final class HandoverClinicalService {
                                 Timestamp.from(clock.instant()), row.assignmentEpoch());
                     }
                     return false;
-                });
+                }, (row, event) -> audit.append("handover.clinical.source.acknowledge", actor,
+                        HandoverService.handoverTarget(id),
+                        List.of(HandoverService.eventTarget(event))));
     }
 
     public HandoverService.Result review(HandoverService.Actor actor, UUID id, UUID snapshot, Mutation input, boolean reviewed) {
@@ -187,7 +196,11 @@ public final class HandoverClinicalService {
                             + "VALUES (?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), snapshot, actor.id(), reviewed,
                             row.version() + 1, Timestamp.from(clock.instant()), row.assignmentEpoch());
                     return false;
-                });
+                }, (row, event) -> audit.append(
+                        reviewed ? "handover.clinical.review.confirm" : "handover.clinical.review.withdraw",
+                        actor, HandoverService.handoverTarget(id),
+                        List.of(HandoverService.eventTarget(event),
+                                new AuditEvent.AuditTarget("HandoverPatientCard", snapshot.toString(), null))));
     }
 
     public List<Card> cards(HandoverService.Actor actor, UUID id, int revision) {

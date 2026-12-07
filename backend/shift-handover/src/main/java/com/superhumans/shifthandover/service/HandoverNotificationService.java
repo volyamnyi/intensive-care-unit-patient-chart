@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,14 +24,16 @@ public final class HandoverNotificationService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final HandoverNotificationTransport transport;
+    private final HandoverAudit audit;
 
     public HandoverNotificationService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            HandoverNotificationTransport transport) {
+            HandoverNotificationTransport transport, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.transport = transport;
+        this.audit = audit;
     }
 
     public List<Notification> list(HandoverService.Actor actor, UUID handoverId) {
@@ -54,7 +57,11 @@ public final class HandoverNotificationService {
                     + "WHERE n.event_id = ? AND e.handover_id = ? AND n.status = 'FAILED' AND n.processing = FALSE", Integer.class, eventId, handoverId) == 0) {
                 throw new HandoverFailure(404, "NOT_FOUND", "Повторюване сповіщення не знайдено.");
             }
-            jdbc.update("UPDATE handover_notifications SET status = 'PENDING' WHERE event_id = ? AND processing = FALSE", eventId);
+            int changed = jdbc.update("UPDATE handover_notifications SET status = 'PENDING' WHERE event_id = ? AND processing = FALSE", eventId);
+            if (changed == 1) {
+                audit.append("handover.notification.retry", actor, HandoverService.handoverTarget(handoverId),
+                        List.of(new AuditEvent.AuditTarget("Notification", eventId.toString(), null)));
+            }
             return null;
         });
     }

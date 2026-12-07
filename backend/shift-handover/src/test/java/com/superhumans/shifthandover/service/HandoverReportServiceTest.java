@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import liquibase.integration.spring.SpringLiquibase;
@@ -30,6 +31,7 @@ class HandoverReportServiceTest {
     private TransactionTemplate tx;
     private HandoverReportService service;
     private HandoverService core;
+    private final List<com.superhumans.audit.AuditEvent> events = new ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
@@ -43,8 +45,9 @@ class HandoverReportServiceTest {
         jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                new ManualHandoverSourceGuard(jdbc));
-        service = new HandoverReportService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC));
+                new ManualHandoverSourceGuard(jdbc), HandoverAuditFixture.silent());
+        service = new HandoverReportService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
+                HandoverAuditFixture.recording(events));
         this.tx = tx;
         Timestamp timestamp = Timestamp.from(NOW);
         String summary = "Synthetic confirmed handover / not clinical instruction. " + "Довгий текст ".repeat(100);
@@ -85,6 +88,7 @@ class HandoverReportServiceTest {
         assertEquals(version, core.get(actor, handover).handover().version());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_reports", Integer.class));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_events WHERE action = 'REPORT_GENERATED'", Integer.class));
+        assertEquals(1, events.stream().filter(event -> "handover.report.generate".equals(event.action())).count());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_notifications", Integer.class));
 
         byte[] pdf = service.download(actor, handover, created.id()).pdf();
@@ -123,7 +127,7 @@ class HandoverReportServiceTest {
         org.mockito.Mockito.doThrow(new IllegalStateException("Synthetic artifact journal failure")).when(broken)
                 .update(org.mockito.ArgumentMatchers.startsWith("INSERT INTO handover_reports"),
                         org.mockito.ArgumentMatchers.any(Object[].class));
-        var failing = new HandoverReportService(core, broken, tx, Clock.fixed(NOW, ZoneOffset.UTC));
+        var failing = new HandoverReportService(core, broken, tx, Clock.fixed(NOW, ZoneOffset.UTC), HandoverAuditFixture.silent());
         UUID key = UUID.randomUUID();
         var request = new HandoverReportService.ReportRequest(key, 1, List.of());
         assertThrows(IllegalStateException.class, () -> failing.create(actor, handover, request));
@@ -161,6 +165,7 @@ class HandoverReportServiceTest {
                 UUID.randomUUID(), pending, timestamp);
         var draft = service.draftPrint(actor, pending, 1);
         assertTrue(draft.fileName().endsWith("-DRAFT.pdf"));
+        assertEquals(1, events.stream().filter(event -> "handover.report.draft_print".equals(event.action())).count());
         assertEquals("application/pdf", draft.contentType());
         assertTrue(draft.pdf().length > 100);
         String extracted;

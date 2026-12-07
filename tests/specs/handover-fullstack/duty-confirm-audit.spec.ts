@@ -80,6 +80,27 @@ test('personal duty signature reaches the central audit console exactly once', a
   expect(detail.integrityVerified).toBe(true);
   const targets = (detail.targets ?? []) as Array<{ entityType: string }>;
   expect(targets.some(target => target.entityType === 'HandoverDutyEvent')).toBe(true);
+
+  // Issue #517: the whole synthetic flow through the real relay must produce the
+  // canonical lifecycle and clinical actions, not only the duty signature.
+  const expectedActions = [
+    'handover.lifecycle.draft.edit',
+    'handover.lifecycle.ready',
+    'handover.lifecycle.submit',
+    'handover.clinical.source.attest',
+    'handover.clinical.source.acknowledge',
+    'handover.lifecycle.accept',
+    'handover.duty.confirm',
+  ];
+  await expect.poll(async () => {
+    const response = await api.get('/api/audit/events', {
+      params: { module: 'handover', size: 100 },
+    });
+    if (!response.ok()) return [];
+    const content = ((await response.json()).content ?? []) as Array<{ action: string }>;
+    const seen = new Set(content.map(row => row.action));
+    return expectedActions.filter(action => !seen.has(action));
+  }, { timeout: 60000 }).toEqual([]);
   await api.dispose();
 
   // Console path (#516): the handover module filter is available, sends the real

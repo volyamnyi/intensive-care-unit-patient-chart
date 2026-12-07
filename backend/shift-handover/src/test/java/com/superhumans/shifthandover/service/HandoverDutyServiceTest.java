@@ -52,7 +52,7 @@ class HandoverDutyServiceTest {
         migration.afterPropertiesSet();
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        core = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {});
+        core = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         duty = new HandoverDutyService(core, jdbc, tx, clock, id -> false, audit);
         jdbc.update("INSERT INTO handover_department_members "
                         + "(department_id, user_id, active, manages_assignments) "
@@ -139,6 +139,9 @@ class HandoverDutyServiceTest {
         assertEquals(2, corrected.version());
         assertEquals(7, corrected.correctedBy());
         assertEquals(2, corrected.actorId());
+        assertEquals(3, auditEvents.size());
+        assertEquals(2, auditEvents.stream().filter(event -> "handover.duty.confirm".equals(event.action())).count());
+        assertEquals(1, auditEvents.stream().filter(event -> "handover.duty.correct".equals(event.action())).count());
         assertEquals(3, countEvents());
         assertEquals(2, countEvents("CONFIRM"));
         assertEquals(1, countEvents("CORRECT"));

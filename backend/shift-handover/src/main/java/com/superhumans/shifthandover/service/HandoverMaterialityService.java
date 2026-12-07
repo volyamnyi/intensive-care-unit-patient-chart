@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.List;
@@ -19,13 +20,15 @@ public final class HandoverMaterialityService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final HandoverAudit audit;
 
     public HandoverMaterialityService(HandoverService core, JdbcTemplate jdbc,
-            TransactionTemplate tx, Clock clock) {
+            TransactionTemplate tx, Clock clock, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
+        this.audit = audit;
     }
 
     public Rule configure(HandoverService.Actor actor, Decision input) {
@@ -47,9 +50,10 @@ public final class HandoverMaterialityService {
                 return previous;
             }
             var now = clock.instant();
+            UUID decisionId = UUID.randomUUID();
             jdbc.update("INSERT INTO handover_source_materiality_decisions "
                             + "(id, source, event_type, department_id, material, actor_id, approval_reference, request_key, recorded_at) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", UUID.randomUUID(), input.source().trim(),
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", decisionId, input.source().trim(),
                     input.eventType().trim(), input.departmentId(), input.material(), actor.id(),
                     input.approvalReference().trim(), input.requestKey(), Timestamp.from(now));
             int updated = jdbc.update("UPDATE handover_source_materiality_rules SET material = ?, approved_by = ?, "
@@ -62,6 +66,10 @@ public final class HandoverMaterialityService {
                                 + "VALUES (?, ?, ?, ?, ?, ?, ?)", input.source().trim(), input.eventType().trim(),
                         input.departmentId(), input.material(), actor.id(), input.approvalReference().trim(), Timestamp.from(now));
             }
+            audit.append("handover.materiality.configure", actor,
+                    new AuditEvent.AuditTarget("MaterialityRule", input.departmentId().toString(),
+                            input.source().trim() + "/" + input.eventType().trim()),
+                    List.of(new AuditEvent.AuditTarget("MaterialityDecision", decisionId.toString(), null)));
             return stored(input.source().trim(), input.eventType().trim(), input.departmentId());
         });
     }

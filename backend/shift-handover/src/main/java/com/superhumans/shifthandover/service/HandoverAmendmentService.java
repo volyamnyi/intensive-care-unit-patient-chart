@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -35,14 +36,16 @@ public final class HandoverAmendmentService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final HandoverUserContext users;
+    private final HandoverAudit audit;
 
     public HandoverAmendmentService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx,
-            Clock clock, HandoverUserContext users) {
+            Clock clock, HandoverUserContext users, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.users = users;
+        this.audit = audit;
     }
 
     public Result create(HandoverService.Actor actor, UUID parent, Create input) {
@@ -188,8 +191,22 @@ public final class HandoverAmendmentService {
             jdbc.update("INSERT INTO handover_amendment_commands (handover_id, actor_id, request_key, payload_hash, "
                             + "amendment_id, result_version, result_status) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     parent, actor.id(), key, hash, result.id(), result.version(), result.status());
+            audit.append(amendmentAction(action), actor, HandoverService.handoverTarget(parent),
+                    List.of(HandoverService.eventTarget(event),
+                            new AuditEvent.AuditTarget("HandoverAmendment", result.id().toString(), null)));
             return result;
         });
+    }
+
+    private static String amendmentAction(String action) {
+        return switch (action) {
+            case "AMENDMENT_CREATE" -> "handover.amendment.create";
+            case "AMENDMENT_EDIT" -> "handover.amendment.edit";
+            case "AMENDMENT_SUBMIT" -> "handover.amendment.submit";
+            case "AMENDMENT_ACKNOWLEDGE" -> "handover.amendment.acknowledge";
+            case "AMENDMENT_ASSIGN" -> "handover.amendment.recipient_assign";
+            default -> throw failure(400, "VALIDATION_ERROR", "Невідома дія доповнення.");
+        };
     }
 
     private View locked(UUID parent, UUID id, int expectedVersion) {

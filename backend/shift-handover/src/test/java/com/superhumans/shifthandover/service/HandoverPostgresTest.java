@@ -40,14 +40,14 @@ class HandoverPostgresTest {
         migration.afterPropertiesSet();
         JdbcTemplate jdbc = new JdbcTemplate(ds);
         TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        HandoverService service = new HandoverService(jdbc, tx, Clock.systemUTC(), (id, revision, operation, actorId) -> {});
+        HandoverService service = new HandoverService(jdbc, tx, Clock.systemUTC(), (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         UUID department = UUID.randomUUID();
         HandoverUserContext users = mock(HandoverUserContext.class);
         when(users.requireUserRole(anyLong(), anySet())).thenAnswer(call -> (long) call.getArgument(0) == 10L
                 ? "ADMINISTRATOR" : "DOCTOR");
         Clock clock = Clock.systemUTC();
         var legacyGrants = new AdministrativeGrantService(jdbc, tx, clock);
-        var authority = new HandoverAuthorityService(jdbc, tx, clock, users, legacyGrants);
+        var authority = new HandoverAuthorityService(jdbc, tx, clock, users, legacyGrants, HandoverAuditFixture.silent());
         var admin = new HandoverService.Actor(10, "ADMINISTRATOR");
         authority.changeMember(admin, department, 1,
                 new HandoverAuthorityService.MemberChange(UUID.randomUUID(), -1, true, true, "Synthetic assigner"));
@@ -66,7 +66,7 @@ class HandoverPostgresTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory audit failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_events"), any(Object[].class));
-        HandoverService failing = new HandoverService(broken, tx, Clock.systemUTC(), (id, revision, operation, actorId) -> {});
+        HandoverService failing = new HandoverService(broken, tx, Clock.systemUTC(), (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         assertThrows(IllegalStateException.class, () -> failing.execute(outgoing, ready.id(), submit));
         assertEquals(ready, service.get(outgoing, ready.id()).handover());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?",
@@ -157,20 +157,20 @@ class HandoverPostgresTest {
         assertFalse(duty.correct(new HandoverService.Actor(3, "HEAD_OF_DEPARTMENT"), department, dutyDate,
                 HandoverDutyService.OUTGOING, new HandoverDutyService.Correction(
                         UUID.randomUUID(), 1, "HOD cancels on PostgreSQL")).active());
-        // Mandatory Audit v2: both personal signatures are in the module outbox, and every
-        // row is the canonical handover.duty.confirm fact with a valid payload hash.
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM audit_outbox WHERE relay_status = 'PENDING'",
+        // Mandatory Audit v2: two personal signatures and the HOD correction are in the
+        // module outbox, every row is a canonical duty action with a valid payload hash.
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM audit_outbox WHERE relay_status = 'PENDING'",
                 Integer.class));
-        assertEquals(java.util.Set.of("handover.duty.confirm"),
+        assertEquals(java.util.Set.of("handover.duty.confirm", "handover.duty.correct"),
                 new java.util.HashSet<>(jdbc.queryForList("SELECT payload->>'action' FROM audit_outbox",
                         String.class)));
-        assertEquals(2, jdbc.queryForObject("SELECT COUNT(DISTINCT payload->'relatedEntities'->0->>'entityId') "
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(DISTINCT payload->'relatedEntities'->0->>'entityId') "
                 + "FROM audit_outbox", Integer.class));
         var claimed = new com.superhumans.audit.AuditOutboxJdbcStore("handover", ds,
                 new JdbcTransactionManager(ds),
                 new com.superhumans.audit.AuditEventSerializer(new tools.jackson.databind.ObjectMapper()))
                 .claimBatch(10, 60);
-        assertEquals(2, claimed.size());
+        assertEquals(3, claimed.size());
         for (var row : claimed) {
             assertEquals(64, row.payloadHash().length());
         }
@@ -185,6 +185,7 @@ class HandoverPostgresTest {
                 jdbc.queryForObject("SELECT COUNT(*) FROM handover_duty_events", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_duty_confirmations "
                 + "WHERE incoming_date = DATE '2026-11-29'", Integer.class));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM audit_outbox", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_membership_audit "
                 + "WHERE department_id = ? AND user_id = 2", Integer.class, department));
         assertThrows(org.springframework.dao.DataAccessException.class, () -> jdbc.update(

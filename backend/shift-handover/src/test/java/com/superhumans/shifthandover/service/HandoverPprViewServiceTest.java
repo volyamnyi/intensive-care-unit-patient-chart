@@ -47,7 +47,7 @@ class HandoverPprViewServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         var core = new HandoverService(jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC),
-                (id, revision, operation, actorId) -> {});
+                (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         jdbc.update("INSERT INTO handover_department_members "
                 + "(department_id, user_id, active, manages_assignments) VALUES (?, 1, TRUE, TRUE)", department);
         jdbc.update("INSERT INTO handover_departments "
@@ -65,7 +65,7 @@ class HandoverPprViewServiceTest {
                         + "inclusion_reason, content) VALUES (?, ?, 1, NULL, 101, ?, NULL, 0, 'MANUAL', "
                         + "NULL, NULL, 'MANUAL', '{}')",
                 UUID.randomUUID(), handover, department);
-        ppr = new HandoverPatientPprService(core, jdbc, tx);
+        ppr = new HandoverPatientPprService(core, jdbc, tx, HandoverAuditFixture.silent());
         HandoverPrescriptionDirectory directory = new HandoverPrescriptionDirectory() {
             @Override
             public List<ListRef> listActiveByDepartment(long departmentId) {
@@ -143,7 +143,7 @@ class HandoverPprViewServiceTest {
                 UUID.randomUUID(), handover, department);
         insertState(101, true, "Поточний", 1);
         var failingDirectory = new HandoverPprViewService(new HandoverService(jdbc, tx,
-                Clock.fixed(NOW, ZoneOffset.UTC), (id, revision, operation, actorId) -> {}), ppr, jdbc, tx,
+                Clock.fixed(NOW, ZoneOffset.UTC), (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent()), ppr, jdbc, tx,
                 () -> new HandoverPrescriptionDirectory() {
                     @Override
                     public List<ListRef> listActiveByDepartment(long departmentId) {

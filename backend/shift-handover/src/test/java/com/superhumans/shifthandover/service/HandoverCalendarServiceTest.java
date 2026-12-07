@@ -54,7 +54,7 @@ class HandoverCalendarServiceTest {
         migration.afterPropertiesSet();
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        core = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {});
+        core = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {}, HandoverAuditFixture.silent());
         var queries = new HandoverQueryService(core, jdbc, tx, clock);
         duty = new HandoverDutyService(core, jdbc, tx, clock, id -> false,
                 new HandoverAudit(new com.superhumans.audit.AuditEventFactory(), event -> {}, clock));

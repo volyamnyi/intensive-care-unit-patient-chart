@@ -154,8 +154,13 @@ public final class HandoverDutyService {
                             + "WHERE department_id = ? AND incoming_date = ? AND side = ?",
                     version, Timestamp.from(now), actor.id(), reason,
                     departmentId, date, normalized);
-            appendEvent(departmentId, date, normalized, "CORRECT", actor, now,
+            UUID evidenceId = appendEvent(departmentId, date, normalized, "CORRECT", actor, now,
                     input.requestKey(), fingerprint, reason);
+            audit.append("handover.duty.correct", actor,
+                    new com.superhumans.audit.AuditEvent.AuditTarget("HandoverDuty", departmentId.toString(),
+                            date + "/" + normalized),
+                    List.of(new com.superhumans.audit.AuditEvent.AuditTarget(
+                            "HandoverDutyEvent", evidenceId.toString(), null)));
             return new Confirmation(departmentId, date, normalized, current.actorId(), current.actorRole(),
                     current.confirmedAt(), version, false, actor.id(), now, reason);
         });

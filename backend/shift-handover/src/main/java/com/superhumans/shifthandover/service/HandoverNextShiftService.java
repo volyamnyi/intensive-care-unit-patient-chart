@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -19,12 +20,15 @@ public final class HandoverNextShiftService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final HandoverAudit audit;
 
-    public HandoverNextShiftService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
+    public HandoverNextShiftService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
+        this.audit = audit;
     }
 
     public NextShiftView createNext(HandoverService.Actor actor, UUID originalId, NextShiftRequest input) {
@@ -86,6 +90,9 @@ public final class HandoverNextShiftService {
             }
             jdbc.update("INSERT INTO handover_next_requests (original_handover_id, actor_id, request_key, payload_hash, next_link_id) "
                     + "VALUES (?, ?, ?, ?, ?)", originalId, actor.id(), input.requestKey(), hash, link);
+            audit.append("handover.next_shift.create", actor, HandoverService.handoverTarget(originalId),
+                    List.of(new AuditEvent.AuditTarget("Handover", next.toString(), null),
+                            new AuditEvent.AuditTarget("NextShiftLink", link.toString(), null)));
             return new NextShiftView(link, originalId, original.revision(), next, original.assignmentEpoch(), input.reason(),
                     input.taskIds().stream().sorted().toList());
         });

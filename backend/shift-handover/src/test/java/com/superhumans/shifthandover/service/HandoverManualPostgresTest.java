@@ -33,8 +33,8 @@ class HandoverManualPostgresTest {
         UUID listId = UUID.randomUUID();
         var lists = new StubHandoverPrescriptionDirectory().add(listId, 900001, 19, "Saved", 1);
         var guard = new ManualHandoverSourceGuard(jdbc, () -> lists);
-        var core = new HandoverService(jdbc, tx, clock, guard, () -> lists);
-        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
+        var core = new HandoverService(jdbc, tx, clock, guard, () -> lists, HandoverAuditFixture.silent());
+        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists, HandoverAuditFixture.silent());
         jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
                 + "VALUES (?, 'Синтетичне відділення', 19, ?, 1)", department, java.sql.Timestamp.from(clock.instant()));
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "

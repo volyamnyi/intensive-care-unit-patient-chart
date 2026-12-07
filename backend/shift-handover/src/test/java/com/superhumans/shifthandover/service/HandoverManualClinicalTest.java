@@ -42,6 +42,7 @@ class HandoverManualClinicalTest {
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
     private final UUID department = UUID.randomUUID();
     private final StubHandoverPrescriptionDirectory lists = new StubHandoverPrescriptionDirectory();
+    private final java.util.List<com.superhumans.audit.AuditEvent> events = new java.util.ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
@@ -55,8 +56,9 @@ class HandoverManualClinicalTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         guard = new ManualHandoverSourceGuard(jdbc, () -> lists);
-        core = new HandoverService(jdbc, tx, clock, guard, () -> lists);
-        clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists);
+        core = new HandoverService(jdbc, tx, clock, guard, () -> lists, HandoverAuditFixture.silent());
+        clinical = new HandoverClinicalService(core, jdbc, clock, () -> lists,
+                HandoverAuditFixture.recording(events));
         jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
                         + "VALUES (?, 'Синтетичне відділення', ?, ?, 1)", department, MIS_DEPARTMENT,
                 java.sql.Timestamp.from(clock.instant()));
@@ -89,6 +91,27 @@ class HandoverManualClinicalTest {
         transition(incoming, "ACCEPT", false);
         assertEquals("COMPLETED", current.status());
         assertEquals(source.id(), clinical.source(incoming, current.id(), 1).id());
+    }
+
+    @Test
+    void clinicalCommandsEmitTheirCanonicalActions() {
+        edit(false);
+        addCard(list(), complete());
+        attest();
+        transition(outgoing, "READY", false);
+        transition(outgoing, "SUBMIT", false);
+        var cards = clinical.cards(incoming, current.id(), 1);
+        acknowledge(incoming);
+        review(incoming, cards.getFirst().id(), true);
+        review(incoming, cards.getFirst().id(), false);
+
+        var actions = events.stream().map(com.superhumans.audit.AuditEvent::action).distinct().toList();
+        assertTrue(actions.containsAll(java.util.List.of(
+                "handover.clinical.card.save",
+                "handover.clinical.source.attest",
+                "handover.clinical.source.acknowledge",
+                "handover.clinical.review.confirm",
+                "handover.clinical.review.withdraw")), actions.toString());
     }
 
     @Test
@@ -206,8 +229,8 @@ class HandoverManualClinicalTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory audit failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_events"), any(Object[].class));
-        var brokenCore = new HandoverService(broken, tx, clock, guard, () -> lists);
-        var brokenClinical = new HandoverClinicalService(brokenCore, broken, clock, () -> lists);
+        var brokenCore = new HandoverService(broken, tx, clock, guard, () -> lists, HandoverAuditFixture.silent());
+        var brokenClinical = new HandoverClinicalService(brokenCore, broken, clock, () -> lists, HandoverAuditFixture.silent());
         assertThrows(IllegalStateException.class, () -> brokenClinical.attest(outgoing, current.id(),
                 new HandoverClinicalService.Attest(mutation(), "Reason", "Provenance", true)));
         assertNull(jdbc.queryForObject("SELECT source_attestation_id FROM handovers WHERE id = ?", UUID.class, current.id()));
@@ -257,7 +280,7 @@ class HandoverManualClinicalTest {
         };
         var unsafeInput = new HandoverClinicalService.CardInput(mutation(), requested,
                 "Ручна картка", complete());
-        var scopedClinical = new HandoverClinicalService(core, jdbc, clock, () -> substituted);
+        var scopedClinical = new HandoverClinicalService(core, jdbc, clock, () -> substituted, HandoverAuditFixture.silent());
         failure(404, () -> scopedClinical.putCard(outgoing, current.id(), unsafeInput));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_patient_snapshots WHERE handover_id = ?",
                 Integer.class, current.id()));

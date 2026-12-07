@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy;
 import java.nio.charset.StandardCharsets;
@@ -47,18 +48,21 @@ public final class HandoverService {
     private final Clock clock;
     private final HandoverSourceGuard sources;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
+    private final HandoverAudit audit;
 
-    public HandoverService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock, HandoverSourceGuard sources) {
-        this(jdbc, tx, clock, sources, () -> null);
+    public HandoverService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock, HandoverSourceGuard sources,
+            HandoverAudit audit) {
+        this(jdbc, tx, clock, sources, () -> null, audit);
     }
 
     public HandoverService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock, HandoverSourceGuard sources,
-            Supplier<HandoverPrescriptionDirectory> prescriptions) {
+            Supplier<HandoverPrescriptionDirectory> prescriptions, HandoverAudit audit) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.sources = sources;
         this.prescriptions = prescriptions;
+        this.audit = audit;
     }
 
     /** Creation is an explicit assignment action, not a client-selected clinical scope. */
@@ -183,8 +187,12 @@ public final class HandoverService {
             if (changed != 1) {
                 throw failure(409, "VERSION_CONFLICT", "Передача змінилася. Оновіть дані.");
             }
-            event(actor, id, row.revision(), command.action(), command.reason());
+            UUID evidence = event(actor, id, row.revision(), command.action(), command.reason());
             Result result = new Result(id, row.version() + 1, revision, next);
+            // Mandatory audit: the canonical lifecycle action is appended in the same
+            // transaction as the local event and the version update above.
+            audit.append(lifecycleAction(command.action()), actor, handoverTarget(id),
+                    List.of(eventTarget(evidence)));
             jdbc.update("INSERT INTO handover_commands (handover_id, actor_id, request_key, payload_hash, "
                             + "result_version, result_revision, result_status) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     id, actor.id(), command.requestKey(), hash, result.version(), result.revision(), result.status());
@@ -444,6 +452,26 @@ public final class HandoverService {
 
     void touchContent(UUID id) {
         jdbc.update("UPDATE handovers SET content_version = content_version + 1, source_attestation_id = NULL WHERE id = ?", id);
+    }
+
+    static String lifecycleAction(String operation) {
+        return switch (operation) {
+            case "EDIT" -> "handover.lifecycle.draft.edit";
+            case "READY" -> "handover.lifecycle.ready";
+            case "SUBMIT" -> "handover.lifecycle.submit";
+            case "ACCEPT" -> "handover.lifecycle.accept";
+            case "RETURN" -> "handover.lifecycle.return";
+            case "WITHDRAW" -> "handover.lifecycle.withdraw";
+            default -> throw new HandoverFailure(400, "VALIDATION_ERROR", "Невідома дія.");
+        };
+    }
+
+    static AuditEvent.AuditTarget handoverTarget(UUID handoverId) {
+        return new AuditEvent.AuditTarget("Handover", handoverId.toString(), null);
+    }
+
+    static AuditEvent.AuditTarget eventTarget(UUID eventId) {
+        return new AuditEvent.AuditTarget("HandoverEvent", eventId.toString(), null);
     }
 
     Result contentCommand(Actor actor, UUID id, UUID key, int expectedVersion, int revision, String hash,

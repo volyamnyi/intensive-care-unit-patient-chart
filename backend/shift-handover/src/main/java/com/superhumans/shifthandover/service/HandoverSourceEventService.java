@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.handovercontract.HandoverPrescriptionDirectory;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -32,21 +33,23 @@ public final class HandoverSourceEventService {
     private final Clock clock;
     private final HandoverMaterialityService materiality;
     private final Supplier<HandoverPrescriptionDirectory> prescriptions;
+    private final HandoverAudit audit;
 
     public HandoverSourceEventService(HandoverService core, HandoverSourceChangeService changes,
-            JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, changes, jdbc, tx, clock, null, () -> null);
+            JdbcTemplate jdbc, TransactionTemplate tx, Clock clock, HandoverAudit audit) {
+        this(core, changes, jdbc, tx, clock, null, () -> null, audit);
     }
 
     public HandoverSourceEventService(HandoverService core, HandoverSourceChangeService changes,
             JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            HandoverMaterialityService materiality) {
-        this(core, changes, jdbc, tx, clock, materiality, () -> null);
+            HandoverMaterialityService materiality, HandoverAudit audit) {
+        this(core, changes, jdbc, tx, clock, materiality, () -> null, audit);
     }
 
     public HandoverSourceEventService(HandoverService core, HandoverSourceChangeService changes,
             JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            HandoverMaterialityService materiality, Supplier<HandoverPrescriptionDirectory> prescriptions) {
+            HandoverMaterialityService materiality, Supplier<HandoverPrescriptionDirectory> prescriptions,
+            HandoverAudit audit) {
         this.core = core;
         this.changes = changes;
         this.jdbc = jdbc;
@@ -54,6 +57,7 @@ public final class HandoverSourceEventService {
         this.clock = clock;
         this.materiality = materiality;
         this.prescriptions = prescriptions;
+        this.audit = audit;
     }
 
     public SourceEventView ingest(HandoverService.Actor actor, SourceEvent input) {
@@ -145,6 +149,8 @@ public final class HandoverSourceEventService {
                 // An old attestation/acceptance is no longer valid once a material change is known.
                 core.touchContent(handover.id());
             }
+            audit.append("handover.source_event.ingest", actor, HandoverService.handoverTarget(handover.id()),
+                    List.of(new AuditEvent.AuditTarget("SourceEvent", id.toString(), null)));
             return new SourceEventView(id, input.source().trim(), input.eventKey().trim(), input.sourceEventId(), input.eventVersion(),
                     input.eventType().trim(), handover.id(), input.prescriptionListId(), input.eventTime(), received, eventStatus,
                     late, false);

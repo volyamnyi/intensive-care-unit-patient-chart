@@ -36,10 +36,10 @@ class HandoverAmendmentPostgresTest {
         var jdbc = new JdbcTemplate(ds);
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         Clock clock = Clock.systemUTC();
-        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc));
-        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> null);
+        var core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc), HandoverAuditFixture.silent());
+        var clinical = new HandoverClinicalService(core, jdbc, clock, () -> null, HandoverAuditFixture.silent());
         var users = mock(HandoverUserContext.class);
-        var service = new HandoverAmendmentService(core, jdbc, tx, clock, users);
+        var service = new HandoverAmendmentService(core, jdbc, tx, clock, users, HandoverAuditFixture.silent());
         UUID department = UUID.randomUUID();
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, manages_assignments) "
                 + "VALUES (?, 1, TRUE), (?, 2, FALSE), (?, 3, TRUE), (?, 4, FALSE)",
@@ -78,8 +78,8 @@ class HandoverAmendmentPostgresTest {
         JdbcTemplate broken = spy(jdbc);
         doThrow(new IllegalStateException("Synthetic mandatory journal failure")).when(broken)
                 .update(startsWith("INSERT INTO handover_amendment_commands"), any(Object[].class));
-        var failingCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken));
-        var failing = new HandoverAmendmentService(failingCore, broken, tx, clock, users);
+        var failingCore = new HandoverService(broken, tx, clock, new ManualHandoverSourceGuard(broken), HandoverAuditFixture.silent());
+        var failing = new HandoverAmendmentService(failingCore, broken, tx, clock, users, HandoverAuditFixture.silent());
         assertThrows(IllegalStateException.class, () -> failing.acknowledge(replacement, acceptedParent.id(),
                 amendmentId, new HandoverAmendmentService.Action(UUID.randomUUID(), assigned.version())));
         assertEquals("SUBMITTED", service.get(head, acceptedParent.id(), amendmentId).status());

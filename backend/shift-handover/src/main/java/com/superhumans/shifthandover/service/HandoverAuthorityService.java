@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.shifthandover.domain.AdministrativeConfirmationPolicy;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,14 +32,16 @@ public final class HandoverAuthorityService {
     private final Clock clock;
     private final HandoverUserContext users;
     private final AdministrativeGrantService grants;
+    private final HandoverAudit audit;
 
     public HandoverAuthorityService(JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            HandoverUserContext users, AdministrativeGrantService grants) {
+            HandoverUserContext users, AdministrativeGrantService grants, HandoverAudit audit) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.users = users;
         this.grants = grants;
+        this.audit = audit;
     }
 
     public Membership membership(HandoverService.Actor actor, UUID department, long userId) {
@@ -127,6 +130,9 @@ public final class HandoverAuthorityService {
             }
             UUID id = grants.grant(actor.id(), AdministrativeConfirmationPolicy.Role.ADMINISTRATOR,
                     create.userId(), create.departmentId(), create.validFrom(), create.validUntil(), create.reason());
+            audit.append("handover.authority.grant", actor,
+                    new AuditEvent.AuditTarget("HandoverAuthorityGrant", id.toString(), null),
+                    List.of(new AuditEvent.AuditTarget("Department", create.departmentId().toString(), null)));
             return new Result(id, 0);
         });
     }
@@ -145,6 +151,9 @@ public final class HandoverAuthorityService {
             }
             grants.revoke(actor.id(), AdministrativeConfirmationPolicy.Role.ADMINISTRATOR,
                     id, revoke.expectedVersion(), revoke.reason());
+            audit.append("handover.authority.revoke", actor,
+                    new AuditEvent.AuditTarget("HandoverAuthorityGrant", id.toString(), null),
+                    List.of());
             return new Result(id, revoke.expectedVersion() + 1);
         });
     }

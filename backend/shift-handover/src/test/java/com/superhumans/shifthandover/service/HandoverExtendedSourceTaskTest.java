@@ -30,6 +30,7 @@ class HandoverExtendedSourceTaskTest {
     private UUID department;
     private UUID listId;
     private final HandoverService.Actor actor = new HandoverService.Actor(1, "DOCTOR");
+    private final java.util.List<com.superhumans.audit.AuditEvent> events = new java.util.ArrayList<>();
 
     @BeforeEach
     void setup() throws Exception {
@@ -47,11 +48,11 @@ class HandoverExtendedSourceTaskTest {
         listId = UUID.randomUUID();
         directory.add(listId, 900001, MIS_DEPARTMENT, "Saved", 1);
         core = new HandoverService(jdbc, tx, clock, new ManualHandoverSourceGuard(jdbc, () -> directory),
-                () -> directory);
+                () -> directory, HandoverAuditFixture.silent());
         department = UUID.randomUUID();
-        var policy = new HandoverMaterialityService(core, jdbc, tx, clock);
+        var policy = new HandoverMaterialityService(core, jdbc, tx, clock, HandoverAuditFixture.recording(events));
         sources = new HandoverSourceEventService(core,
-                new HandoverSourceChangeService(core, jdbc, tx, clock), jdbc, tx, clock, policy, () -> directory);
+                new HandoverSourceChangeService(core, jdbc, tx, clock, HandoverAuditFixture.recording(events)), jdbc, tx, clock, policy, () -> directory, HandoverAuditFixture.recording(events));
         policy.configure(new HandoverService.Actor(9, "ADMINISTRATOR"),
                 new HandoverMaterialityService.Decision(UUID.randomUUID(), "synthetic", "LIST_CHANGED", department,
                         true, "Synthetic owner decision for source regression"));
@@ -61,7 +62,7 @@ class HandoverExtendedSourceTaskTest {
         policy.configure(new HandoverService.Actor(9, "ADMINISTRATOR"),
                 new HandoverMaterialityService.Decision(UUID.randomUUID(), "MANUAL_PPR", "PPR_REMOVED", department,
                         true, "Synthetic owner decision for PPR removal"));
-        tasks = new HandoverTaskService(core, jdbc, tx, clock, () -> directory);
+        tasks = new HandoverTaskService(core, jdbc, tx, clock, () -> directory, HandoverAuditFixture.recording(events));
         handover = UUID.randomUUID();
         jdbc.update("INSERT INTO handover_departments (department_id, name, mis_department_id, updated_at, updated_by) "
                 + "VALUES (?, 'Синтетичне відділення', ?, ?, 1)", department, MIS_DEPARTMENT, Timestamp.from(NOW));
@@ -120,9 +121,9 @@ class HandoverExtendedSourceTaskTest {
     void onlyExplicitlyApprovedMaterialEventTypesBlockAndMissingRuleIsNeverGuessed() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         var clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        var policy = new HandoverMaterialityService(core, jdbc, tx, clock);
-        var changes = new HandoverSourceChangeService(core, jdbc, tx, clock);
-        var classified = new HandoverSourceEventService(core, changes, jdbc, tx, clock, policy);
+        var policy = new HandoverMaterialityService(core, jdbc, tx, clock, HandoverAuditFixture.silent());
+        var changes = new HandoverSourceChangeService(core, jdbc, tx, clock, HandoverAuditFixture.silent());
+        var classified = new HandoverSourceEventService(core, changes, jdbc, tx, clock, policy, HandoverAuditFixture.silent());
         var event = new HandoverSourceEventService.SourceEvent(handover, null, null, "synthetic", "policy-1",
                 "policy-source-1", 1, "CHANGED", NOW, null, null, null, null, null, false, "RECEIVED", "{}");
         classified.ingest(actor, event);
@@ -178,7 +179,7 @@ class HandoverExtendedSourceTaskTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         core.event(actor, handover, 1, "SYNTHETIC", null);
         var notifications = new HandoverNotificationService(core, jdbc, tx, clock,
-                new UnconfiguredHandoverNotificationTransport());
+                new UnconfiguredHandoverNotificationTransport(), HandoverAuditFixture.silent());
         assertFalse(notifications.processPending(10).transportConfigured());
         var notification = notifications.list(actor, handover).getFirst();
         assertEquals("PENDING", notification.status());
@@ -186,6 +187,35 @@ class HandoverExtendedSourceTaskTest {
         assertNull(notification.deliveredAt());
         assertEquals(404, assertThrows(HandoverFailure.class,
                 () -> notifications.retry(actor, handover, notification.eventId())).status());
+    }
+
+    @Test
+    void sourceTaskAndMaterialityCommandsEmitCanonicalActions() {
+        UUID taskId = UUID.randomUUID();
+        tasks.create(actor, handover, 1, new HandoverTaskService.TaskCreate(taskId, null,
+                "synthetic", "Synthetic follow-up", NOW.plusSeconds(60), null, "DOCTOR", "SCHEDULED", null, null,
+                "Synthetic risk", null));
+        tasks.update(actor, taskId, new HandoverTaskService.TaskUpdate(0, "IN_PROGRESS", null, "DOCTOR", null,
+                null, "Synthetic risk"));
+        sources.ingest(actor, new HandoverSourceEventService.SourceEvent(handover, null, null, "synthetic",
+                "emit-1", "source-1", 1, "LIST_CHANGED", NOW.minusSeconds(5), null, "Synthetic source",
+                null, null, null, false, "RECEIVED", "{}"));
+        UUID change = jdbc.queryForObject("SELECT id FROM handover_source_changes WHERE handover_id = ?",
+                UUID.class, handover);
+        var current = core.get(actor, handover).handover();
+        var changes = new HandoverSourceChangeService(core, jdbc,
+                new TransactionTemplate(new JdbcTransactionManager(ds)), Clock.fixed(NOW, ZoneOffset.UTC),
+                HandoverAuditFixture.recording(events));
+        changes.resolve(actor, handover, change, new HandoverSourceChangeService.Resolve(
+                UUID.randomUUID(), current.version(), current.revision(), "APPLIED", "Synthetic resolve"));
+
+        var codes = events.stream().map(com.superhumans.audit.AuditEvent::action).distinct().toList();
+        assertTrue(codes.containsAll(java.util.List.of(
+                "handover.materiality.configure",
+                "handover.task.create",
+                "handover.task.update",
+                "handover.source_event.ingest",
+                "handover.source_change.resolve")), codes.toString());
     }
 
     @Test
@@ -218,12 +248,13 @@ class HandoverExtendedSourceTaskTest {
         jdbc.update("UPDATE handover_department_members SET manages_assignments = TRUE WHERE department_id = ?", department);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);
         jdbc.update("UPDATE handovers SET status = 'COMPLETED', accepted_at = ? WHERE id = ?", Timestamp.from(NOW), handover);
-        var service = new HandoverNextShiftService(core, jdbc, tx, clock);
+        var service = new HandoverNextShiftService(core, jdbc, tx, clock, HandoverAuditFixture.recording(events));
         UUID key = UUID.randomUUID();
         var request = new HandoverNextShiftService.NextShiftRequest(key, 1, 0,
                 LocalDate.of(2026, 11, 28), 1, 2, "Synthetic explicit next shift", java.util.List.of());
         var first = service.createNext(actor, handover, request);
         assertEquals(first, service.createNext(actor, handover, request));
+        assertEquals(1, events.stream().filter(event -> "handover.next_shift.create".equals(event.action())).count());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM handover_next_links", Integer.class));
         var changed = new HandoverNextShiftService.NextShiftRequest(key, 1, 0,
                 LocalDate.of(2026, 11, 29), 1, 2, "Different", java.util.List.of());
@@ -245,13 +276,15 @@ class HandoverExtendedSourceTaskTest {
                         : DeliveryResult.deliveredNow();
             }
         };
-        var notifications = new HandoverNotificationService(core, jdbc, tx, clock, transport);
+        var notifications = new HandoverNotificationService(core, jdbc, tx, clock, transport,
+                HandoverAuditFixture.recording(events));
         assertEquals(1, notifications.processPending(10).failed());
         assertEquals(0, notifications.processPending(10).processed());
         var failed = notifications.list(actor, handover).getFirst();
         assertEquals("FAILED", failed.status());
         assertNull(failed.deliveredAt());
         notifications.retry(actor, handover, failed.eventId());
+        assertEquals(1, events.stream().filter(event -> "handover.notification.retry".equals(event.action())).count());
         assertEquals(1, notifications.processPending(10).delivered());
         var delivered = notifications.list(actor, handover).getFirst();
         assertEquals("DELIVERED", delivered.status());
@@ -287,7 +320,7 @@ class HandoverExtendedSourceTaskTest {
         jdbc.update("UPDATE handover_department_members SET manages_assignments = TRUE WHERE department_id = ?", department);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active) VALUES (?, 2, TRUE)", department);
         jdbc.update("UPDATE handovers SET status = 'COMPLETED', accepted_at = ? WHERE id = ?", Timestamp.from(NOW), handover);
-        var next = new HandoverNextShiftService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC)).createNext(actor, handover,
+        var next = new HandoverNextShiftService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), HandoverAuditFixture.silent()).createNext(actor, handover,
                 new HandoverNextShiftService.NextShiftRequest(UUID.randomUUID(), 1, 0, LocalDate.of(2026, 11, 28),
                         1, 2, "Carry unfinished task", java.util.List.of(taskId)));
         assertEquals(java.util.List.of(taskId), next.taskIds());
@@ -300,7 +333,7 @@ class HandoverExtendedSourceTaskTest {
     @Test
     void listTaskRejectsUnknownListWithoutPersistingTask() {
         var tx = new TransactionTemplate(new JdbcTransactionManager(ds));
-        var taskService = new HandoverTaskService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory);
+        var taskService = new HandoverTaskService(core, jdbc, tx, Clock.fixed(NOW, ZoneOffset.UTC), () -> directory, HandoverAuditFixture.silent());
         var unknownList = new HandoverTaskService.TaskCreate(UUID.randomUUID(), 900001L,
                 "MANUAL", "Synthetic action", null, "Before next shift", "DOCTOR", "SCHEDULED", null, null,
                 "Synthetic risk", UUID.randomUUID());

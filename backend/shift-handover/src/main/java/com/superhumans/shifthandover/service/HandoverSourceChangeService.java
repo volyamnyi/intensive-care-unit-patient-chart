@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -28,12 +29,15 @@ public final class HandoverSourceChangeService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final HandoverAudit audit;
 
-    public HandoverSourceChangeService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
+    public HandoverSourceChangeService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
+            HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
+        this.audit = audit;
     }
 
     public List<Change> list(HandoverService.Actor actor, UUID handoverId) {
@@ -85,7 +89,7 @@ public final class HandoverSourceChangeService {
             throw new HandoverFailure(400, "VALIDATION_ERROR",
                     "Потрібні ключ запиту, версія, редакція, рішення про застосування або відхилення і причина.");
         }
-        String hash = changeId + ":" + hash(input);
+        String hash = hash(changeId + ":" + hash(input));
         return core.contentCommand(actor, handoverId, input.requestKey(), input.expectedVersion(), input.revision(),
                 hash, "SOURCE_CHANGE_" + input.status(), input.reason(), row -> {
                     if (row.outgoing() != actor.id() && !core.administrative(actor, row, false)) {
@@ -106,7 +110,10 @@ public final class HandoverSourceChangeService {
                     }
                     core.touchContent(handoverId);
                     return true;
-                });
+                }, (row, event) -> audit.append("handover.source_change.resolve", actor,
+                        HandoverService.handoverTarget(handoverId),
+                        List.of(HandoverService.eventTarget(event),
+                                new AuditEvent.AuditTarget("SourceChange", changeId.toString(), null))));
     }
 
     private List<Change> query(UUID handoverId, Integer revision) {
@@ -126,8 +133,11 @@ public final class HandoverSourceChangeService {
     }
 
     private static String hash(Resolve input) {
+        return hash(input.expectedVersion() + "\n" + input.revision() + "\n" + input.status() + "\n" + input.reason());
+    }
+
+    private static String hash(String value) {
         try {
-            String value = input.expectedVersion() + "\n" + input.revision() + "\n" + input.status() + "\n" + input.reason();
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {

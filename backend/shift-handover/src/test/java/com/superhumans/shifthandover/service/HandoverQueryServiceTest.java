@@ -50,7 +50,7 @@ class HandoverQueryServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, clock,
-                new ManualHandoverSourceGuard(jdbc));
+                new ManualHandoverSourceGuard(jdbc), HandoverAuditFixture.silent());
         service = new HandoverQueryService(core, jdbc, tx, clock);
         jdbc.update("INSERT INTO handover_department_members (department_id, user_id, active, manages_assignments) "
                 + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, FALSE)", department, department);

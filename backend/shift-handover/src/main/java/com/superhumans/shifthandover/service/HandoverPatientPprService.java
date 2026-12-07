@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import com.superhumans.mis.MisService;
 import com.superhumans.mis.dto.PatientDTO;
 import java.nio.charset.StandardCharsets;
@@ -56,19 +57,22 @@ public final class HandoverPatientPprService {
     private final HandoverDutyService duty;
     private final MisService mis;
     private final Clock clock;
+    private final HandoverAudit audit;
 
-    public HandoverPatientPprService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx) {
-        this(core, jdbc, tx, null, null, Clock.systemUTC());
+    public HandoverPatientPprService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx,
+            HandoverAudit audit) {
+        this(core, jdbc, tx, null, null, Clock.systemUTC(), audit);
     }
 
     public HandoverPatientPprService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx,
-            HandoverDutyService duty, MisService mis, Clock clock) {
+            HandoverDutyService duty, MisService mis, Clock clock, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.duty = duty;
         this.mis = mis;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /** Batch read for the roster; unknown patients are omitted, never synthesized as "not PPR". */
@@ -190,8 +194,9 @@ public final class HandoverPatientPprService {
                 }
                 long version = currentVersion + 1;
                 upsert(departmentId, patientId, true, comment, version, actor, now, current == null);
-                appendEvent(departmentId, patientId, version, "SET", false, true, null, comment,
+                UUID eventId = appendEvent(departmentId, patientId, version, "SET", false, true, null, comment,
                         actor, now, input.requestKey(), fingerprint);
+                emit(eventId, actor, departmentId, patientId);
                 return new State(departmentId, patientId, true, comment, version, actor.id(), actor.role(), now);
             }
             if (current == null || !current.active()) {
@@ -204,14 +209,16 @@ public final class HandoverPatientPprService {
                 }
                 long version = currentVersion + 1;
                 upsert(departmentId, patientId, true, comment, version, actor, now, false);
-                appendEvent(departmentId, patientId, version, "EDIT", true, true, current.comment(), comment,
+                UUID eventId = appendEvent(departmentId, patientId, version, "EDIT", true, true, current.comment(), comment,
                         actor, now, input.requestKey(), fingerprint);
+                emit(eventId, actor, departmentId, patientId);
                 return new State(departmentId, patientId, true, comment, version, actor.id(), actor.role(), now);
             }
             long version = currentVersion + 1;
             upsert(departmentId, patientId, false, null, version, actor, now, false);
-            appendEvent(departmentId, patientId, version, "CLEAR", true, false, current.comment(), null,
+            UUID eventId = appendEvent(departmentId, patientId, version, "CLEAR", true, false, current.comment(), null,
                     actor, now, input.requestKey(), fingerprint);
+            emit(eventId, actor, departmentId, patientId);
             return new State(departmentId, patientId, false, null, version, actor.id(), actor.role(), now);
         });
     }
@@ -331,14 +338,15 @@ public final class HandoverPatientPprService {
         }
     }
 
-    private void appendEvent(UUID departmentId, long patientId, long version, String type,
+    private UUID appendEvent(UUID departmentId, long patientId, long version, String type,
             boolean oldActive, boolean newActive, String oldComment, String newComment,
             HandoverService.Actor actor, Instant now, UUID requestKey, String fingerprint) {
+        UUID eventId = UUID.randomUUID();
         try {
             jdbc.update("INSERT INTO patient_ppr_events (id, department_id, patient_id, version, event_type, "
                             + "old_active, new_active, old_comment, new_comment, actor_id, actor_role, occurred_at, "
                             + "request_key, payload_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    UUID.randomUUID(), departmentId, patientId, version, type, oldActive, newActive,
+                    eventId, departmentId, patientId, version, type, oldActive, newActive,
                     oldComment, newComment, actor.id(), actor.role(), Timestamp.from(now),
                     requestKey, fingerprint);
         } catch (DuplicateKeyException duplicate) {
@@ -348,6 +356,13 @@ public final class HandoverPatientPprService {
             throw new HandoverFailure(409, "VERSION_CONFLICT",
                     "Історію ППР змінено паралельно. Оновіть дані.");
         }
+        return eventId;
+    }
+
+    private void emit(UUID eventId, HandoverService.Actor actor, UUID departmentId, long patientId) {
+        audit.append("handover.patient_ppr.change", actor,
+                new AuditEvent.AuditTarget("PatientPpr", departmentId.toString(), Long.toString(patientId)),
+                List.of(new AuditEvent.AuditTarget("PatientPprEvent", eventId.toString(), null)));
     }
 
     /** Exact request replay returns the current state without a second event. */

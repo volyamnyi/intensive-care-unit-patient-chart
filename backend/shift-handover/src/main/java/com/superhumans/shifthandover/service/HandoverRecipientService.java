@@ -1,5 +1,6 @@
 package com.superhumans.shifthandover.service;
 
+import com.superhumans.audit.AuditEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -37,13 +38,15 @@ public final class HandoverRecipientService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final HandoverUserContext users;
+    private final HandoverAudit audit;
 
     public HandoverRecipientService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx,
-            HandoverUserContext users) {
+            HandoverUserContext users, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.users = users;
+        this.audit = audit;
     }
 
     public HandoverService.Result noShow(HandoverService.Actor actor, UUID id, NoShow input) {
@@ -65,6 +68,8 @@ public final class HandoverRecipientService {
                             + "(id, handover_id, revision, assignment_epoch, expected_doctor_id) VALUES (?, ?, ?, ?, ?)",
                             event, id, row.revision(), row.assignmentEpoch(), row.incoming());
                     createEscalations(actor, row, event, input.reason());
+                    audit.append("handover.no_show.record", actor, HandoverService.handoverTarget(id),
+                            List.of(new AuditEvent.AuditTarget("NoShowEvent", event.toString(), null)));
                 });
     }
 
@@ -100,6 +105,8 @@ public final class HandoverRecipientService {
                                     + "previous_doctor_id, doctor_id, resolves_no_show_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
                             event, id, row.revision(), row.assignmentEpoch() + 1, row.incoming(), input.doctorId(),
                             exceptions.isEmpty() ? null : exceptions.getFirst());
+                    audit.append("handover.recipient.reassign", actor, HandoverService.handoverTarget(id),
+                            List.of(new AuditEvent.AuditTarget("RecipientAssignment", event.toString(), null)));
                 });
     }
 
@@ -169,9 +176,14 @@ public final class HandoverRecipientService {
                 throw failure(403, "FORBIDDEN", "Підтвердити ескалацію може завідувач або адресат.");
             }
             if ("PENDING".equals(target.getFirst().status())) {
-                jdbc.update("UPDATE handover_no_show_escalations SET status = 'ACKNOWLEDGED', "
+                int changed = jdbc.update("UPDATE handover_no_show_escalations SET status = 'ACKNOWLEDGED', "
                                 + "acknowledged_at = ?, acknowledged_by = ? WHERE id = ? AND status = 'PENDING'",
                         java.sql.Timestamp.from(java.time.Instant.now()), actor.id(), escalationId);
+                if (changed == 1) {
+                    audit.append("handover.no_show.escalation.acknowledge", actor,
+                            HandoverService.handoverTarget(id),
+                            List.of(new AuditEvent.AuditTarget("NoShowEscalation", escalationId.toString(), null)));
+                }
             }
             return escalations(actor, id).stream().filter(value -> value.id().equals(escalationId)).findFirst()
                     .orElseThrow(() -> failure(404, "NOT_FOUND", "Ескалацію не знайдено."));
