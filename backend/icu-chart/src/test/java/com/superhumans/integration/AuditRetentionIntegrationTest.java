@@ -65,13 +65,15 @@ class AuditRetentionIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     com.superhumans.audit.AuditEventRecorder auditEventRecorder;
 
+    @Autowired
+    java.util.List<com.superhumans.audit.AuditOutboxStore> outboxStores;
+
     private AuditRetentionService enabledService() {
         return enabledService(500);
     }
 
     private AuditRetentionService enabledService(int chunkSize) {
-        return new AuditRetentionService(coreDataSource, icuDataSource, medDataSource,
-                prosthDataSource, meterRegistry, auditEventRecorder, true, 30,
+        return new AuditRetentionService(coreDataSource, outboxStores, meterRegistry, auditEventRecorder, true, 30,
                 coreTransactionManager, chunkSize);
     }
 

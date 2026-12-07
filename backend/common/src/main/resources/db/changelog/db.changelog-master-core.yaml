@@ -60,5 +60,8 @@ databaseChangeLog:
       relativeToChangelogFile: true
       file: core/020-remove-handover-admin-permissions.sql
   - include:
-      relativeToChangelogFile: true
       file: core/021-remove-handover-create-huddle-permissions.sql
+      relativeToChangelogFile: true
+  - include:
+      relativeToChangelogFile: true
+      file: core/022-audit-handover-module.sql

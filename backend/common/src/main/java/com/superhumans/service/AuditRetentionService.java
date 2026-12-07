@@ -4,10 +4,12 @@ import com.superhumans.audit.AuditActionDefinition.ActionType;
 import com.superhumans.audit.AuditActorResolver;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.AuditEventRecorder;
+import com.superhumans.audit.AuditOutboxStore;
 import com.superhumans.dto.AuditRetentionReportResponse;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +20,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -44,9 +45,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class AuditRetentionService {
 
     DataSource coreDataSource;
-    DataSource icuDataSource;
-    DataSource medDataSource;
-    DataSource prosthDataSource;
+    List<AuditOutboxStore> outboxStores;
     MeterRegistry meterRegistry;
     AuditEventRecorder auditEventRecorder;
     boolean retentionEnabled;
@@ -56,9 +55,7 @@ public class AuditRetentionService {
 
     public AuditRetentionService(
             @Qualifier("coreDataSource") DataSource coreDataSource,
-            @Qualifier("icuDataSource") DataSource icuDataSource,
-            @Qualifier("medDataSource") DataSource medDataSource,
-            @Qualifier("prosthDataSource") DataSource prosthDataSource,
+            List<AuditOutboxStore> outboxStores,
             MeterRegistry meterRegistry,
             AuditEventRecorder auditEventRecorder,
             @Value("${app.audit.retention.enabled:false}") boolean retentionEnabled,
@@ -66,9 +63,7 @@ public class AuditRetentionService {
             @Qualifier("coreTransactionManager") PlatformTransactionManager coreTransactionManager,
             @Value("${app.audit.retention.chunk-size:500}") int chunkSize) {
         this.coreDataSource = coreDataSource;
-        this.icuDataSource = icuDataSource;
-        this.medDataSource = medDataSource;
-        this.prosthDataSource = prosthDataSource;
+        this.outboxStores = List.copyOf(outboxStores);
         this.meterRegistry = meterRegistry;
         this.auditEventRecorder = auditEventRecorder;
         this.retentionEnabled = retentionEnabled;
@@ -165,16 +160,13 @@ public class AuditRetentionService {
     }
 
     private Map<String, Integer> pruneOutboxes(Instant now) {
-        java.sql.Timestamp cutoff = java.sql.Timestamp.from(now);
-        Map<String, JdbcTemplate> templates = Map.of(
-                "icu", new JdbcTemplate(icuDataSource),
-                "medication", new JdbcTemplate(medDataSource),
-                "prosthetics", new JdbcTemplate(prosthDataSource));
+        Instant cutoff = now.minus(outboxDeliveredDays, ChronoUnit.DAYS);
         Map<String, Integer> deleted = new LinkedHashMap<>();
-        templates.forEach((module, template) -> deleted.put(module, template.update(
-                "DELETE FROM audit_outbox WHERE relay_status = 'DELIVERED' "
-                        + "AND delivered_at < CAST(? AS timestamptz) - (? * INTERVAL '1 day')",
-                cutoff, outboxDeliveredDays)));
+        // Every registered module outbox is pruned here, including opt-in modules
+        // such as handover (#514). DEAD/PENDING/PROCESSING rows are preserved.
+        for (AuditOutboxStore store : outboxStores) {
+            deleted.put(store.module(), store.pruneDeliveredBefore(cutoff));
+        }
         return deleted;
     }
 

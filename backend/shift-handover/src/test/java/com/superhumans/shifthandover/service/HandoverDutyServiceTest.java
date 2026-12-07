@@ -25,6 +25,9 @@ class HandoverDutyServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final java.util.List<com.superhumans.audit.AuditEvent> auditEvents = new java.util.ArrayList<>();
+    private final HandoverAudit audit = new HandoverAudit(
+            new com.superhumans.audit.AuditEventFactory(), auditEvents::add, clock);
     private final UUID department = UUID.randomUUID();
     private final HandoverService.Actor outgoing = new HandoverService.Actor(1, "DOCTOR");
     private final HandoverService.Actor incoming = new HandoverService.Actor(2, "DOCTOR");
@@ -50,7 +53,7 @@ class HandoverDutyServiceTest {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {});
-        duty = new HandoverDutyService(core, jdbc, tx, clock);
+        duty = new HandoverDutyService(core, jdbc, tx, clock, id -> false, audit);
         jdbc.update("INSERT INTO handover_department_members "
                         + "(department_id, user_id, active, manages_assignments) "
                         + "VALUES (?, 1, TRUE, TRUE), (?, 2, TRUE, FALSE), (?, 3, TRUE, FALSE)",
@@ -105,15 +108,15 @@ class HandoverDutyServiceTest {
     @Test
     void confirmationWindowIsHalfOpenAtNine() {
         var early = new HandoverDutyService(core, jdbc, tx,
-                Clock.fixed(Instant.parse("2026-12-01T06:29:59Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-01T06:29:59Z"), ZoneOffset.UTC), id -> false, audit);
         assertEquals(422, failure(() -> early.confirm(outgoing, department, TODAY,
                 HandoverDutyService.OUTGOING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
         var late = new HandoverDutyService(core, jdbc, tx,
-                Clock.fixed(Instant.parse("2026-12-01T07:30:00Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-01T07:30:00Z"), ZoneOffset.UTC), id -> false, audit);
         assertTrue(late.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
                 new HandoverDutyService.Confirm(UUID.randomUUID(), 0)).active());
         var after = new HandoverDutyService(core, jdbc, tx,
-                Clock.fixed(Instant.parse("2026-12-01T07:30:01Z"), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse("2026-12-01T07:30:01Z"), ZoneOffset.UTC), id -> false, audit);
         assertEquals(422, failure(() -> after.confirm(incoming, department, TODAY,
                 HandoverDutyService.INCOMING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
     }
@@ -195,11 +198,11 @@ class HandoverDutyServiceTest {
     @Test
     void testUsersMayConfirmOutsideTheWindow() {
         var testOutgoing = new HandoverDutyService(core, jdbc, tx,
-                Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC), id -> id == 1L);
+                Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC), id -> id == 1L, audit);
         assertTrue(testOutgoing.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
                 new HandoverDutyService.Confirm(UUID.randomUUID(), 0)).active());
         var blockedIncoming = new HandoverDutyService(core, jdbc, tx,
-                Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC), id -> false);
+                Clock.fixed(Instant.parse("2026-12-01T03:00:00Z"), ZoneOffset.UTC), id -> false, audit);
         assertEquals(422, failure(() -> blockedIncoming.confirm(incoming, department, TODAY,
                 HandoverDutyService.INCOMING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0))).status());
     }
@@ -225,6 +228,55 @@ class HandoverDutyServiceTest {
         assertEquals("DRAFT", created.status());
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM handover_department_members "
                 + "WHERE department_id = ? AND user_id IN (1, 2) AND active = TRUE", Integer.class, department));
+    }
+
+    @Test
+    void confirmationAppendsOneMandatoryCanonicalEvent() {
+        var request = new HandoverDutyService.Confirm(UUID.randomUUID(), 0);
+        var confirmed = duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING, request);
+        assertEquals(1, auditEvents.size());
+        var event = auditEvents.getFirst();
+        assertEquals("handover", event.module());
+        assertEquals("duty", event.functionalArea());
+        assertEquals("handover.duty.confirm", event.action());
+        assertEquals(com.superhumans.audit.AuditActionDefinition.ActionType.SIGN, event.actionType());
+        assertEquals(com.superhumans.audit.AuditActionDefinition.EventClass.BUSINESS, event.eventClass());
+        assertEquals(com.superhumans.audit.AuditEvent.ActorType.USER, event.actor().type());
+        assertEquals(Long.toString(confirmed.actorId()), event.actor().id());
+        assertEquals(java.util.Set.of("DOCTOR"), event.actor().roles());
+        assertEquals("HandoverDuty", event.target().entityType());
+        assertEquals(department.toString(), event.target().entityId());
+        assertEquals(TODAY + "/OUTGOING", event.target().businessKey());
+        var evidenceId = jdbc.queryForObject("SELECT id FROM handover_duty_events", UUID.class);
+        assertEquals(evidenceId.toString(), event.relatedEntities().getFirst().entityId());
+        // Identifiers only: no clinical text, no patient identity, no request body.
+        assertTrue(event.changes().isEmpty());
+        assertTrue(event.metadata().isEmpty());
+    }
+
+    @Test
+    void replayAndRepeatConfirmationDoNotAppendSecondEvent() {
+        var request = new HandoverDutyService.Confirm(UUID.randomUUID(), 0);
+        duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING, request);
+        duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING, request);
+        duty.confirm(outgoing, department, TODAY, HandoverDutyService.OUTGOING,
+                new HandoverDutyService.Confirm(UUID.randomUUID(), 1));
+        assertEquals(1, auditEvents.size());
+        assertEquals(1, countEvents());
+    }
+
+    @Test
+    void auditWriteFailureRollsTheConfirmationBack() {
+        var broken = new HandoverDutyService(core, jdbc, tx, clock, id -> false,
+                new HandoverAudit(new com.superhumans.audit.AuditEventFactory(),
+                        event -> {
+                            throw new IllegalStateException("Synthetic mandatory audit failure");
+                        }, clock));
+        assertThrows(IllegalStateException.class, () -> broken.confirm(outgoing, department, TODAY,
+                HandoverDutyService.OUTGOING, new HandoverDutyService.Confirm(UUID.randomUUID(), 0)));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_duty_confirmations", Integer.class));
+        assertEquals(0, countEvents());
+        assertEquals(0, auditEvents.size());
     }
 
     private int countEvents() {

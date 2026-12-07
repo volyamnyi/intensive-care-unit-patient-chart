@@ -25,6 +25,14 @@ public interface AuditOutboxStore extends AuditEventWriter {
     java.util.Optional<java.time.Instant> oldestPendingAt();
 
     /**
+     * Deletes delivered transport copies older than {@code deliveredBefore} and
+     * returns the number of removed rows. Retention iterates every registered
+     * store, so a new module outbox is pruned without touching the scheduler.
+     * PENDING/PROCESSING/DEAD rows are never deleted here.
+     */
+    int pruneDeliveredBefore(java.time.Instant deliveredBefore);
+
+    /**
      * Not-yet-relayed events for one target, used by the scoped instance
      * history so a just-committed transfer is visible before the relay runs.
      * Implementations that are not durable outboxes may return an empty list.

@@ -15,6 +15,8 @@ class HandoverDatabaseConfigTest {
             assertThat(context).doesNotHaveBean("handoverDataSource");
             assertThat(context).doesNotHaveBean("handoverTransactionManager");
             assertThat(context).doesNotHaveBean("handoverLiquibase");
+            assertThat(context).doesNotHaveBean("handoverAuditOutboxStore");
+            assertThat(context).doesNotHaveBean("handoverAudit");
         });
     }
 

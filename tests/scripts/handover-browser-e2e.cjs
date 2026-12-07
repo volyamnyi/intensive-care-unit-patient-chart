@@ -29,7 +29,9 @@ const env = { ...process.env, APP_LDAP_ENABLED: 'false', APP_SEED_DATA_ENABLED: 
   APP_CORS_ALLOWED_ORIGINS: `http://127.0.0.1:${webPort},http://localhost:${webPort}`,
   VITE_API_PROXY_TARGET: `http://127.0.0.1:${httpPort}` };
 for (let slot = 1; slot <= 9; slot++) {
-  env[`APP_TEST_USERNAME${slot}`] = `synthetic_handover_${slot}`;
+  // "test" in the login activates the documented test-account duty-window bypass,
+  // so the disposable full-stack run is deterministic outside 08:30-09:30 Kyiv.
+  env[`APP_TEST_USERNAME${slot}`] = `synthetic_test_handover_${slot}`;
   env[`APP_TEST_PASSWORD${slot}`] = password;
   env[`APP_TEST_USERFULLNAME${slot}`] = `Synthetic Handover ${slot}`;
   env[`APP_TEST_USERROLE${slot}`] = ['DOCTOR', 'DOCTOR', 'NURSE', 'NURSE', 'HEAD_OF_DEPARTMENT',
@@ -114,6 +116,15 @@ function seedMember(departmentId, userId, manages) {
     + `manages_assignments = EXCLUDED.manages_assignments`], { stdio: 'ignore' });
   assert.equal(result.status, 0, 'Could not seed synthetic handover membership');
 }
+function seedDepartmentMapping(departmentId) {
+  const db = dbs.handover.split('/').at(-1);
+  const result = spawnSync('psql.exe', ['-h', '127.0.0.1', '-p', '55439', '-U', 'postgres', '-d', db,
+    '-v', 'ON_ERROR_STOP=1', '-c',
+    `INSERT INTO handover_departments (department_id, name, parent_name, mis_department_id, updated_at, updated_by) `
+    + `VALUES ('${departmentId}', 'Synthetic handover department', NULL, 19, CURRENT_TIMESTAMP, 1) `
+    + `ON CONFLICT (department_id) DO NOTHING`], { stdio: 'ignore' });
+  assert.equal(result.status, 0, 'Could not seed synthetic handover department mapping');
+}
 function seedHandover(departmentId, date, outgoingId, incomingId) {
   const id = randomUUID();
   const db = dbs.handover.split('/').at(-1);
@@ -148,6 +159,7 @@ async function main() {
   const departmentId = episode.departmentId;
   assert.ok(departmentId, 'Synthetic seed episode department');
   for (const user of [outgoing, incoming]) seedMember(departmentId, user.id, user === outgoing);
+  seedDepartmentMapping(departmentId);
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   let state = seedHandover(departmentId, date, outgoing.id, incoming.id);
   state = await ok(outgoing.cookie, 'PATCH', `/handovers/${state.id}/draft`,
@@ -172,7 +184,8 @@ async function main() {
   const playwright = spawn(process.execPath, [cli, 'test', '--config=handover-fullstack.config.ts'], {
     cwd: path.join(root, 'tests'), stdio: 'inherit',
     env: { ...process.env, HANDOVER_E2E_BASE_URL: web, HANDOVER_E2E_DEPARTMENT: departmentId,
-      HANDOVER_E2E_LOGIN: env.APP_TEST_USERNAME2, HANDOVER_E2E_PASSWORD: password },
+      HANDOVER_E2E_LOGIN: env.APP_TEST_USERNAME2, HANDOVER_E2E_PASSWORD: password,
+      HANDOVER_E2E_ADMIN_LOGIN: env.APP_TEST_USERNAME6, HANDOVER_E2E_ADMIN_PASSWORD: password },
   });
   const exit = await new Promise(resolve => playwright.once('exit', resolve));
   assert.equal(exit, 0, 'Full-stack browser acceptance failed');

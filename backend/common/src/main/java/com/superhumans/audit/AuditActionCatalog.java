@@ -411,7 +411,10 @@ public final class AuditActionCatalog {
                     false, Flag.MANDATORY, Flag.WRITE, Flag.AUTOMATED),
             a("prosthetics.delegation.force", "prosthetics", "delegation", ActionType.UPDATE,
                     EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
-                    false, Flag.MANDATORY, Flag.WRITE, Flag.SECURITY));
+                    false, Flag.MANDATORY, Flag.WRITE, Flag.SECURITY),
+            a("handover.duty.confirm", "handover", "duty", ActionType.SIGN,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE));
 
     private static final Map<String, AuditActionDefinition> BY_CODE = DEFINITIONS.stream()
             .collect(Collectors.toUnmodifiableMap(AuditActionDefinition::code, Function.identity()));

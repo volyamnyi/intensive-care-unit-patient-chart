@@ -36,7 +36,7 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
     @Test
     void catalog_isSelfConsistent_v1_120Codes() {
         var definitions = AuditActionCatalog.definitions();
-        assertThat(definitions).hasSize(127);
+        assertThat(definitions).hasSize(128);
         Set<String> codes = new HashSet<>();
         for (var definition : definitions) {
             assertThat(codes.add(definition.code()))
@@ -50,7 +50,7 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
             assertThat(definition.dataClass()).isNotNull();
             assertThat(definition.criticality()).isNotNull();
         }
-        assertThat(AuditActionCatalog.byCode()).hasSize(127);
+        assertThat(AuditActionCatalog.byCode()).hasSize(128);
     }
 
     @Test
@@ -125,7 +125,8 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
     private void assertThatTestSourceExists(JsonNode test) {
         String className = test.get("class").asText();
         String module = test.get("module").asText();
-        assertThat(module).isIn("common", "icu-chart", "medication-sheet", "prosthesis-manufacturing");
+        assertThat(module).isIn("common", "icu-chart", "medication-sheet",
+                "prosthesis-manufacturing", "shift-handover");
         java.nio.file.Path source = backendRoot()
                 .resolve(module).resolve("src/test/java")
                 .resolve(className.replace('.', '/') + ".java");

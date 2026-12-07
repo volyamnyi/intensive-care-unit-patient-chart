@@ -15,12 +15,16 @@ import com.superhumans.shifthandover.service.HandoverSourceChangeService;
 import com.superhumans.shifthandover.service.HandoverMaterialityService;
 import com.superhumans.shifthandover.service.HandoverCalendarService;
 import com.superhumans.shifthandover.service.HandoverDutyService;
+import com.superhumans.shifthandover.service.HandoverAudit;
 import com.superhumans.shifthandover.service.HandoverPatientPprService;
 import com.superhumans.shifthandover.service.HandoverPprViewService;
 import com.superhumans.shifthandover.service.HandoverSourceEventService;
 import com.superhumans.shifthandover.service.HandoverTaskService;
 import com.superhumans.shifthandover.service.HandoverNextShiftService;
 import com.superhumans.service.PermissionService;
+import com.superhumans.audit.AuditEventFactory;
+import com.superhumans.audit.AuditEventSerializer;
+import com.superhumans.audit.AuditOutboxJdbcStore;
 import com.superhumans.shifthandover.service.HandoverDepartmentService;
 import com.superhumans.shifthandover.service.HandoverDirectoryService;
 import com.superhumans.shifthandover.service.HandoverNotificationService;
@@ -91,6 +95,25 @@ public class HandoverDatabaseConfig {
     public JdbcTemplate handoverJdbcTemplate(
             @Qualifier("handoverDataSource") DataSource dataSource) {
         return new JdbcTemplate(dataSource);
+    }
+
+    /**
+     * Local audit transport for the handover module (issue #514). Registered only
+     * while the module itself is enabled: with {@code app.handover.enabled=false}
+     * no fifth database is required and the shared relay/retention see three stores.
+     */
+    @Bean
+    public AuditOutboxJdbcStore handoverAuditOutboxStore(
+            @Qualifier("handoverDataSource") DataSource dataSource,
+            @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
+            AuditEventSerializer serializer) {
+        return new AuditOutboxJdbcStore("handover", dataSource, manager, serializer);
+    }
+
+    @Bean
+    public HandoverAudit handoverAudit(AuditEventFactory factory,
+            @Qualifier("handoverAuditOutboxStore") AuditOutboxJdbcStore store) {
+        return new HandoverAudit(factory, store, Clock.systemUTC());
     }
 
     @Bean
@@ -180,11 +203,11 @@ public class HandoverDatabaseConfig {
     public HandoverDutyService handoverDutyService(HandoverService core,
             @Qualifier("handoverJdbcTemplate") JdbcTemplate jdbc,
             @Qualifier("handoverTransactionManager") JdbcTransactionManager manager,
-            UserRepository users) {
+            UserRepository users, HandoverAudit audit) {
         return new HandoverDutyService(core, jdbc, new TransactionTemplate(manager), Clock.systemUTC(),
                 id -> users.findById(id)
                         .map(user -> containsTest(user.getLogin()) || containsTest(user.getFullName()))
-                        .orElse(false));
+                        .orElse(false), audit);
     }
 
     private static boolean containsTest(String value) {

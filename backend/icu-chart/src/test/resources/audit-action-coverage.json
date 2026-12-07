@@ -1235,6 +1235,16 @@
                                       }
                                   ],
                         "level":  "operation"
+                    },
+                    {
+                        "action":  "handover.duty.confirm",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.shifthandover.service.HandoverDutyServiceTest",
+                                          "module":  "shift-handover"
+                                      }
+                                  ],
+                        "level":  "emission"
                     }
                 ]
 }

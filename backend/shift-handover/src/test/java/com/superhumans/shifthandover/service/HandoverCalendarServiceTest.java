@@ -56,7 +56,8 @@ class HandoverCalendarServiceTest {
         tx = new TransactionTemplate(new JdbcTransactionManager(ds));
         core = new HandoverService(jdbc, tx, clock, (id, revision, operation, actorId) -> {});
         var queries = new HandoverQueryService(core, jdbc, tx, clock);
-        duty = new HandoverDutyService(core, jdbc, tx, clock);
+        duty = new HandoverDutyService(core, jdbc, tx, clock, id -> false,
+                new HandoverAudit(new com.superhumans.audit.AuditEventFactory(), event -> {}, clock));
         calendar = new HandoverCalendarService(core, queries, jdbc, tx, clock, null, 3, 2);
         jdbc.update("INSERT INTO handover_department_members "
                         + "(department_id, user_id, active, manages_assignments) "

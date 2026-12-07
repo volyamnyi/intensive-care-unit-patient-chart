@@ -136,6 +136,16 @@ public class AuditOutboxJdbcStore implements AuditOutboxStore {
     }
 
     @Override
+    public int pruneDeliveredBefore(java.time.Instant deliveredBefore) {
+        if (deliveredBefore == null) {
+            return 0;
+        }
+        return jdbcTemplate.update("DELETE FROM audit_outbox WHERE relay_status = 'DELIVERED' "
+                        + "AND delivered_at < ?",
+                java.sql.Timestamp.from(deliveredBefore));
+    }
+
+    @Override
     public List<AuditEvent> findPendingByTarget(String targetType, String targetId, int limit) {
         if (targetType == null || targetId == null || limit < 1) {
             return List.of();

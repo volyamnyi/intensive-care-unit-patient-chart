@@ -63,7 +63,8 @@ class HandoverPatientPprServiceTest {
         core = new HandoverService(jdbc, tx, clock,
                 (id, revision, operation, actorId) -> {});
         service = new HandoverPatientPprService(core, jdbc, tx);
-        duty = new HandoverDutyService(core, jdbc, tx, clock);
+        duty = new HandoverDutyService(core, jdbc, tx, clock, id -> false,
+                new HandoverAudit(new com.superhumans.audit.AuditEventFactory(), event -> {}, clock));
         mis = mock(MisService.class);
         when(mis.getPatient(anyLong())).thenReturn(Optional.of(PatientDTO.builder()
                 .id(101L).departmentId(19L).build()));

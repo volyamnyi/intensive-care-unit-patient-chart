@@ -42,18 +42,16 @@ public final class HandoverDutyService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Predicate<Long> testUser;
-
-    public HandoverDutyService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock) {
-        this(core, jdbc, tx, clock, id -> false);
-    }
+    private final HandoverAudit audit;
 
     public HandoverDutyService(HandoverService core, JdbcTemplate jdbc, TransactionTemplate tx, Clock clock,
-            Predicate<Long> testUser) {
+            Predicate<Long> testUser, HandoverAudit audit) {
         this.core = core;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
         this.testUser = testUser;
+        this.audit = audit;
     }
 
     public Confirmation confirm(HandoverService.Actor actor, UUID departmentId, LocalDate date, String side,
@@ -114,8 +112,10 @@ public final class HandoverDutyService {
                         actor.id(), actor.role(), Timestamp.from(now), version,
                         departmentId, date, normalized);
             }
-            appendEvent(departmentId, date, normalized, "CONFIRM", actor, now,
+            UUID evidenceId = appendEvent(departmentId, date, normalized, "CONFIRM", actor, now,
                     input.requestKey(), fingerprint, null);
+            // Mandatory audit: a local outbox failure aborts the whole confirmation.
+            audit.dutyConfirmed(actor, departmentId, date, normalized, evidenceId);
             return new Confirmation(departmentId, date, normalized, actor.id(), actor.role(), now,
                     version, true, null, null, null);
         });
@@ -239,13 +239,15 @@ public final class HandoverDutyService {
         return true;
     }
 
-    private void appendEvent(UUID departmentId, LocalDate date, String side, String type,
+    private UUID appendEvent(UUID departmentId, LocalDate date, String side, String type,
             HandoverService.Actor actor, Instant occurredAt, UUID requestKey, String fingerprint, String reason) {
+        UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO handover_duty_events (id, department_id, incoming_date, side, event_type, "
                         + "actor_id, actor_role, request_key, payload_hash, occurred_at, reason) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                UUID.randomUUID(), departmentId, date, side, type, actor.id(), actor.role(),
+                id, departmentId, date, side, type, actor.id(), actor.role(),
                 requestKey, fingerprint, Timestamp.from(occurredAt), reason);
+        return id;
     }
 
     private void requireMappedDepartment(UUID departmentId) {
