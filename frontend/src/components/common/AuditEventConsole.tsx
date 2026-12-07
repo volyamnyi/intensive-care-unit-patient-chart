@@ -23,7 +23,7 @@ import { auditEventsApi } from '../../api/platform';
 import { getErrorMessage } from '../../utils/errorMessage';
 import type { AuditEventDetail, AuditEventSummary, AuditObjectHistory } from '../../types/core';
 
-const MODULES = ['platform', 'icu', 'medication', 'prosthetics', 'legacy'];
+const MODULES = ['platform', 'icu', 'medication', 'prosthetics', 'handover', 'legacy'];
 const OUTCOMES = ['SUCCESS', 'FAILURE', 'DENIED', 'PARTIAL', 'CANCELLED'];
 const PAGE_SIZE = 20;
 

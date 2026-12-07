@@ -18,12 +18,12 @@ class AuditActionCatalogTest {
 
     @Test
     void catalog_containsAllAtomicModuleActions() {
-        assertThat(AuditActionCatalog.definitions()).hasSize(128);
+        assertThat(AuditActionCatalog.definitions()).hasSize(160);
         assertThat(AuditActionCatalog.forModule("platform")).hasSize(20);
         assertThat(AuditActionCatalog.forModule("icu")).hasSize(43);
         assertThat(AuditActionCatalog.forModule("medication")).hasSize(26);
         assertThat(AuditActionCatalog.forModule("prosthetics")).hasSize(38);
-        assertThat(AuditActionCatalog.forModule("handover")).hasSize(1);
+        assertThat(AuditActionCatalog.forModule("handover")).hasSize(33);
     }
 
     @Test

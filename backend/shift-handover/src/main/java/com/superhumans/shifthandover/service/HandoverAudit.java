@@ -1,7 +1,7 @@
 package com.superhumans.shifthandover.service;
 
-import com.superhumans.audit.AuditActionDefinition.ActionType;
-import com.superhumans.audit.AuditActionDefinition.EventClass;
+import com.superhumans.audit.AuditActionCatalog;
+import com.superhumans.audit.AuditActionDefinition;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.AuditEventFactory;
 import com.superhumans.audit.AuditEventWriter;
@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Mandatory handover audit writer (issue #514).
+ * Mandatory handover audit writer (issues #514 and #516).
  *
  * <p>Unlike {@code DomainAuditEmitter}, a failure here propagates to the caller:
  * handover mutations are declared mandatory in the audit policy, so a successful
@@ -41,6 +41,36 @@ public final class HandoverAudit {
     }
 
     /**
+     * Records one canonical handover action. The module, functional area, action
+     * type and event class come from the catalog definition, so a service cannot
+     * invent a different classification at the call site.
+     */
+    public void append(String actionCode, HandoverService.Actor actor, AuditEvent.AuditTarget target,
+            List<AuditEvent.AuditTarget> relatedEntities) {
+        if (actor == null || target == null) {
+            throw new IllegalArgumentException("Handover audit requires an actor and a target");
+        }
+        AuditActionDefinition definition = AuditActionCatalog.require(actionCode);
+        if (!"handover".equals(definition.module())) {
+            throw new IllegalArgumentException("Handover audit writer cannot record " + definition.module()
+                    + " actions: " + actionCode);
+        }
+        writer.append(factory.attachRequestContext(AuditEvent.builder()
+                .occurredAt(clock.instant())
+                .actor(actor(actor))
+                .eventClass(definition.eventClass())
+                .module(definition.module())
+                .functionalArea(definition.area())
+                .action(definition.code())
+                .actionType(definition.actionType())
+                .target(target)
+                .relatedEntities(relatedEntities == null ? List.of() : relatedEntities)
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .source(AuditEvent.AuditSource.WEB_UI)
+                .build()));
+    }
+
+    /**
      * Records the personal duty signature. {@code evidenceId} is the immutable
      * {@code handover_duty_events} row created by the same transaction, so the
      * canonical event can always be traced back to the local append-only fact.
@@ -50,21 +80,13 @@ public final class HandoverAudit {
         if (actor == null || departmentId == null || date == null || side == null || evidenceId == null) {
             throw new IllegalArgumentException("Duty confirmation audit requires the complete fact identity");
         }
-        writer.append(factory.attachRequestContext(AuditEvent.builder()
-                .occurredAt(clock.instant())
-                .actor(new AuditEvent.AuditActor(AuditEvent.ActorType.USER,
-                        Long.toString(actor.id()), null, null, Set.of(actor.role()), null, null))
-                .eventClass(EventClass.BUSINESS)
-                .module("handover")
-                .functionalArea("duty")
-                .action(DUTY_CONFIRM)
-                .actionType(ActionType.SIGN)
-                .target(new AuditEvent.AuditTarget("HandoverDuty", departmentId.toString(),
-                        date + "/" + side))
-                .relatedEntities(List.of(new AuditEvent.AuditTarget(
-                        "HandoverDutyEvent", evidenceId.toString(), null)))
-                .outcome(AuditEvent.AuditOutcome.SUCCESS)
-                .source(AuditEvent.AuditSource.WEB_UI)
-                .build()));
+        append(DUTY_CONFIRM, actor,
+                new AuditEvent.AuditTarget("HandoverDuty", departmentId.toString(), date + "/" + side),
+                List.of(new AuditEvent.AuditTarget("HandoverDutyEvent", evidenceId.toString(), null)));
+    }
+
+    private static AuditEvent.AuditActor actor(HandoverService.Actor actor) {
+        return new AuditEvent.AuditActor(AuditEvent.ActorType.USER,
+                Long.toString(actor.id()), null, null, Set.of(actor.role()), null, null);
     }
 }

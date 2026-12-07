@@ -97,6 +97,27 @@ describe('AuditEventConsole', () => {
     expect(screen.getByText('Знайдено подій: 1')).toBeInTheDocument();
   });
 
+  it('filters by the handover module and clears the filter', async () => {
+    renderConsole();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Модуль' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'handover' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Пошук' }));
+    await waitFor(() => {
+      expect(mockSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ module: 'handover' }),
+      );
+    });
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Модуль' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Всі модулі' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Пошук' }));
+    await waitFor(() => {
+      expect(mockSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ module: undefined }),
+      );
+    });
+  });
+
   it('opens the detail card with integrity and relations on row click', async () => {
     renderConsole();
     await userEvent.click(screen.getByRole('button', { name: 'Пошук' }));

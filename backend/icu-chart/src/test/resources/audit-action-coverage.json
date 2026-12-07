@@ -1245,6 +1245,166 @@
                                       }
                                   ],
                         "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.lifecycle.draft.edit",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.lifecycle.ready",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.lifecycle.submit",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.lifecycle.accept",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.lifecycle.return",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.lifecycle.withdraw",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.clinical.card.save",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.clinical.source.attest",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.clinical.source.acknowledge",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.clinical.review.confirm",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.clinical.review.withdraw",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.amendment.create",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.amendment.edit",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.amendment.submit",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.amendment.acknowledge",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.amendment.recipient_assign",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.recipient.reassign",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.no_show.record",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.no_show.escalation.acknowledge",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.patient_ppr.change",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.duty.correct",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.materiality.configure",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.task.create",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.task.update",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.source_change.resolve",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.source_event.ingest",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.report.generate",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.report.draft_print",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.notification.retry",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.next_shift.create",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.authority.grant",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
+                    },
+                    {
+                        "action":  "handover.authority.revoke",
+                        "tests":  [{ "class": "com.superhumans.shifthandover.service.HandoverAuditTest", "module": "shift-handover" }],
+                        "level":  "emission"
                     }
                 ]
 }

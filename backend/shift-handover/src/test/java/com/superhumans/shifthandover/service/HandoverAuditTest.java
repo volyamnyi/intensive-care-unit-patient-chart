@@ -17,7 +17,12 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Canonical shape of the first handover action; it must stay identifier-only. */
+/**
+ * Canonical shape of every handover action (issue #516). The phase records the
+ * writer/formation coverage: each catalog code yields exactly one valid event and
+ * the payload stays identifier-only. Service-level command coverage arrives with
+ * the emission phase.
+ */
 class HandoverAuditTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T07:00:00Z");
@@ -27,23 +32,54 @@ class HandoverAuditTest {
     private final HandoverService.Actor doctor = new HandoverService.Actor(42, "DOCTOR");
 
     @Test
-    void dutyConfirmationMatchesItsCatalogDefinition() {
+    void everyCatalogHandoverActionFormsOneValidEvent() {
+        List<AuditActionDefinition> definitions = AuditActionCatalog.forModule("handover");
+        assertEquals(33, definitions.size());
+
+        for (AuditActionDefinition definition : definitions) {
+            audit.append(definition.code(), doctor,
+                    new AuditEvent.AuditTarget("Handover", UUID.randomUUID().toString(), null), List.of());
+        }
+
+        assertEquals(definitions.size(), events.size());
+        for (int index = 0; index < definitions.size(); index++) {
+            AuditActionDefinition definition = definitions.get(index);
+            AuditEvent event = events.get(index);
+            assertEquals(definition.module(), event.module(), definition.code());
+            assertEquals(definition.area(), event.functionalArea(), definition.code());
+            assertEquals(definition.actionType(), event.actionType(), definition.code());
+            assertEquals(definition.eventClass(), event.eventClass(), definition.code());
+            assertEquals(definition.criticality(), event.criticality(), definition.code());
+            assertEquals("42", event.actor().id());
+            assertEquals(com.superhumans.audit.AuditEvent.ActorType.USER, event.actor().type());
+            assertTrue(event.changes().isEmpty(), "identifier-only payload for " + definition.code());
+            assertTrue(event.metadata().isEmpty(), "identifier-only payload for " + definition.code());
+        }
+    }
+
+    @Test
+    void dutyConfirmationIsTraceableToTheLocalAppendOnlyFact() {
         UUID department = UUID.randomUUID();
         UUID evidence = UUID.randomUUID();
         audit.dutyConfirmed(doctor, department, LocalDate.of(2026, 12, 1), "OUTGOING", evidence);
 
-        AuditActionDefinition definition = AuditActionCatalog.require("handover.duty.confirm");
         AuditEvent event = events.getFirst();
-        assertEquals(definition.module(), event.module());
-        assertEquals(definition.area(), event.functionalArea());
-        assertEquals(definition.actionType(), event.actionType());
-        assertEquals(definition.eventClass(), event.eventClass());
+        assertEquals("handover.duty.confirm", event.action());
         assertEquals(NOW, event.occurredAt());
-        assertEquals("42", event.actor().id());
+        assertEquals(department.toString(), event.target().entityId());
+        assertEquals("2026-12-01/OUTGOING", event.target().businessKey());
+        assertEquals(evidence.toString(), event.relatedEntities().getFirst().entityId());
         assertTrue(event.actor().login() == null && event.actor().displayName() == null,
                 "No directory snapshot or personal name is copied into the event");
-        assertEquals(department.toString(), event.target().entityId());
-        assertEquals(evidence.toString(), event.relatedEntities().getFirst().entityId());
+    }
+
+    @Test
+    void otherModulesCannotBeRecordedThroughTheHandoverWriter() {
+        assertThrows(IllegalArgumentException.class, () -> audit.append("platform.auth.session.login", doctor,
+                new AuditEvent.AuditTarget("Handover", UUID.randomUUID().toString(), null), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> audit.append("handover.unknown.action", doctor,
+                new AuditEvent.AuditTarget("Handover", UUID.randomUUID().toString(), null), List.of()));
+        assertTrue(events.isEmpty());
     }
 
     @Test

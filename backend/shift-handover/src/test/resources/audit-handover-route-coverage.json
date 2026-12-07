@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "note": "Handover route coverage gate (#516). Every mutating handover route is mapped to canonical Audit v2 actions, or carries one approved exclusion. The registry is compared against live Spring MVC handler mappings by HandoverRouteCoverageTest; adding or removing a route without updating this file fails the module build. GET views are outside this series and are not listed.",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/amendments",
+      "actions": ["handover.amendment.create"]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/handovers/{id}/amendments/{amendment}",
+      "actions": ["handover.amendment.edit"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/amendments/{amendment}/submit",
+      "actions": ["handover.amendment.submit"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/amendments/{amendment}/acknowledge",
+      "actions": ["handover.amendment.acknowledge"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/amendments/{amendment}/recipient-assignments",
+      "actions": ["handover.amendment.recipient_assign"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/authority/grants",
+      "actions": ["handover.authority.grant"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/authority/grants/{id}/revoke",
+      "actions": ["handover.authority.revoke"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/handovers/{id}/draft/patients",
+      "actions": ["handover.clinical.card.save"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/source/manual",
+      "actions": ["handover.clinical.source.attest"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/source/acknowledge",
+      "actions": ["handover.clinical.source.acknowledge"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/handovers/{id}/reviews/{snapshot}",
+      "actions": ["handover.clinical.review.confirm"]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/handovers/{id}/reviews/{snapshot}",
+      "actions": ["handover.clinical.review.withdraw"]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/handovers/{id}/draft",
+      "actions": ["handover.lifecycle.draft.edit"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/{operation:ready|submit|accept|return|withdraw}",
+      "actions": [
+        "handover.lifecycle.ready",
+        "handover.lifecycle.submit",
+        "handover.lifecycle.accept",
+        "handover.lifecycle.return",
+        "handover.lifecycle.withdraw"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/departments/{departmentId}/duty/{date}/{side}/confirmation",
+      "actions": ["handover.duty.confirm"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/departments/{departmentId}/duty/{date}/{side}/correction",
+      "actions": ["handover.duty.correct"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/handovers/materiality-rules",
+      "actions": ["handover.materiality.configure"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/next-shift",
+      "actions": ["handover.next_shift.create"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/notifications/{eventId}/retry",
+      "actions": ["handover.notification.retry"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/handovers/departments/{departmentId}/ppr/{patientId}",
+      "actions": ["handover.patient_ppr.change"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/exceptions",
+      "actions": ["handover.no_show.record"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/recipient-assignments",
+      "actions": ["handover.recipient.reassign"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/no-show/escalations/{escalationId}/acknowledge",
+      "actions": ["handover.no_show.escalation.acknowledge"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/reports",
+      "actions": ["handover.report.generate"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/reports/draft-preview",
+      "actions": ["handover.report.draft_print"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/source-changes/{changeId}/resolve",
+      "actions": ["handover.source_change.resolve"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/source-events",
+      "actions": ["handover.source_event.ingest"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/handovers/{id}/tasks",
+      "actions": ["handover.task.create"]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/handovers/tasks/{taskId}",
+      "actions": ["handover.task.update"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/handovers/ppr/lists/{listId}",
+      "excluded": "Retired list-scoped PPR endpoint: always 410 ENDPOINT_REMOVED for an authorized caller with writes enabled; it never mutates and stays as an actionable tombstone."
+    }
+  ]
+}

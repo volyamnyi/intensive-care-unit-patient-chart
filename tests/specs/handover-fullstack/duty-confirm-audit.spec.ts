@@ -1,10 +1,11 @@
 import { test, expect, request as apiRequest, type Page } from '@playwright/test';
 
 /**
- * Opt-in full-stack proof of the handover audit path (issue #514).
+ * Opt-in full-stack proof of the handover audit path (issues #514, #516).
  * The launcher starts the real backend, Vite, disposable databases and synthetic
  * users. This spec confirms a personal duty signature through the real UI, then
- * verifies the canonical event in the admin audit console and its detail card.
+ * verifies the canonical event in the API and in the admin audit console,
+ * including the handover module filter and the honest empty result.
  */
 const base = process.env.HANDOVER_E2E_BASE_URL ?? '';
 const department = process.env.HANDOVER_E2E_DEPARTMENT ?? '';
@@ -27,7 +28,7 @@ async function loginUi(page: Page, loginValue: string, passwordValue: string) {
   await page.waitForURL(url => !url.pathname.startsWith('/login'), { timeout: 45000 });
 }
 
-test('personal duty signature reaches the central audit console exactly once', async ({ page }) => {
+test('personal duty signature reaches the central audit console exactly once', async ({ page, browser }) => {
   test.skip(!base || !department || !login || !password || !adminLogin || !adminPassword,
     'Full-stack launcher context is required');
   test.setTimeout(120000);
@@ -80,4 +81,44 @@ test('personal duty signature reaches the central audit console exactly once', a
   const targets = (detail.targets ?? []) as Array<{ entityType: string }>;
   expect(targets.some(target => target.entityType === 'HandoverDutyEvent')).toBe(true);
   await api.dispose();
+
+  // Console path (#516): the handover module filter is available, sends the real
+  // query parameter and opens the same event with a verified integrity badge.
+  const adminPage = await browser.newPage();
+  await loginUi(adminPage, adminLogin, adminPassword);
+  await adminPage.goto(`${base}/admin`);
+  await adminPage.getByRole('tab', { name: 'Журнал аудиту' }).click();
+
+  let lastSearchUrl = '';
+  adminPage.on('request', request => {
+    if (request.url().includes('/api/audit/events?')) lastSearchUrl = request.url();
+  });
+  await adminPage.getByRole('combobox', { name: 'Модуль' }).click();
+  await adminPage.getByRole('option', { name: 'handover', exact: true }).click();
+  await adminPage.getByPlaceholder('Дія (точний код)').fill('handover.duty.confirm');
+  await adminPage.getByRole('button', { name: 'Пошук' }).click();
+  await expect.poll(() => lastSearchUrl).toContain('module=handover');
+  const handoverRow = adminPage.getByText('handover.duty.confirm', { exact: true }).first();
+  await expect(handoverRow).toBeVisible();
+  // A control event from another module is deliberately filtered out.
+  await expect(adminPage.getByText('platform.auth.session.login', { exact: true })).toHaveCount(0);
+  await handoverRow.click();
+  const card = adminPage.getByTestId('audit-event-detail');
+  await expect(card).toContainText('handover.duty.confirm');
+  await expect(card).toContainText('цілісність підтверджено');
+  await expect(card).toContainText(String(doctor.id));
+
+  // Clearing the module filter makes the control event findable again.
+  await adminPage.getByRole('combobox', { name: 'Модуль' }).click();
+  await adminPage.getByRole('option', { name: 'Всі модулі' }).click();
+  await adminPage.getByPlaceholder('Дія (точний код)').fill('platform.auth.session.login');
+  await adminPage.getByRole('button', { name: 'Пошук' }).click();
+  await expect(adminPage.getByText('platform.auth.session.login', { exact: true }).first()).toBeVisible();
+
+  // An empty selection is an honest zero, not an error state.
+  await adminPage.getByPlaceholder('Дія (точний код)').fill('handover.unknown.action');
+  await adminPage.getByRole('button', { name: 'Пошук' }).click();
+  await expect(adminPage.getByText('Знайдено подій: 0')).toBeVisible();
+  await expect(adminPage.getByTestId('audit-event-console')).toBeVisible();
+  await adminPage.close();
 });

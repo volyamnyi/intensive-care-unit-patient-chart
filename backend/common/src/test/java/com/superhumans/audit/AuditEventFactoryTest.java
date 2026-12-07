@@ -44,6 +44,33 @@ class AuditEventFactoryTest {
     }
 
     @Test
+    void regexEmbeddedPathVariableIsSanitizedForTheAuditContract() {
+        UUID requestId = UUID.randomUUID();
+        AuditRequestContext.Context context = new AuditRequestContext.Context(
+                requestId, null, requestId, System.nanoTime(), "POST");
+        context.setRouteTemplate("/api/handovers/{id}/{operation:ready|submit|accept|return|withdraw}");
+        AuditEvent event = AuditEvent.builder()
+                .actor(new AuditEvent.AuditActor(
+                        AuditEvent.ActorType.USER, "1", null, null, Set.of("DOCTOR"), null, null))
+                .eventClass(EventClass.BUSINESS)
+                .module("handover")
+                .functionalArea("lifecycle")
+                .action("handover.lifecycle.submit")
+                .actionType(ActionType.SIGN)
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .source(AuditEvent.AuditSource.WEB_UI)
+                .build();
+
+        AuditEvent enriched;
+        try (AuditRequestContext.Scope ignored = AuditRequestContext.install(context)) {
+            enriched = new AuditEventFactory().attachRequestContext(event);
+        }
+
+        assertThat(enriched.httpContext().routeTemplate())
+                .isEqualTo("/api/handovers/{id}/{operation}");
+    }
+
+    @Test
     void systemEventWithoutRequestContextRemainsUnchanged() {
         AuditEvent event = AuditEvent.builder()
                 .actor(new AuditEvent.AuditActor(
