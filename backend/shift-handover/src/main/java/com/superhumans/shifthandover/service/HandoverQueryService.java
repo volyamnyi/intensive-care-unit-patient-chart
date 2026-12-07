@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Scope-checked, read-only list/current/progress queries. Never creates a handover or refreshes live sources. */
+/** Scope-checked, read-only current/progress/history queries. Never creates a handover or refreshes live sources. */
 public final class HandoverQueryService {
     public record BlockingReason(String code, String message) {}
     public record ReviewProgress(int totalCards, int reviewedCards, int unreviewedCards, boolean sourceAcknowledged) {}
@@ -29,7 +29,6 @@ public final class HandoverQueryService {
             ReviewProgress reviewProgress, DataFreshness dataFreshness, int pendingSourceChanges) {}
     public record CurrentHandover(HandoverService.View handover, String role, Progress progress,
             DailyShift shift, boolean noImplicitCreation) {}
-    public record ListPage(List<HandoverService.Result> items, long total, int page, int size) {}
     public record HistoryEvent(UUID id, UUID handoverId, int revision, long actorId, String actorRole,
             String action, String reason, Instant occurredAt) {}
     public record HistoryPage(List<HistoryEvent> items, long total, int page, int size) {}
@@ -180,50 +179,6 @@ public final class HandoverQueryService {
             // Keep the ids only; never invent a name.
         }
         return found;
-    }
-
-    /** Backward-compatible page-only overload; no patient/doctor narrowing. */
-    public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
-            int page, int size) {
-        return list(actor, departmentId, from, to, null, null, null, page, size);
-    }
-
-    public ListPage list(HandoverService.Actor actor, UUID departmentId, LocalDate from, LocalDate to,
-            Long outgoingDoctorId, Long incomingDoctorId, Long patientId, int page, int size) {
-        if (departmentId == null || page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE
-                || from != null && to != null && to.isBefore(from)
-                || outgoingDoctorId != null && outgoingDoctorId <= 0
-                || incomingDoctorId != null && incomingDoctorId <= 0
-                || patientId != null && patientId <= 0) {
-            throw failure(400, "VALIDATION_ERROR", "Некоректні фільтри або параметри сторінки.");
-        }
-        return tx.execute(txStatus -> {
-            if (!core.departmentAccess(actor, departmentId)) {
-                throw notFound();
-            }
-            String filters = "department_id = ? AND (CAST(? AS DATE) IS NULL OR incoming_date >= CAST(? AS DATE)) "
-                    + "AND (CAST(? AS DATE) IS NULL OR incoming_date <= CAST(? AS DATE)) "
-                    + "AND (CAST(? AS BIGINT) IS NULL OR outgoing_doctor_id = CAST(? AS BIGINT)) "
-                    + "AND (CAST(? AS BIGINT) IS NULL OR COALESCE(current_incoming_doctor_id, incoming_doctor_id) = CAST(? AS BIGINT)) "
-                    + "AND (CAST(? AS BIGINT) IS NULL OR EXISTS (SELECT 1 FROM handover_patient_snapshots p "
-                    + "WHERE p.handover_id = handovers.id AND p.revision = handovers.revision "
-                    + "AND p.patient_id = CAST(? AS BIGINT)))";
-            var params = new ArrayList<Object>();
-            params.add(departmentId);
-            params.add(from); params.add(from); params.add(to); params.add(to);
-            params.add(outgoingDoctorId); params.add(outgoingDoctorId);
-            params.add(incomingDoctorId); params.add(incomingDoctorId);
-            params.add(patientId); params.add(patientId);
-            // Scope was checked explicitly above; no caller-controlled SQL is accepted.
-            long total = jdbc.queryForObject("SELECT COUNT(*) FROM handovers WHERE " + filters, Long.class, params.toArray());
-            var queryParams = new ArrayList<>(params);
-            queryParams.add(size); queryParams.add(page * size);
-            var items = jdbc.query("SELECT id, version, revision, status FROM handovers WHERE " + filters
-                            + " ORDER BY incoming_date DESC, created_at DESC, id LIMIT ? OFFSET ?",
-                    (rs, index) -> new HandoverService.Result(rs.getObject(1, UUID.class), rs.getInt(2),
-                            rs.getInt(3), rs.getString(4)), queryParams.toArray());
-            return new ListPage(List.copyOf(items), total, page, size);
-        });
     }
 
     public Progress progress(HandoverService.Actor actor, UUID id) {

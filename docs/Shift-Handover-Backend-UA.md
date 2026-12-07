@@ -539,18 +539,18 @@ No-show UI, канали/строки escalation, фактична достав�
 після temporary accept ще попереду. Лише enqueue не позначається «доставлено».
 Full regression/live UI/E2E/CI/deploy не запускалися; issues лишаються відкритими.
 
-## Read-only current/list/progress APIs
+## Read-only current/progress APIs
 
 `HandoverQueryService` / `HandoverQueryController`, без змін міграції:
 
 - `GET /api/handovers/current?departmentId={uuid}` — чинна зміна `DailyShift.containing`, **08:00 Europe/Kyiv**, тобто `[08:00, 08:00 next date)`; вибір існуючого aggregate, **без implicit creation**. Empty current → порожній результат, не 404/створення. Відповідь містить `handover`, `role`, `shift`, `progress`, `noImplicitCreation=true`. Немає доступу до відділення → 404.
-- `GET /api/handovers?departmentId={uuid}&from=yyyy-MM-dd&to=yyyy-MM-dd&page=0&size=20` — scope-checked list; `from/to` inclusive; додаткові фільтри `outgoingDoctorId`, `incomingDoctorId`, `patientId`; `page>=0`, size 1–100; `ORDER BY incoming_date DESC, created_at DESC, id`; response `{items,total,page,size}`. `items` містять Result; історичні revisions окремо.
+- `GET /api/handovers?departmentId={uuid}...` (архівний list із фільтрами й пагінацією) — **видалено 2026-12-07** разом з архівною карткою UI; `HandoverQueryService.list(...)`/`ListPage` більше не існують.
 - `GET /api/handovers/{id}/progress` — scope-checked fresh read, без змін і fake refresh.
 
 `progress` завжди містить `allowedActions`, `blockingReasons`, `reviewProgress`, `dataFreshness`. Core allowedActions розраховується зі стану + фактичної ролі/scope + тих самих completeness/source guards: `EDIT`, `READY`, `SUBMIT`, `ACCEPT`, `RETURN`, `WITHDRAW`, а також `NO_SHOW`, `RECIPIENT_ASSIGN`, `REVIEW`, `SOURCE_ACK`, `AMEND`, коли backend policy дозволяє. Personal/administrative вимоги, обов'язкова причина, checklist/ack/version усе одно перевіряються під час mutation. `blockingReasons={code,message}` не приховує джерельні/no-show/completeness блокери. `reviewProgress={totalCards,reviewedCards,unreviewedCards,sourceAcknowledged}` стосується **особистого actor + revision + assignmentEpoch**; latest unreview домінує.
 `dataFreshness={status,manual,sourceType,contentVersion,sourceRevision,sourceAttestationId,attestedAt,frozenAt,note}`. Завжди чесно `manual=true`, `sourceType=MANUAL_FALLBACK`; `UNVERIFIED`, `MANUAL_ATTESTED`, `MANUAL_FROZEN` або `UNKNOWN`, а збої у `blockingReasons`; **CURRENT не повертається без верифікованого джерела**. Read query не заявляє автоматичну повноту MIS, не поновлює source snapshot і не фабрикує fresh timestamp. Перевірка зданої картки все одно re-reads ICU read contract на server перед mutation.
 
-Ролі HTTP `DOCTOR`, `HEAD_OF_DEPARTMENT`, `ADMINISTRATOR`; окрема особиста policy рішення та scope застосовується поверх. Невідомий/чужий ID → 404; некоректні filters → 400. Read-only transactions; не повертається PII недоступного scope або raw error. Full regression/live UI/E2E/CI/deploy не запускалися.
+Ролі HTTP `DOCTOR`, `HEAD_OF_DEPARTMENT`, `ADMINISTRATOR`; окрема особиста policy рішення та scope застосовується поверх. Невідомий/чужий ID → 404; некоректний `departmentId` → 400. Read-only transactions; не повертається PII недоступного scope або raw error. Full regression/live UI/E2E/CI/deploy не запускалися.
 
 ## #482 Immutable concrete-revision PDF artifacts (HO-13)
 

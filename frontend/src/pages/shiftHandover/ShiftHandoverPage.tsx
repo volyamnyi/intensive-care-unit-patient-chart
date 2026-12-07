@@ -6,9 +6,7 @@ import {
   type HandoverDepartmentOption,
   type HandoverDoctorOption,
   type HandoverMutation,
-  type HandoverPage,
   type HandoverReport,
-  type HandoverResult,
 } from '@/api/shiftHandover';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -20,7 +18,6 @@ import { PageContainer } from '@/layouts/PageContainer';
 import { useAuth } from '@/services/AuthContext';
 import { HandoverSourceChanges } from '@/components/handover/HandoverSourceChanges';
 import { HandoverTasks } from '@/components/handover/HandoverTasks';
-import { HandoverArchive } from '@/components/handover/HandoverArchive';
 import { HandoverActions } from '@/components/handover/HandoverActions';
 import { HandoverPatients } from '@/components/handover/HandoverPatients';
 import { HandoverSourcePanel } from '@/components/handover/HandoverSourcePanel';
@@ -54,9 +51,7 @@ export default function ShiftHandoverPage() {
   const [loadingDepartments, setLoadingDepartments] = useState(true);
   const [departmentsError, setDepartmentsError] = useState<string | null>(null);
   const [current, setCurrent] = useState<Awaited<ReturnType<typeof shiftHandoverApi.current>>>(null);
-  const [archive, setArchive] = useState<HandoverPage<HandoverResult> | null>(null);
   const [loadedDepartment, setLoadedDepartment] = useState('');
-  const [archiveSelection, setArchiveSelection] = useState<string | null>(null);
   const [amendments, setAmendments] = useState<HandoverAmendment[]>([]);
   const [reports, setReports] = useState<HandoverReport[]>([]);
   const [includedAmendments, setIncludedAmendments] = useState<Set<string>>(new Set());
@@ -106,14 +101,9 @@ export default function ShiftHandoverPage() {
     setLoading(true);
     setError(null);
     try {
-      const [nextCurrent, nextArchive] = await Promise.all([
-        shiftHandoverApi.current(id),
-        shiftHandoverApi.list(id, 0, 20),
-      ]);
+      const nextCurrent = await shiftHandoverApi.current(id);
       if (request !== loadSequence.current) return;
       setCurrent(nextCurrent);
-      setArchiveSelection(null);
-      setArchive(nextArchive);
       setLoadedDepartment(id);
       setIncludedAmendments(new Set());
       if (nextCurrent) {
@@ -132,7 +122,6 @@ export default function ShiftHandoverPage() {
     } catch (reason) {
       if (request !== loadSequence.current) return;
       setCurrent(null);
-      setArchive(null);
       setError(message(reason, 'Не вдалося завантажити передачу. Дані не вигадуються.'));
     } finally {
       if (request === loadSequence.current) setLoading(false);
@@ -146,32 +135,8 @@ export default function ShiftHandoverPage() {
     void load(department);
   }, [departments, department, load, loadedDepartment, loadingDepartments]);
 
-   async function refresh() {
-    if (archiveSelection) await openArchive(archiveSelection);
-    else await load(loadedDepartment);
-  }
-  async function openArchive(id: string) {
-    const request = ++loadSequence.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const [view, nextProgress, nextAmendments, nextReports] = await Promise.all([
-        shiftHandoverApi.get(id), shiftHandoverApi.progress(id),
-        shiftHandoverApi.amendments(id, 0, 100), shiftHandoverApi.reports(id, 0, 20),
-      ]);
-      if (request !== loadSequence.current) return;
-      setCurrent({ handover: view, role: current?.role ?? 'UNKNOWN', progress: nextProgress,
-        shift: { date: view.incomingDate }, noImplicitCreation: true });
-      setArchiveSelection(id);
-      setAmendments(nextAmendments.items);
-      setReports(nextReports.items);
-      setIncludedAmendments(new Set());
-    } catch {
-      if (request === loadSequence.current) {
-        setCurrent(null);
-        setError('Архівну передачу не вдалося відкрити. Перевірте доступ та оновіть архів.');
-      }
-    } finally { if (request === loadSequence.current) setLoading(false); }
+  async function refresh() {
+    await load(loadedDepartment);
   }
 
   const handover = current?.handover;
@@ -341,18 +306,9 @@ export default function ShiftHandoverPage() {
         </AlertDescription>
       </Alert>}
       {notice && <Alert className="mb-5" role="status"><AlertTitle>Збережено</AlertTitle><AlertDescription>{notice}</AlertDescription></Alert>}
-      {archiveSelection && <Alert className="mb-5"><AlertTitle>Відкрита архівна передача</AlertTitle>
-        <AlertDescription>Це вибраний запис архіву, а не автоматично визначена поточна зміна.
-          <Button type="button" variant="outline" disabled={loading || busy} onClick={() => void load(loadedDepartment)}>Повернутися до поточної зміни</Button>
-        </AlertDescription></Alert>}
       <p className="sr-only" role="status" aria-live="polite">{loading ? 'Завантаження передачі' : 'Готово'}</p>
 
-      {loading ? <p role="status">Завантаження…</p> : !current ? (
-        <Alert>
-          <AlertTitle>{error ? 'Стан передачі недоступний' : !loadedDepartment ? 'Оберіть відділення' : 'Немає поточної передачі'}</AlertTitle>
-          <AlertDescription>{error ? 'Відсутність передачі не підтверджено. ' : ''}Поточна зміна не створюється автоматично. Архів не підміняє поточний стан. Немає даних ≠ нуль клінічних подій.</AlertDescription>
-        </Alert>
-      ) : handover && result && progress ? (
+      {loading ? <p role="status">Завантаження…</p> : handover && result && progress ? (
         <div className="space-y-5">
           <Card>
             <CardHeader>
@@ -486,11 +442,6 @@ export default function ShiftHandoverPage() {
           </Card>
         </div>
       ) : null}
-
-      {archive && <HandoverArchive key={`${loadedDepartment}:${archive.total}:${result?.version ?? ''}`}
-        departmentId={loadedDepartment} departmentName={departmentName}
-        misDepartmentId={selectedDepartment?.misDepartmentId ?? null}
-        initial={archive} onOpen={openArchive} />}
     </PageContainer>
   );
 }

@@ -134,7 +134,6 @@ class HandoverRecipientPostgresTest {
         }
         assertEquals("COMPLETED", core.get(head, state.id()).handover().status());
         var queries = new HandoverQueryService(core, jdbc, tx, Clock.fixed(Instant.parse("2026-11-27T07:00:00Z"), ZoneOffset.UTC));
-        assertEquals(1, queries.list(head, department, null, null, 0, 20).total());
         assertFalse(queries.progress(head, state.id()).dataFreshness().status().equals("CURRENT"));
         // A separate incoming date can have a draft even after this instance is completed.
         var currentDate = queries.current(head, department);

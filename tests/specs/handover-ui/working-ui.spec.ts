@@ -78,7 +78,6 @@ async function isolated(page: Page, mode: 'incoming' | 'outgoing' | 'offline' | 
       oldActive: true, newActive: true, oldComment: 'Старий', newComment: 'Новий',
       actorId: 1, actorRole: 'DOCTOR', occurredAt: '2026-11-27T07:06:00Z',
     }]);
-    if (path === '/api/handovers' && method === 'GET') return json({ items: [], total: 0, page: 0, size: 20 });
     if (path === `/api/handovers/departments/${department}/calendar`) return json({
       departmentId: department, zone: 'Europe/Kyiv', serverNow: '2026-11-27T07:00:00Z',
       currentDate: '2026-11-27', nextBoundary: '2026-11-28T07:00:00Z',
@@ -155,7 +154,8 @@ test('deep link from the prescription list opens the mapped department without e
   const { unexpected, mutations } = await isolated(page, 'incoming', `/shift-handover?department=${department}`);
   await expect(page.getByLabel('Відділення')).toHaveValue(department);
   await expect(page.getByText('Synthetic shift summary', { exact: false }).first()).toBeVisible();
-  await expect(page.getByRole('option', { name: 'Пацієнт № 900001 — Синтетичний Пацієнт' })).toBeAttached();
+  await expect(page.getByText('Архів відділення', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Немає поточної передачі', { exact: true })).toHaveCount(0);
   expect(mutations).toHaveLength(0);
   expect(unexpected).toEqual([]);
 });
@@ -180,8 +180,9 @@ test('personal review is explicit, exact-versioned and independent of opening/fi
 test('unavailable backend is not rendered as clinical all-clear', async ({ page }) => {
   const { unexpected, mutations } = await isolated(page, 'offline');
   await expect(page.getByText('Synthetic outage', { exact: true })).toBeVisible();
-  await expect(page.getByText('Стан передачі недоступний', { exact: true })).toBeVisible();
+  await expect(page.getByText('Помилка', { exact: true })).toBeVisible();
   await expect(page.getByText('Немає поточної передачі', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Архів відділення', { exact: true })).toHaveCount(0);
   expect(mutations).toHaveLength(0);
   expect(unexpected).toEqual([]);
 });
@@ -208,7 +209,7 @@ test('load errors are announced in an alert and the user can retry', async ({ pa
   const { unexpected, currentRequests } = await isolated(page, 'offline');
   const alert = page.getByRole('alert').filter({ hasText: 'Synthetic outage' });
   await expect(alert).toBeVisible();
-  await expect(page.getByText('Стан передачі недоступний', { exact: true })).toBeVisible();
+  await expect(page.getByText('Помилка', { exact: true })).toBeVisible();
   const before = currentRequests();
   const retry = page.getByRole('button', { name: 'Спробувати ще раз', exact: true });
   await expect(retry).toBeEnabled();

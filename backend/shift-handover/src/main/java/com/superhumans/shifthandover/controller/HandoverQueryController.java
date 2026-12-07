@@ -52,18 +52,6 @@ public class HandoverQueryController {
         return service.forPrescriptionList(users.actor(auth), prescriptionListId);
     }
 
-    @GetMapping
-    public HandoverQueryService.ListPage list(Authentication auth, @RequestParam UUID departmentId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(required = false) Long outgoingDoctorId,
-            @RequestParam(required = false) Long incomingDoctorId,
-            @RequestParam(required = false) Long patientId,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.list(users.actor(auth), departmentId, from, to, outgoingDoctorId,
-                incomingDoctorId, patientId, page, size);
-    }
-
     @GetMapping("/{id}/history")
     public HandoverQueryService.HistoryPage history(Authentication auth, @PathVariable UUID id,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {

@@ -341,7 +341,7 @@ async function main() {
   assert.ok(winner.data.id, 'Exactly one concurrent create wins');
   assert.equal(conflict.data.code, 'VERSION_CONFLICT');
   assert.equal((await ok(outgoing.cookie, 'GET',
-    `/handovers?departmentId=${concurrentDepartment}`)).total, 1);
+    `/handovers/current?departmentId=${concurrentDepartment}`)).handover.handover.id, winner.data.id);
   const materialDepartment = randomUUID();
   for (const user of [outgoing, incoming]) seedMember(materialDepartment, user.id, user === outgoing);
   let material = await ok(outgoing.cookie, 'POST', '/handovers', {
@@ -409,11 +409,6 @@ async function main() {
   const confirmedDraft = await raw(outgoing.cookie, 'POST',
     `/handovers/${emptyId}/reports/draft-preview?revision=1`);
   assert.equal(confirmedDraft.status, 409);
-  const archived = await ok(outgoing.cookie, 'GET',
-    `/handovers?departmentId=${materialDepartment}&status=AWAITING_ACCEPTANCE`);
-  assert.equal(archived.total, 1);
-  assert.equal(archived.items[0].status, 'AWAITING_ACCEPTANCE');
-  assert.equal(archived.items[0].revision, 1);
   const audit = await ok(outgoing.cookie, 'GET', `/handovers/${materialId}/history`);
   assert.ok(audit.items.some(item => item.action === 'REPORT_DRAFT_PRINTED'),
     'Draft print must be visible in local audit history');

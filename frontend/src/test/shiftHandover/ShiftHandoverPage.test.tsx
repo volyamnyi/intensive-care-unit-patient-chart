@@ -12,7 +12,7 @@ vi.mock('@/services/AuthContext', () => ({
 
 vi.mock('@/api/shiftHandover', () => ({
   shiftHandoverApi: {
-    current: vi.fn(), list: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
+    current: vi.fn(), progress: vi.fn(), noShow: vi.fn(), reassignRecipient: vi.fn(),
     amendments: vi.fn(), createReport: vi.fn(), reportPdf: vi.fn(), reports: vi.fn(),
      draftReportPdf: vi.fn(), departments: vi.fn(), departmentDoctors: vi.fn(), departmentPrescriptionLists: vi.fn(),
      acceptanceBrief: vi.fn(), noShowEscalations: vi.fn(), acknowledgeNoShowEscalation: vi.fn(),
@@ -48,7 +48,6 @@ function current(status = 'AWAITING_ACCEPTANCE'): CurrentHandover {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.list.mockResolvedValue({ items: [], total: 0, page: 0, size: 20 });
   api.amendments.mockResolvedValue({ items: [], total: 0, page: 0, size: 100 });
   api.reports.mockResolvedValue({ items: [], total: 0, page: 0, size: 20 });
   api.noShow.mockResolvedValue({ id, version: 6, revision: 2, status: 'AWAITING_ACCEPTANCE' });
@@ -83,9 +82,11 @@ describe('ShiftHandoverPage', () => {
     expect(screen.getByRole('option', { name: /Хірургія → ICU/ })).toBeInTheDocument();
     expect(screen.queryByText(/ви член/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Завантажити$/ })).not.toBeInTheDocument();
-    expect(await screen.findByText('Немає поточної передачі')).toBeInTheDocument();
-    expect(api.current).toHaveBeenCalledWith(departmentId);
-    expect(screen.getByText(/Немає даних ≠ нуль клінічних подій/)).toBeInTheDocument();
+    await waitFor(() => expect(api.current).toHaveBeenCalledWith(departmentId));
+    await waitFor(() => expect(screen.queryByText('Завантаження…')).not.toBeInTheDocument());
+    expect(screen.queryByText('Немає поточної передачі')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Немає даних ≠ нуль клінічних подій/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Архів відділення')).not.toBeInTheDocument();
     expect(api.noShow).not.toHaveBeenCalled();
   });
 
@@ -164,7 +165,8 @@ describe('ShiftHandoverPage', () => {
     api.current.mockRejectedValueOnce(new Error('synthetic backend failure')).mockResolvedValue(current());
     renderPage();
     expect(await screen.findByText(/synthetic backend failure/)).toBeInTheDocument();
-    expect(screen.getByText('Стан передачі недоступний')).toBeInTheDocument();
+    expect(screen.getByText('Помилка')).toBeInTheDocument();
+    expect(screen.queryByText('Немає поточної передачі')).not.toBeInTheDocument();
     const retry = screen.getByRole('button', { name: 'Спробувати ще раз' });
     expect(retry).toBeEnabled();
     await userEvent.click(retry);

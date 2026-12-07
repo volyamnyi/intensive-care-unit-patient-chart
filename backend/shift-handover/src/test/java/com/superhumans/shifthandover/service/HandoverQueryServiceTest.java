@@ -93,40 +93,6 @@ class HandoverQueryServiceTest {
     }
 
     @Test
-    void listIsScopedFilteredSortedAndPaginatedWithoutImplicitCreation() {
-        long before = count("handovers");
-        var page = service.list(incoming, department, date.minusDays(1), date.plusDays(1), 0, 20);
-        assertEquals(1, page.total());
-        assertEquals(handover, page.items().getFirst().id());
-        assertTrue(service.list(incoming, department, date.plusDays(1), date.plusDays(2), 0, 20).items().isEmpty());
-        assertEquals(1, service.list(incoming, department, null, null, 0, 20).total());
-        assertEquals(before, count("handovers"));
-        assertEquals(404, assertThrows(HandoverFailure.class, () -> service.list(outsider, department, null, null,
-                0, 20)).status());
-        assertEquals(400, assertThrows(HandoverFailure.class, () -> service.list(incoming, department, date.plusDays(1),
-                date, 0, 20)).status());
-    }
-
-    @Test
-    void unfinishedPastHandoverStaysVisibleWithItsTrueStatusAndIsNeverAutoCompleted() {
-        UUID past = UUID.randomUUID();
-        Timestamp timestamp = Timestamp.from(NOW);
-        jdbc.update("INSERT INTO handovers (id, department_id, incoming_date, outgoing_doctor_id, incoming_doctor_id, "
-                        + "revision, version, status, created_at) VALUES (?, ?, ?, 1, 2, 1, 4, 'RETURNED', ?)",
-                past, department, date.minusDays(1), timestamp);
-        jdbc.update("INSERT INTO handover_revisions (handover_id, revision, summary, no_issues) "
-                + "VALUES (?, 1, 'Synthetic unfinished previous shift', FALSE)", past);
-        var page = service.list(incoming, department, date.minusDays(2), date, 0, 20);
-        assertEquals(2, page.total());
-        var pastItem = page.items().stream().filter(item -> item.id().equals(past)).findFirst().orElseThrow();
-        assertEquals("RETURNED", pastItem.status());
-        assertEquals("RETURNED", jdbc.queryForObject("SELECT status FROM handovers WHERE id = ?", String.class, past));
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM handover_confirmations WHERE handover_id = ?",
-                Integer.class, past));
-        assertEquals(handover, service.current(incoming, department).orElseThrow().handover().handover().id());
-    }
-
-    @Test
     void progressIsPersonalConservativeAndReportsManualFrozenSource() {
         var progress = service.progress(incoming, handover);
         assertEquals(0, progress.reviewProgress().totalCards());

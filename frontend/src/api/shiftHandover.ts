@@ -132,13 +132,6 @@ export interface HandoverPrescriptionListStrip {
   measuredAt: string;
 }
 export interface HandoverPage<T> { items: T[]; total: number; page: number; size: number }
-export interface HandoverArchiveFilters {
-  from?: string;
-  to?: string;
-  outgoingDoctorId?: number;
-  incomingDoctorId?: number;
-  patientId?: number;
-}
 export interface HandoverCalendarSide {
   assignedDoctorId: number;
   assignedDoctorName: string | null;
@@ -488,12 +481,6 @@ export const shiftHandoverApi = {
   async prescriptionListStrip(listId: string): Promise<HandoverPrescriptionListStrip | null> {
     const response = await client.get<HandoverPrescriptionListStrip | null>(
       `/handovers/by-prescription-list/${listId}`);
-    return response.data;
-  },
-  async list(departmentId: string, page = 0, size = 20, filters: HandoverArchiveFilters = {}): Promise<HandoverPage<HandoverResult>> {
-    const response = await client.get<HandoverPage<HandoverResult>>('/handovers', {
-      params: { departmentId, page, size, ...filters },
-    });
     return response.data;
   },
   async progress(id: string): Promise<HandoverProgress> {
