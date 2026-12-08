@@ -135,7 +135,7 @@
 - Backend integrates with MIS via a single `MisService` implementation (`MisServiceImpl` → real MIS API through `MisApiClient`; read-only, no mock implementations)
 - Scheduled tasks handle day transitions and escalation checks
 - **Module boundaries are enforced**: backend ArchUnit test (`backend/app/src/test/java/com/superhumans/architecture/ModuleBoundaryTest.java`) restricts the feature modules (`medication-sheet`, `prosthesis-manufacturing`) to a shared platform allowlist; frontend oxlint rules (`frontend/.oxlintrc.json` `no-restricted-imports`) forbid cross-feature imports
-- **Audit v2 is in progress** (#329–#338): phased design and module/action matrix are documented in [`docs/Audit-Improvement-Plan.md`](docs/Audit-Improvement-Plan.md); implementation starts only by explicit owner instruction
+- **Audit v2 is implemented** (#329–#338; handover integration #514–#518): the canonical store (`audit_events` + `audit_event_targets`) lives in `my_fullstack_core`, every feature module has its own transactional outbox (`icu`, `medication`, `prosthetics`, `handover`) relayed at-least-once by a shared relay, retention/archive and coverage gates are part of the build, and the admin console («Журнал аудиту» → «Події (Audit v2)») filters by module, including `handover`. The live catalog has **160** atomic actions; design/decision history is in [`docs/Audit-Improvement-Plan.md`](docs/Audit-Improvement-Plan.md) and the coverage registry is `backend/icu-chart/src/test/resources/audit-action-coverage.json`.
 - **Prosthetics Manufacturing** is a separate backend module (`prosthesis-manufacturing`) with its own entities, services, and REST endpoints under `/api/prosthesis-manufacturing`, with local mirror tables that take patient/order demographics from MIS
 
 ---
@@ -467,8 +467,11 @@ java -jar app/target/app-*.jar
 ### Audit
 | Method | URL | Auth | Description |
 |---|---|---|---|
-| `GET` | `/api/audit` | Admin/AUDITOR | List audit logs |
-| `GET` | `/api/audit/{id}` | Admin/AUDITOR | Get audit log entry |
+| `GET` | `/api/audit` | Admin/AUDITOR | List legacy audit logs |
+| `GET` | `/api/audit/{id}` | Admin/AUDITOR | Get legacy audit log entry |
+| `GET` | `/api/audit/events` | `AUDIT_ACCESS` / AUDITOR | Audit v2 search: module/action/actor/outcome/target/correlation/period filters, stable pagination |
+| `GET` | `/api/audit/events/{auditId}` | `AUDIT_ACCESS` / AUDITOR | Audit v2 detail: targets, children, external calls, recomputed integrity; change values only for `AUDIT_SECURITY_ACCESS`/AUDITOR |
+| `GET` | `/api/audit/entities/{entityType}/{entityId}` | `AUDIT_ACCESS` / AUDITOR | Object history from canonical events (oldest first, capped) |
 
 ---
 
@@ -628,7 +631,7 @@ chore: maintenance tasks
 
 ### Role Permissions
 
-Access is enforced by a **dynamic role-permission matrix** (29 permission codes across 8 categories in `PermissionCatalog`). The table below lists each permission (code and label) and the roles **granted it by default** via `PermissionCatalog.defaultMatrix()`. Administrators can change these grants at runtime through the admin UI («Доступи та ролі»), and the changes take effect immediately.
+Access is enforced by a **dynamic role-permission matrix** (36 permission codes across 5 categories in `PermissionCatalog`). The table below lists each permission (code and label) and the roles **granted it by default** via `PermissionCatalog.defaultMatrix()`. Administrators can change these grants at runtime through the admin UI («Доступи та ролі»), and the changes take effect immediately.
 
 | Permission (code → label) | DOCTOR | NURSE | HOD | ADMIN | AUDITOR | ADJ. SPECIALIST | PROSTHETIST | PROSTH. ADMIN |
 |---|---|---|---|---|---|---|---|---|
@@ -646,17 +649,24 @@ Access is enforced by a **dynamic role-permission matrix** (29 permission codes 
 | `SCALE_APACHE_SOFA` — Шкали APACHE II / SOFA | ✓ | — | ✓ | — | — | — | — | — |
 | `SCALE_CAMICU_BRADEN_RASS` — Шкали CAM-ICU / Браден / RASS | ✓ | ✓ | ✓ | — | — | — | — | — |
 | `AUDIT_ACCESS` — Журнал аудиту | — | — | — | ✓ | — | — | — | — |
+| `AUDIT_SECURITY_ACCESS` — Журнал безпекових подій | — | — | — | — | ✓ | — | — | — |
 | `AUDITOR_VIEW` — Read-only доступ аудитора | — | — | — | — | ✓ | — | — | — |
 | `PROSTHETICS_DASHBOARD` — Дашборд протезування | — | — | — | — | — | — | ✓ | ✓ |
 | `PROSTHETICS_INSTANCE_CREATE` — Створення процесу (Wizard) | — | — | — | — | — | — | ✓ | ✓ |
 | `PROSTHETICS_STEP_COMPLETE` — Виконання кроків / файли | — | — | — | — | — | — | ✓ | ✓ |
 | `PROSTHETICS_PAUSE_RESUME` — Пауза / відновлення | — | — | — | — | — | — | ✓ | ✓ |
+| `PROSTHETICS_INSTANCE_DELEGATE` — Делегування власного процесу | — | — | — | — | — | — | — | — |
+| `PROSTHETICS_INSTANCE_RECEIVE` — Приймання / відхилення делегування | — | — | — | — | — | — | — | — |
+| `PROSTHETICS_INSTANCE_FORCE_DELEGATE` — Примусове перепризначення процесу | — | — | — | — | — | — | — | — |
 | `PROSTHETICS_TEMPLATE_MANAGE` — Керування шаблонами | — | — | — | — | — | — | — | ✓ |
 | `PROSTHETICS_ORDER_MANAGE` — Пацієнти та замовлення | — | — | — | — | — | — | — | ✓ |
 | `MODULE_ICU_ACCESS` — Модуль: Карта інтенсивної терапії | ✓ | ✓ | ✓ | — | — | — | — | — |
 | `MODULE_MEDICATION_ACCESS` — Модуль: Листок призначень | ✓ | ✓ | ✓ | — | — | — | — | — |
 | `MODULE_PROSTHETICS_ACCESS` — Модуль: Виробництво протезів | — | — | — | — | — | — | ✓ | ✓ |
 | `MODULE_ADMIN_ACCESS` — Модуль: Адміністрування | — | — | — | ✓ | ✓ | — | — | — |
+| `MODULE_HANDOVER_ACCESS` — Модуль: Передача зміни | ✓ | — | ✓ | ✓ | — | — | — | — |
+| `HANDOVER_VIEW` — Перегляд передачі зміни | ✓ | — | ✓ | ✓ | — | — | — | — |
+| `HANDOVER_SUBMIT_ACCEPT` — Здача та прийняття передачі | ✓ | — | ✓ | ✓ | — | — | — | — |
 | `PROSTHETICS_PRODUCTION_VIEW` — Моніторинг виробництва | — | — | ✓ | — | — | — | ✓ | ✓ |
 | `PROSTHETICS_PRODUCTION_VIEW_ALL` — Виробництво всіх протезистів | — | — | ✓ | — | — | — | — | ✓ |
 | `PROSTHETICS_PRODUCTION_PATIENT_VIEW` — Дані пацієнта у виробництві | — | — | — | — | — | — | — | ✓ |
@@ -667,6 +677,7 @@ Access is enforced by a **dynamic role-permission matrix** (29 permission codes 
 > - Module-visit permissions (`MODULE_*_ACCESS`) control navigation to a sub-app. Access to a module is `role (if clinical core or granted) OR permission` — revoking a module permission never locks a role out of its own module.
 > - A role granted a `MODULE_*_ACCESS` for a clinical module enters via `/icu/doctor` or `/prescriptions/doctor` and can view it read-only; writes still require the specific operation permission.
 > - A granted permission is **additive** to the role's default set — the role-permission matrix is `default-deny`, and presence of a grant row means the role holds that permission.
+> - Retired catalog codes (history only; the code must not be reused): `HANDOVER_CREATE`, `HANDOVER_DEPARTMENT_MANAGE`, `HANDOVER_MEMBER_MANAGE`, `HANDOVER_HUDDLE_REPORT`. They were removed from `PermissionCatalog`/defaults and from the API by `core/020` and `core/021`; the admin matrix no longer offers them.
 
 ---
 
@@ -680,7 +691,7 @@ Access is enforced by a **dynamic role-permission matrix** (29 permission codes 
 - **CORS**: exact origin allowlist (`app.cors.allowed-origins` / `APP_CORS_ALLOWED_ORIGINS`, test-pinned; a `*` origin must never combine with credentials); the **WebSocket** endpoint (`WebSocketConfig`) is restricted to `http://localhost:5173` and `http://localhost:3000`
 - **CSRF**: no CSRF tokens — the defense is the `SameSite=Lax` cookie plus safe-method discipline (stateless API)
 - **API docs**: `/v3/api-docs` + Swagger UI are disabled by default (`springdoc.api-docs.enabled=false`; enabled only under the `dev` profile) and doubly blocked in prod (yml + nginx 404); `/actuator/**` requires `ADMINISTRATOR`/`AUDITOR`
-- **Audit**: `AuditService` logs all entity operations (plus non-GET API calls through the `JwtAuthenticationFilter`)
+- **Audit**: **Audit v2** is the canonical journal — module services append typed events to a transactional outbox (same DB transaction as the business fact), a shared relay delivers them at-least-once into `audit_events`, and retention/archive plus coverage gates run in the build. The legacy `AuditService`/`audit_logs` dual-write remains available for cutover (`app.audit.legacy-write-enabled`, default `true`); significant reads are audited at the controller boundary and the admin console searches `GET /api/audit/events` (module filter includes `handover`)
 - **Optimistic Locking**: `@Version` field on all `BaseEntity` subclasses prevents concurrent overwrites
 
 ---

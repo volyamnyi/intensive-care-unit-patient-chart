@@ -286,12 +286,22 @@ Workflow: `TRANSITION SIGN REOPEN CLOSE CANCEL ASSIGN REASSIGN COMPLETE FAIL PAU
 Легенда. `Flags`: `M` mandatory · `Rec` recommended · `T` technical · `S` security ·
 `R` read · `W` write · `D` destructive · `A` automated.
 Клас події — §C (`BUSINESS|USER_ACTIVITY|SECURITY`).
-Catalog v1: 120 атомарних кодів (`platform` 19, `icu` 43, `medication` 26, `prosthetics` 32),
-зафіксованих у `AuditActionCatalog`; underscore дозволений у сегментах коду.
+Catalog v2 (live code, 2026-12-08): **160** атомарних кодів у `AuditActionCatalog`
+(`platform` 20, `icu` 43, `medication` 26, `prosthetics` 38, `handover` 33); underscore
+дозволений у сегментах коду. Таблиці E.0–E.3 нижче — **вихідна пропозиція v1** (120 кодів),
+вони збережені як історія проєктування; джерело істини для поточного складу й тестового
+покриття — `AuditActionCatalog` + `backend/icu-chart/src/test/resources/audit-action-coverage.json`
+(двосторонній gate `AuditCoverageGateIntegrationTest`).
 `Tests`: ID з префіксом `PROP-` — **запропоновані** (не існуючі); мапінг:
 `PROP-IT-*` → `backend/*/src/test/...` (інтеграційні),
 `PROP-SEC-*` → security-інтеграційні, `PROP-E2E-*` → `tests/specs/...`,
 `PROP-U-*` → unit-тести сервісів/каталогу.
+
+**Реалізовано після v1 (не план, а фактичний стан):** дії делегування протезування
+(`prosthetics.delegation.*`, 6 кодів), коригування фактичного часу
+(`medication.actual_time.correct`), retention-запуск (`platform.audit.retention.run`),
+а також повний модуль `handover` (§E.4). Для них у таблицях v1 рядків немає — їхні
+визначення й тести живуть у каталозі та реєстрі покриття.
 
 ### E.0 Platform / common
 
@@ -382,7 +392,7 @@ Catalog v1: 120 атомарних кодів (`platform` 19, `icu` 43, `medicat
 | D11 | `medication.dose.cancel` | Відмінити препарат | PrescriptionDayPart | `CANCEL` / M,W / BUSINESS | diff + reason | USER | SUCCESS/FAILURE | M0 | PROP-IT-MED-03 | CANCEL є |
 | D12 | `medication.dose.replan` | Повернути в заплановані | PrescriptionDayPart | `REPLAN` / M,W / BUSINESS | diff | USER | SUCCESS/FAILURE | M0 | PROP-IT-MED-03 | REPLAN є |
 | D13 | `medication.dose.unassign` | Відмінити призначення клітинки | PrescriptionDayPart | `UNASSIGN` / M,W / BUSINESS | diff | USER | SUCCESS/FAILURE | M0 | PROP-IT-MED-03 | CANCEL_ASSIGNMENT є |
-| D14 | `medication.dose.complete` | Позначити завершеним | PrescriptionDayPart | `COMPLETE` / M,W / BUSINESS | transition | USER | SUCCESS/FAILURE | M0 | PROP-IT-MED-03, PROP-E2E-MED-03 | `markCompleted` без audit |
+| D14 | `medication.dose.execute` | Позначити завершеним | PrescriptionDayPart | `COMPLETE` / M,W / BUSINESS | transition | USER | SUCCESS/FAILURE | M0 | PROP-IT-MED-03, PROP-E2E-MED-03 | `markCompleted` без audit |
 | D15 | `medication.dose.execute` | Виконати дозу (2 медсестри) | PrescriptionExecution | `DOSE_EXECUTE` / M,W / BUSINESS | planned vs actual, executor+witness IDs/ролі; без паролів | USER + witness | SUCCESS/FAILURE | M0 | PROP-IT-MED-04, PROP-SEC-07, PROP-E2E-MED-04 | немає business audit; login-и в SLF4J |
 | D16 | `medication.vitals.grid.view` | Відкрити сітку показників | VitalSignList | `GRID_VIEW` / M,R / USER_ACTIVITY | list ref | USER | SUCCESS | M0 | PROP-E2E-MED-05 | немає |
 | D17 | `medication.vitals.grid.initialize` | Автоініціалізація 21 дня (групова) | VitalSignList | `GRID_INITIALIZE` / M,W(,A) / BUSINESS | affectedRecords, causation | USER-triggered / SYSTEM+initiatedBy | SUCCESS/FAILURE | M0 | PROP-IT-MED-05 | створюється під GET, actor `0L` |
@@ -437,6 +447,56 @@ App shell окремої бізнес-моделі не має; його scope �
 scheduled/integration результати (відображені вище). CSV-експортів і активного legacy MedicineList
 importer у поточному коді не знайдено; єдиний migration runner — `DrugInteractionImportRunner`.
 
+### E.4 Handover / Передача зміни (H01–H33) — **реалізовано** (#514–#517)
+
+33 атомарні дії модуля `handover`; усі — `BUSINESS`/`USER`/`WRITE`, крім позначених
+`SECURITY`. Подія записується в тій самій транзакції, що й бізнес-факт (локальний outbox
+`handover.audit_outbox`), target — ідентифікатор сутності, related — локальний факт;
+клінічний/вільний текст у payload **не** переноситься. Replay за `requestKey` не дублює
+подій. Реєстр маршрутів: `backend/shift-handover/src/test/resources/audit-handover-route-coverage.json`
+(29 mapped + 1 approved tombstone exclusion); тести — 14 сервісів + `HandoverRouteCoverageTest`
++ full-stack `handover-fullstack` spec.
+
+| # | Action (код) | Команда | Емісія (сервіс) |
+|---|---|---|---|
+| H01 | `handover.lifecycle.draft.edit` | `PATCH /{id}/draft` | `HandoverService` |
+| H02 | `handover.lifecycle.ready` | transition `READY` | `HandoverService` |
+| H03 | `handover.lifecycle.submit` | transition `SUBMIT` | `HandoverService` |
+| H04 | `handover.lifecycle.accept` | transition `ACCEPT` | `HandoverService` |
+| H05 | `handover.lifecycle.return` | transition `RETURN` | `HandoverService` |
+| H06 | `handover.lifecycle.withdraw` | transition `WITHDRAW` | `HandoverService` |
+| H07 | `handover.clinical.card.save` | `PUT /{id}/draft/patients` | `HandoverClinicalService` |
+| H08 | `handover.clinical.source.attest` | `POST /{id}/source/manual` | `HandoverClinicalService` |
+| H09 | `handover.clinical.source.acknowledge` | `POST /{id}/source/acknowledge` | `HandoverClinicalService` |
+| H10 | `handover.clinical.review.confirm` | `PUT /{id}/reviews/{snapshot}` | `HandoverClinicalService` |
+| H11 | `handover.clinical.review.withdraw` | `DELETE /{id}/reviews/{snapshot}` | `HandoverClinicalService` |
+| H12 | `handover.amendment.create` | `POST /{id}/amendments` | `HandoverAmendmentService` |
+| H13 | `handover.amendment.edit` | `PATCH /{id}/amendments/{id}` | `HandoverAmendmentService` |
+| H14 | `handover.amendment.submit` | `POST /{id}/amendments/{id}/submit` | `HandoverAmendmentService` |
+| H15 | `handover.amendment.acknowledge` | `POST /{id}/amendments/{id}/acknowledge` | `HandoverAmendmentService` |
+| H16 | `handover.amendment.recipient_assign` | `POST /{id}/amendments/{id}/recipient-assignments` | `HandoverAmendmentService` |
+| H17 | `handover.recipient.reassign` | `POST /{id}/recipient-assignments` | `HandoverRecipientService` |
+| H18 | `handover.no_show.record` | `POST /{id}/exceptions` | `HandoverRecipientService` |
+| H19 | `handover.no_show.escalation.acknowledge` | `POST /{id}/no-show/escalations/{id}/acknowledge` | `HandoverRecipientService` |
+| H20 | `handover.patient_ppr.change` | `PUT /departments/{dep}/ppr/{patientId}` | `HandoverPatientPprService` |
+| H21 | `handover.duty.confirm` | `POST /departments/{dep}/duty/{date}/{side}/confirmation` | `HandoverDutyService` |
+| H22 | `handover.duty.correct` — **SECURITY** | `POST /departments/{dep}/duty/{date}/{side}/correction` | `HandoverDutyService` |
+| H23 | `handover.materiality.configure` | `PUT /materiality-rules` | `HandoverMaterialityService` |
+| H24 | `handover.task.create` | `POST /{id}/tasks` | `HandoverTaskService` |
+| H25 | `handover.task.update` | `PATCH /tasks/{taskId}` | `HandoverTaskService` |
+| H26 | `handover.source_change.resolve` | `POST /{id}/source-changes/{changeId}/resolve` | `HandoverSourceChangeService` |
+| H27 | `handover.source_event.ingest` | `POST /source-events` | `HandoverSourceEventService` |
+| H28 | `handover.report.generate` | `POST /{id}/reports` | `HandoverReportService` |
+| H29 | `handover.report.draft_print` | `POST /{id}/reports/draft-preview` | `HandoverReportService` |
+| H30 | `handover.notification.retry` | `POST /{id}/notifications/{eventId}/retry` | `HandoverNotificationService` |
+| H31 | `handover.next_shift.create` | `POST /{id}/next-shift` | `HandoverNextShiftService` |
+| H32 | `handover.authority.grant` — **SECURITY** | `POST /authority/grants` | `HandoverAuthorityService` |
+| H33 | `handover.authority.revoke` — **SECURITY** | `POST /authority/grants/{id}/revoke` | `HandoverAuthorityService` |
+
+GET-перегляди handover та історичний backfill у 33 дії **не входять** (окремі рішення
+власника). `handover_events` лишається доменним журналом передачі; Audit v2 — міжмодульним
+журналом дій.
+
 ---
 
 ## F. Фази реалізації (F0–F8)
@@ -446,7 +506,7 @@ importer у поточному коді не знайдено; єдиний migr
 
 | Фаза | Назва | Залежності | Ключовий результат |
 |---|---|---|---|
-| F0 | Foundation: рішення, каталог, політики | — (D1–D7 owner decisions отримані; DPO field allowlist лишається production prerequisite) | Catalog v1 (118 atomic actions), §B4, §B5-TBD, naming, failure/metrics правила; catalog + unit/ArchUnit tests implemented locally |
+| F0 | Foundation: рішення, каталог, політики | — (D1–D7 owner decisions отримані; DPO field allowlist лишається production prerequisite) | Contract, §B4, naming, failure/metrics правила; **реалізовано**: каталог v2 (160 дій) + двосторонній coverage gate; §B5 field classification — у каталозі |
 | F1 | Event model + storage | F0 | Contract, `audit_events` + module outbox tables + `audit_event_targets`, indexes and UTC rules; schema smoke on PostgreSQL remains |
 | F2 | Correlation + relay | F1 | request/action/correlation IDs, `AuditRelay` at-least-once + dedupe, backlog-метрики |
 | F3 | Security audit | F0–F2 | Незалежний security path: auth/token/denials/provisioning/admin |

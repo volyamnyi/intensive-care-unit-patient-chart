@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **162**
+Endpoint count (code): **224**
 
 ## URL rules (first match wins)
 
@@ -66,6 +66,7 @@ Endpoint count (code): **162**
 | `icu-chart` | 88 | 54 |
 | `medication-sheet` | 73 | 32 |
 | `prosthesis-manufacturing` | 120 | 52 |
+| `shift-handover` | 55 | 62 |
 
 ## Endpoint matrix
 
@@ -130,6 +131,68 @@ Endpoint count (code): **162**
 | `icu-chart` | `EpisodeController` | GET | `/api/episodes/{id}/clinical-days` | `spEl(ICU_READ_SPEL)` | `-` | - |
 | `icu-chart` | `EpisodeController` | POST | `/api/episodes/{id}/close` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('EPISODE_CREATE')` | - |
 | `icu-chart` | `OrderExecutionController` | PATCH | `/api/executions/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_EXECUTE')` | - |
+| `shift-handover` | `HandoverAuthorityController` | POST | `/api/handovers/authority/grants` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverAuthorityController` | GET | `/api/handovers/authority/grants/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverAuthorityController` | POST | `/api/handovers/authority/grants/{id}/revoke` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverQueryController` | GET | `/api/handovers/by-prescription-list/{prescriptionListId}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverQueryController` | GET | `/api/handovers/current` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverDepartmentController` | GET | `/api/handovers/departments` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverDirectoryController` | GET | `/api/handovers/departments/{departmentId}/doctors` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverDutyController` | POST | `/api/handovers/departments/{departmentId}/duty/{date}/{side}/confirmation` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverDutyController` | POST | `/api/handovers/departments/{departmentId}/duty/{date}/{side}/correction` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverPatientPprController` | GET | `/api/handovers/departments/{departmentId}/ppr` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverPatientPprController` | PUT | `/api/handovers/departments/{departmentId}/ppr/{patientId}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverPatientPprController` | GET | `/api/handovers/departments/{departmentId}/ppr/{patientId}/history` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverDirectoryController` | GET | `/api/handovers/departments/{departmentId}/prescription-lists` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverQueryController` | GET | `/api/handovers/departments/{id}/calendar` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverMaterialityController` | GET | `/api/handovers/materiality-rules` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverMaterialityController` | PUT | `/api/handovers/materiality-rules` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverListPprController` | PUT | `/api/handovers/ppr/lists/{listId}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverListPprController` | GET | `/api/handovers/ppr/lists/{listId}/history` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverSourceEventController` | POST | `/api/handovers/source-events` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverTaskController` | PATCH | `/api/handovers/tasks/{taskId}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverController` | GET | `/api/handovers/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverQueryController` | GET | `/api/handovers/{id}/acceptance-brief` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverAmendmentController` | GET | `/api/handovers/{id}/amendments` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverAmendmentController` | POST | `/api/handovers/{id}/amendments` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverAmendmentController` | GET | `/api/handovers/{id}/amendments/{amendment}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverAmendmentController` | PATCH | `/api/handovers/{id}/amendments/{amendment}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverAmendmentController` | POST | `/api/handovers/{id}/amendments/{amendment}/acknowledge` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverAmendmentController` | POST | `/api/handovers/{id}/amendments/{amendment}/recipient-assignments` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverAmendmentController` | POST | `/api/handovers/{id}/amendments/{amendment}/submit` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverController` | PATCH | `/api/handovers/{id}/draft` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverClinicalController` | PUT | `/api/handovers/{id}/draft/patients` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverRecipientController` | GET | `/api/handovers/{id}/exceptions` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverRecipientController` | POST | `/api/handovers/{id}/exceptions` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverQueryController` | GET | `/api/handovers/{id}/history` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverNextShiftController` | POST | `/api/handovers/{id}/next-shift` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverRecipientController` | GET | `/api/handovers/{id}/no-show/escalations` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverRecipientController` | POST | `/api/handovers/{id}/no-show/escalations/{escalationId}/acknowledge` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverNotificationController` | GET | `/api/handovers/{id}/notifications` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverNotificationController` | POST | `/api/handovers/{id}/notifications/{eventId}/retry` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverPprReadController` | GET | `/api/handovers/{id}/ppr` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverQueryController` | GET | `/api/handovers/{id}/progress` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverRecipientController` | GET | `/api/handovers/{id}/recipient-assignments` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverRecipientController` | POST | `/api/handovers/{id}/recipient-assignments` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverReportController` | GET | `/api/handovers/{id}/reports` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverReportController` | POST | `/api/handovers/{id}/reports` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverReportController` | POST | `/api/handovers/{id}/reports/draft-preview` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverReportController` | GET | `/api/handovers/{id}/reports/{reportId}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverReportController` | GET | `/api/handovers/{id}/reports/{reportId}/pdf` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverClinicalController` | DELETE | `/api/handovers/{id}/reviews/{snapshot}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverClinicalController` | PUT | `/api/handovers/{id}/reviews/{snapshot}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverController` | GET | `/api/handovers/{id}/revisions/{revision}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverClinicalController` | GET | `/api/handovers/{id}/revisions/{revision}/patients` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverClinicalController` | GET | `/api/handovers/{id}/revisions/{revision}/source` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `shift-handover` | `HandoverSourceChangeController` | GET | `/api/handovers/{id}/source-changes` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverSourceChangeController` | POST | `/api/handovers/{id}/source-changes/{changeId}/resolve` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverSourceEventController` | GET | `/api/handovers/{id}/source-events` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverClinicalController` | POST | `/api/handovers/{id}/source/acknowledge` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
+| `shift-handover` | `HandoverClinicalController` | POST | `/api/handovers/{id}/source/manual` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT')` | - |
+| `shift-handover` | `HandoverTaskController` | GET | `/api/handovers/{id}/tasks` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverTaskController` | POST | `/api/handovers/{id}/tasks` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | IOC |
+| `shift-handover` | `HandoverTaskController` | GET | `/api/handovers/{id}/tasks/snapshots/{revision}` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | IOC |
+| `shift-handover` | `HandoverController` | POST | `/api/handovers/{id}/{operation:ready|submit|accept|return|withdraw}` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT','ADMINISTRATOR')` | - |
 | `icu-chart` | `HourlyRecordController` | PATCH | `/api/hourly-records/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
 | `icu-chart` | `LabResultController` | PATCH | `/api/lab-results/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('SCALE_APACHE_SOFA','SCALE_CAMICU_BRADEN_RASS','VITALS_ENTER')` | - |
 | `icu-chart` | `MedicalNoteController` | PATCH | `/api/notes/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('SCALE_APACHE_SOFA','SCALE_CAMICU_BRADEN_RASS','VITALS_ENTER')` | - |
@@ -236,4 +299,4 @@ Endpoint count (code): **162**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **162** (with an ownership check: **10**).
+Endpoints: **224** (with an ownership check: **41**).

@@ -1544,9 +1544,18 @@ CI pipeline (`.github/workflows/playwright.yml`) — **не** деплоює. Ц
 ## Appendix F — Audit v2: експлуатація (epic #329, фаза F8 #338)
 
 Канонічне сховище: `audit_events` + `audit_event_targets` (+ `audit_legacy_events`
-після backfill) у `my_fullstack_core`. Транспортні копії: `audit_outbox` у кожній
-модульній БД. Холодний архів: `audit_events_archive`, `audit_event_targets_archive`,
+після backfill) у `my_fullstack_core`. Транспортні копії — `audit_outbox` у кожній
+модульній БД: `my_fullstack_icu`, `my_fullstack_med`, `my_fullstack_prosth` і
+`my_fullstack_handover` (остання існує та релеїться лише за `APP_HANDOVER_ENABLED=true`;
+вимкнений модуль не вимагає п'ятої БД). Холодний архів: `audit_events_archive`, `audit_event_targets_archive`,
 `audit_legacy_events_archive` (тільки append, консоль їх не читає).
+
+Handover-події (`handover.*`) записуються в outbox тієї самої handover-транзакції, що й
+бізнес-факт: **локальний** збій запису відкочує команду (`fail-closed`), а збій **доставки**
+після commit лише лишає рядок у черзі (`PENDING`/retry) і не блокує клінічні команди.
+Доставка ідемпотентна за `audit_id` + hash payload; повторний relay не створює дубля в
+`audit_events`. Історичні handover-події в core читаються консоллю незалежно від поточного
+стану `APP_HANDOVER_ENABLED`.
 
 ### F.1 Cutover: dual-write → тільки v2 (порядок дій)
 
@@ -1586,6 +1595,7 @@ REVOKE UPDATE, DELETE ON audit_events_archive, audit_event_targets_archive,
 -- Модульні outbox-таблиці relay ОНОВЛЮЄ за дизайном (claim/lease/retry/delivered):
 -- їх НЕ чіпати. Перевірити в кожній модульній БД:
 --   my_fullstack_icu, my_fullstack_med, my_fullstack_prosth: audit_outbox — без REVOKE.
+--   my_fullstack_handover: audit_outbox — без REVOKE (лише якщо APP_HANDOVER_ENABLED=true).
 
 -- Read-only роль для розслідувань (SELECT-only, без права бачити medicale деталі
 -- поза ALLOWLIST — точні клінічні значення віддає тільки AUDIT_SECURITY_ACCESS/AUDITOR):
@@ -1638,7 +1648,9 @@ GRANT SELECT ON audit_events, audit_event_targets, audit_legacy_events,
   Властивості: `app.audit.retention.enabled/cron/outbox-delivered-days`.
 - Цикл: expired `audit_events` (+ їх targets) і `audit_legacy_events` → archive-таблиці,
   потім DELETE оригіналів (targets першими — живий FK `RESTRICT`); DELIVERED outbox-копії
-  старші за N днів видаляються; DEAD лишаються для розбору.
+  старші за N днів видаляються; DEAD лишаються для розбору. Retention обходить **усі
+  зареєстровані** store-и, тож handover-outbox чиститься без окремого налаштування (але
+  лише коли `APP_HANDOVER_ENABLED=true` — вимкнений модуль не створює store).
 - Ручний запуск: `POST /api/admin/audit/retention/run` (ADMINISTRATOR) → звіт
   `{archivedEvents, archivedTargets, archivedLegacy, deletedOutboxByModule}`.
 - Backup: щоденний `pg_dump -Fc` (Appendix D) покриває і archive-таблиці
@@ -1649,7 +1661,7 @@ GRANT SELECT ON audit_events, audit_event_targets, audit_legacy_events,
 Ендпоінти (та ж автентифікація, що й API): `/actuator/health`, `/actuator/info`,
 `/actuator/metrics` (JSON; Prometheus scrape-формат потребує
 `micrometer-registry-prometheus` — не вендорено, див. нижче).
-Ключові метрики (`module` = platform/icu/medication/prosthetics/legacy):
+Ключові метрики (`module` = platform/icu/medication/prosthetics/handover/legacy):
 
 | Метрика | Тип | Поріг алерту (пропозиція) | Дія |
 |---|---|---|---|

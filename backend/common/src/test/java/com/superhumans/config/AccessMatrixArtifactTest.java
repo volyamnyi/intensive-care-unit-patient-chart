@@ -36,7 +36,7 @@ private static final Pattern RULE = Pattern.compile(
             "requestMatchers\\(([^)]*)\\)(?:\\.access\\((spEl\\([A-Z_]+\\))\\))?\\.([a-zA-Z]+)\\(([^)]*)\\)");
 
     private static final List<String> MODULES = List.of(
-            "common", "icu-chart", "medication-sheet", "prosthesis-manufacturing");
+            "common", "icu-chart", "medication-sheet", "prosthesis-manufacturing", "shift-handover");
 
 /** Repository root (the directory that holds {@code backend/}, {@code docs/}, {@code frontend/}). */
     private static Path repoRoot() {
@@ -171,7 +171,8 @@ private static int count(String value, char c) {
     private static final Pattern METHOD_CONSTRAINT = Pattern.compile("HttpMethod\\.([A-Z]+)");
     /** Ownership guards: assigned user or allow-all, strangers get 404 (anti-enumeration). */
     private static final List<String> OWNERSHIP_GUARDS = List.of(
-            "requireOwner", "requireAssignee", "checkOwner", "verifyOwner", "isOwner");
+            "requireOwner", "requireAssignee", "checkOwner", "verifyOwner", "isOwner",
+            "core.access", "requireAccess");
 
     /**
      * Parses the URL rules into (method constraint, patterns, expression) so every
