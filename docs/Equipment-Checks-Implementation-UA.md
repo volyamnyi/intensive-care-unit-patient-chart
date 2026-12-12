@@ -406,6 +406,8 @@
 - `023` містить реальний довідник за рішенням власника 2026-12-12; у GitHub-задачу назви не публікувалися.
 - Java/TSX модуля ще не додано; API-перевірки (21 операція) — наступні задачі.
 
+**Commit EQ-03:** `06067aea` — `feat: add equipment core migrations behind the branch gate` (`Refs #522`).
+
 ## 13. Наступні кроки
 
 1. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
