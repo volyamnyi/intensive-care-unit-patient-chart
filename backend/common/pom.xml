@@ -127,6 +127,95 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Equipment provenance (#521): regenerate the ON/OFF metadata
+                 from the exact git ref on every build. The generated resource
+                 is never committed. Default is OFF for any other branch,
+                 detached HEAD, tag, missing git or failed command. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>equipment-provenance</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <property name="equipment.metadata"
+                                          value="${project.build.outputDirectory}/equipment-provenance.properties"/>
+                                <delete file="${equipment.metadata}" quiet="true"/>
+                                <delete file="${project.build.directory}/equipment-branch.txt" quiet="true"/>
+                                <delete file="${project.build.directory}/equipment-sha.txt" quiet="true"/>
+                                <delete file="${project.build.directory}/equipment-root.txt" quiet="true"/>
+                                <touch file="${project.build.directory}/equipment-branch.txt"/>
+                                <touch file="${project.build.directory}/equipment-sha.txt"/>
+                                <touch file="${project.build.directory}/equipment-root.txt"/>
+                                <exec executable="git" dir="${project.basedir}/../.."
+                                      failonerror="false" failifexecutionfails="false"
+                                      output="${project.build.directory}/equipment-branch.txt">
+                                    <arg value="symbolic-ref"/>
+                                    <arg value="--quiet"/>
+                                    <arg value="HEAD"/>
+                                </exec>
+                                <exec executable="git" dir="${project.basedir}/../.."
+                                      failonerror="false" failifexecutionfails="false"
+                                      output="${project.build.directory}/equipment-sha.txt">
+                                    <arg value="rev-parse"/>
+                                    <arg value="HEAD"/>
+                                </exec>
+                                <exec executable="git" dir="${project.basedir}/../.."
+                                      failonerror="false" failifexecutionfails="false"
+                                      output="${project.build.directory}/equipment-root.txt">
+                                    <arg value="rev-parse"/>
+                                    <arg value="--show-toplevel"/>
+                                </exec>
+                                <loadfile srcfile="${project.build.directory}/equipment-branch.txt"
+                                          property="equipment.branch">
+                                    <filterchain><striplinebreaks/></filterchain>
+                                </loadfile>
+                                <loadfile srcfile="${project.build.directory}/equipment-sha.txt"
+                                          property="equipment.sha">
+                                    <filterchain><striplinebreaks/></filterchain>
+                                </loadfile>
+                                <loadfile srcfile="${project.build.directory}/equipment-root.txt"
+                                          property="equipment.root">
+                                    <filterchain><striplinebreaks/></filterchain>
+                                </loadfile>
+                                <condition property="equipment.branch" value="">
+                                    <not><isset property="equipment.branch"/></not>
+                                </condition>
+                                <condition property="equipment.sha" value="">
+                                    <not><isset property="equipment.sha"/></not>
+                                </condition>
+                                <condition property="equipment.root" value="">
+                                    <not><isset property="equipment.root"/></not>
+                                </condition>
+                                <condition property="equipment.enabled" value="true">
+                                    <and>
+                                        <equals arg1="${equipment.branch}"
+                                                arg2="refs/heads/feature-equipment-checks"/>
+                                        <length string="${equipment.sha}" trim="true"
+                                                length="40" when="eq"/>
+                                        <available file="${project.basedir}/../../backend/pom.xml"/>
+                                        <available file="${project.basedir}/../../frontend/package.json"/>
+                                        <available file="${project.basedir}/../../AGENTS.md"/>
+                                        <available file="${project.basedir}/../../.git"/>
+                                    </and>
+                                </condition>
+                                <property name="equipment.enabled" value="false"/>
+                                <echo file="${equipment.metadata}" encoding="UTF-8">equipment.provenance.enabled=${equipment.enabled}
+equipment.provenance.branch=${equipment.branch}
+equipment.provenance.sha=${equipment.sha}
+equipment.provenance.root=${equipment.root}
+</echo>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 

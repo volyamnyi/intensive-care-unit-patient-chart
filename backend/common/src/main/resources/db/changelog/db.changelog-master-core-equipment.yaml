@@ -1,0 +1,8 @@
+databaseChangeLog:
+  # Equipment module (branch feature-equipment-checks only). The base core
+  # chain is included unchanged, so the schema identity up to 022 is stable.
+  # Migrations 023-032 are added here by issue #522 after their SQL files are
+  # integrated; the provenance gate selects this root only when ON.
+  - include:
+      relativeToChangelogFile: true
+      file: db.changelog-master-core.yaml

@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** перевірку виконано; код модуля не перенесено. Усі файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
+**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; код модуля ще не перенесено. Усі файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -189,7 +189,7 @@
 
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
-| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | частково: #520 |
+| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520 PASS; #521 PASS (provenance-гейт); перенесення `module/` — planned |
 | 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | `planned` |
 | 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | `planned` |
 | 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | `planned` |
@@ -307,14 +307,63 @@
 
 **Відхилення:** D1 вирішено власником (реальний довідник дозволено); D2–D11 у розділі 4.4 залишаються відкритими. Незавершені перевірки залишаються відкритими.
 
-**Commit:** `14908534` — реєстр EQ-01; `06ac9b81` — SHA і знеособлений підсумок; наступний docs-коміт фіксує рішення власника 2026-12-12. Код модуля в цих комітах відсутній.
+**Commit:** `14908534` — реєстр EQ-01; `06ac9b81` — SHA і знеособлений підсумок; `d3230052` — рішення власника 2026-12-12 (реальний довідник, branch-only, merge-only-on-instruction). Код модуля в цих комітах відсутній.
 
 **Знеособлений підсумок для епіка #519:** локальну гілку й HEAD перевірено; архів збігається за SHA-256; інвентар 41/41; baseline `mvn compile`, `npm ci`, lint, tsc і build успішні; виявлено 11 розбіжностей; D1 (реальний довідник) вирішено власником — довідник дозволено; відсутні rollback, URL-правило для ADMINISTRATOR, Audit v2, канонічні `PermissionCodes` та ін. залишаються для наступних задач; жодного коду не перенесено; `main` не змінюється без явної вказівки власника.
 
-## 11. Наступні кроки
+## 11. EQ-02 (#521) — ізоляція за точним ref
 
-1. **#521** — ізоляція збірки/API/UI/тестових даних за точним ref; механізм provenance OFF за замовчуванням.
-2. **#522** — 10 міграцій; D1 (реальний довідник) дозволено власником, залишається rollback (D2) та перевірка на PG 16.
-3. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
-4. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
-5. Далі — #525–#539 за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS локально. Функціонал доступний лише в `refs/heads/feature-equipment-checks`; `main`, інші ref-и, detached HEAD, тег, схожа назва, відсутній git, інший SHA або чужий корінь → OFF. Перемикання гілок для перевірки не виконувалося (заборонено); OFF перевірено синтетичними ref-ами та збіркою без git.
+
+### Механізм
+
+| Шар | Файл/механізм | Поведінка |
+|---|---|---|
+| Backend metadata | `backend/common/pom.xml` (antrun 3.1.0, phase `process-classes`) | щоразу видаляє старий `target/classes/equipment-provenance.properties`, виконує `git symbolic-ref/rev-parse` у корені репозиторію, пише `enabled/branch/sha/root`; жоден маркер не комітиться |
+| Backend decision | `EquipmentProvenance` | перевіряє metadata + **живий** git: точний ref, той самий SHA, той самий корінь, наявність sentinels; одна кешована рішення на процес |
+| Backend gate | `EquipmentFeatureGate` | єдине джерело `enabled()/buildSha()` для Spring, Liquibase, прав, читань і маршрутів |
+| Routes | `EquipmentEnabledCondition` | майбутні equipment-контролери реєструються лише за ON; жодного адмін-винятку |
+| Migrations | `CoreDatabaseConfig` + `db.changelog-master-core-equipment.yaml` | OFF → базовий master до 022; ON → equipment-root (поки що include базового master; 023–032 додаються в #522) |
+| Mixed builds | `EquipmentBuildFilter` | для `/api/equipment-checks/**` вимагає `X-Equipment-Build-Sha` == build SHA; інакше 409; перевірка діє для всіх ролей |
+| Frontend metadata | `frontend/build/git-provenance.ts`, `vite.config.ts` | Vite читає той самий git-ref, очищає `node_modules/.cache/supercare-equipment-provenance.json`, пише новий marker |
+| Frontend constants | `src/equipment/provenance.ts`, `featureGate.ts` | `__EQUIPMENT_ENABLED__`/`__EQUIPMENT_BUILD_SHA__` — compile-time; браузер/URL/localStorage/env не вмикають |
+| Frontend client | `src/api/client.ts` | для `'/equipment-checks'` додає `X-Equipment-Build-Sha` лише за ON; змішані збірки відхиляються |
+| Guard для UI | `equipmentAccess()` | майбутні картка/маршрут/вкладка/стилі перевіряють константу; статичні imports не повинні потрапляти в OFF-бандл |
+
+Публічного endpoint для керування станом немає. `main` не змінюється без явної вказівки власника; механізм не залежить від ролі.
+
+### Докази ON/OFF
+
+| Сценарій | Результат | Доказ |
+|---|---|---|
+| Точний ref + той самий SHA + корінь | **ON** | backend metadata `enabled=true`, live git збігається; Vite metadata `enabled=true`; `X-Equipment-Build-Sha` присутній у `dist` |
+| `main`, схожа назва, тег/detached, відсутній git | **OFF** | Java 4 + TS 7 unit-тестів; фактична Vite-збірка без git: metadata `enabled=false`, заголовка немає |
+| Інший SHA | **OFF** | `EquipmentProvenanceTest`, `provenance.test.ts` (`LIVE_SHA_MISMATCH`) |
+| Інший корінь / відсутні sentinels | **OFF** | `ROOT_MISMATCH` у Java/TS тестах |
+| Повторна збірка після OFF | marker перезаписується | antrun delete/echo; Vite `rmSync` перед записом; ON-білд після OFF знову дав `enabled=true` |
+| Backend OFF і БД | базовий master до 022 | `CoreDatabaseConfigTest`: OFF → `db.changelog-master-core.yaml`; ON → equipment-root |
+| Змішаний frontend/backend | 409 | `EquipmentBuildFilterTest`; ON-бандл містить header, OFF — ні |
+| Адміністратор | не обходить | фільтр застосовується до всіх ролей; route condition не має role-винятку |
+
+### Команди та результати
+
+- `mvn -pl common test` — **282/0** (17 LDAP-gated skips), включно з `EquipmentProvenanceTest` 4/4, `EquipmentBuildFilterTest` 2/2, `CoreDatabaseConfigTest` 1/1.
+- `mvn -pl app -am clean package -DskipTests` — BUILD SUCCESS; у `app-1.0.0.jar` є `equipment-provenance.properties`, `db.changelog-master-core-equipment.yaml` і класи гейта.
+- `npm run build` на гілці — success; metadata `enabled=true`, header у бандлі. `npx vitest run` — **146 файлів / 1271 тест**, lint 0 errors (21 baseline warning), `tsc` clean.
+- OFF-збірка: `node node_modules/vite/bin/vite.js build --outDir dist-off --emptyOutDir` з `PATH` без Git — success; metadata `enabled=false`, header відсутній; після цього ON-збірка відновлена.
+- `docs/Access-Matrix.md` перегенеровано: endpoints **224** без змін; `common` sources 181→**185** (додано 4 класи гейта).
+
+### Відхилення
+
+- Antrun **3.1.0**, не 3.3.1: 3.3.1 не існує/не резолвиться; 3.1.0 є в локальному Maven-репозиторії.
+- `mvn compile` сам по собі не доходить до `process-classes`, тому metadata генерується на `test/package/run`; за відсутності metadata гейт OFF, що безпечно.
+- Фактична збірка з checkout `main` не виконувалася (перемикання заборонено); OFF доведено synthetic refs і збіркою без git.
+- Equipment-маршрутів, картки, вкладки й стилів ще немає: #521 дає механізм, #525/#527/#528 підключатимуть їх через нього.
+- Майбутні API-тести equipment мають надсилати `X-Equipment-Build-Sha`; інакше 409 є очікуваним.
+
+## 12. Наступні кроки
+
+1. **#522** — 10 міграцій; D1 (реальний довідник) дозволено власником, залишається rollback (D2) та перевірка на PG 16.
+2. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
+3. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
+4. Далі — #525–#539 за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

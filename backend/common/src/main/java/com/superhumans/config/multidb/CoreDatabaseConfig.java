@@ -1,5 +1,6 @@
 package com.superhumans.config.multidb;
 
+import com.superhumans.equipment.EquipmentFeatureGate;
 import javax.sql.DataSource;
 
 import jakarta.persistence.EntityManagerFactory;
@@ -60,7 +61,11 @@ public class CoreDatabaseConfig {
     }
 
     @Bean
-    public SpringLiquibase coreLiquibase(@Qualifier("coreDataSource") DataSource dataSource) {
-        return MultiDatabaseSupport.liquibase(dataSource, "classpath:/db/changelog/db.changelog-master-core.yaml");
+    public SpringLiquibase coreLiquibase(@Qualifier("coreDataSource") DataSource dataSource,
+                                         EquipmentFeatureGate equipmentGate) {
+        String changeLog = equipmentGate.enabled()
+                ? "classpath:/db/changelog/db.changelog-master-core-equipment.yaml"
+                : "classpath:/db/changelog/db.changelog-master-core.yaml";
+        return MultiDatabaseSupport.liquibase(dataSource, changeLog);
     }
 }
