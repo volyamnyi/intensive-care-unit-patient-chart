@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; код модуля ще не перенесено. Усі файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
+**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; EQ-03 (10 міграцій) виконано. Код Java/TSX модуля ще не перенесено; файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -191,7 +191,7 @@
 |---|---|---|---|
 | 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520 PASS; #521 PASS (provenance-гейт); перенесення `module/` — planned |
 | 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | `planned` |
-| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | `planned` |
+| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528/#529/#538 planned |
 | 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | `planned` |
 | 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
 | 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
@@ -212,16 +212,16 @@
 | 7 | `module/.../EquipmentRecipientsController.java` | `backend/common/.../controller/EquipmentRecipientsController.java` | #535 | Окремі списки отримувачів | `planned` | GET/PUT recipients | #535 | D4 | — |
 | 8 | `module/.../EquipmentReportController.java` | `backend/common/.../controller/EquipmentReportController.java` | #534 | Звіт керівника та timeline | `planned` | GET report/timeline | #534 | D3 | — |
 | 9 | `module/.../EquipmentScheduleController.java` | `backend/common/.../controller/EquipmentScheduleController.java` | #533 | Графік за Києвом | `planned` | GET/PUT schedule, preview | #533 | D4 | — |
-| 10 | `module/.../023-equipment-checks.sql` | `backend/common/.../db/changelog/core/023-equipment-checks.sql` | #522/#526 | Базові таблиці перевірок + реальний довідник | `planned` | нові таблиці; seed 9 приміщень / 89 позицій як надано | Liquibase #522 | D1 (дозволено власником) | — |
-| 11 | `module/.../024-equipment-permissions.sql` | `backend/common/.../db/changelog/core/024-equipment-permissions.sql` | #522 | Права CHECK/HISTORY | `planned` | 2 permission rows | #522 | D2 | — |
-| 12 | `module/.../025-equipment-inventory.sql` | `backend/common/.../db/changelog/core/025-equipment-inventory.sql` | #522/#531 | Sequence, історія переміщень, MANAGE | `planned` | нові об'єкти | #522/#531 | D2 | — |
-| 13 | `module/.../026-equipment-returns.sql` | `backend/common/.../db/changelog/core/026-equipment-returns.sql` | #522/#531 | Повернення/реверс | `planned` | reversal_of + index | #522/#531 | D2 | — |
-| 14 | `module/.../027-equipment-retirements.sql` | `backend/common/.../db/changelog/core/027-equipment-retirements.sql` | #522/#532 | Виведення з експлуатації | `planned` | active + retirement | #522/#532 | D2 | — |
-| 15 | `module/.../028-equipment-corrections.sql` | `backend/common/.../db/changelog/core/028-equipment-corrections.sql` | #522/#530 | Ревізії та CORRECT | `planned` | corrected_items/revision | #522/#530 | D2 | — |
-| 16 | `module/.../029-equipment-schedule.sql` | `backend/common/.../db/changelog/core/029-equipment-schedule.sql` | #522/#533 | Графік | `planned` | singleton schedule | #522/#533 | D2 | — |
-| 17 | `module/.../030-equipment-weekdays.sql` | `backend/common/.../db/changelog/core/030-equipment-weekdays.sql` | #522/#533 | Дні тижня та історія | `planned` | check/reminder days | #522/#533 | D2 | — |
-| 18 | `module/.../031-equipment-recipients.sql` | `backend/common/.../db/changelog/core/031-equipment-recipients.sql` | #522/#535 | Отримувачі | `planned` | fault/missed recipients | #522/#535 | D2 | — |
-| 19 | `module/.../032-equipment-user-access.sql` | `backend/common/.../db/changelog/core/032-equipment-user-access.sql` | #522 | Персональний доступ | `planned` | users columns + change log | #522 | D2, D11 | — |
+| 10 | `module/.../023-equipment-checks.sql` | `backend/common/.../db/changelog/core/023-equipment-checks.sql` | #522/#526 | Базові таблиці перевірок + реальний довідник | `added` | нові таблиці; seed 9 приміщень / 89 позицій як надано | Liquibase #522 | D1 (дозволено власником) | EQ-03 |
+| 11 | `module/.../024-equipment-permissions.sql` | `backend/common/.../db/changelog/core/024-equipment-permissions.sql` | #522 | Права CHECK/HISTORY | `added` | 2 permission rows | #522 | D2 | EQ-03 |
+| 12 | `module/.../025-equipment-inventory.sql` | `backend/common/.../db/changelog/core/025-equipment-inventory.sql` | #522/#531 | Sequence, історія переміщень, MANAGE | `added` | нові об'єкти | #522/#531 | D2 | EQ-03 |
+| 13 | `module/.../026-equipment-returns.sql` | `backend/common/.../db/changelog/core/026-equipment-returns.sql` | #522/#531 | Повернення/реверс | `added` | reversal_of + index | #522/#531 | D2 | EQ-03 |
+| 14 | `module/.../027-equipment-retirements.sql` | `backend/common/.../db/changelog/core/027-equipment-retirements.sql` | #522/#532 | Виведення з експлуатації | `added` | active + retirement | #522/#532 | D2 | EQ-03 |
+| 15 | `module/.../028-equipment-corrections.sql` | `backend/common/.../db/changelog/core/028-equipment-corrections.sql` | #522/#530 | Ревізії та CORRECT | `added` | corrected_items/revision | #522/#530 | D2 | EQ-03 |
+| 16 | `module/.../029-equipment-schedule.sql` | `backend/common/.../db/changelog/core/029-equipment-schedule.sql` | #522/#533 | Графік | `added` | singleton schedule | #522/#533 | D2 | EQ-03 |
+| 17 | `module/.../030-equipment-weekdays.sql` | `backend/common/.../db/changelog/core/030-equipment-weekdays.sql` | #522/#533 | Дні тижня та історія | `added` | check/reminder days | #522/#533 | D2 | EQ-03 |
+| 18 | `module/.../031-equipment-recipients.sql` | `backend/common/.../db/changelog/core/031-equipment-recipients.sql` | #522/#535 | Отримувачі | `added` | fault/missed recipients | #522/#535 | D2 | EQ-03 |
+| 19 | `module/.../032-equipment-user-access.sql` | `backend/common/.../db/changelog/core/032-equipment-user-access.sql` | #522 | Персональний доступ | `added` | users columns + change log | #522 | D2, D11 | EQ-03 |
 | 20 | `module/.../EquipmentChecks.tsx` | `frontend/src/pages/EquipmentChecks.tsx` | #527–#530 | Головна сторінка/навігація | `planned` | route UI + tabs | Vitest #527/#528 | D8 | — |
 | 21 | `module/.../EquipmentCorrection.tsx` | `frontend/src/pages/EquipmentCorrection.tsx` | #530 | Форма виправлення | `planned` | revision UI | #530 | — | — |
 | 22 | `module/.../EquipmentInventory.tsx` | `frontend/src/pages/EquipmentInventory.tsx` | #531/#532 | Обладнання та списання | `planned` | inventory UI | #531/#532 | — | — |
@@ -249,18 +249,18 @@
 
 | Міграція | Об'єкти | Залежність/ризик | Issue | Стан |
 |---|---|---|---|---|
-| `023-equipment-checks.sql` | `equipment_room`, `equipment_item`, `equipment_check`, індекс; seed 9 приміщень / 89 позицій з реальними назвами | **D1 вирішено власником 2026-12-12:** довідник дозволено, використовувати як надано | #522/#526 | `planned` |
-| `024-equipment-permissions.sql` | CHECK, HISTORY | — | #522 | `planned` |
-| `025-equipment-inventory.sql` | sequence, `equipment_inventory_change`, MANAGE | — | #522/#531 | `planned` |
-| `026-equipment-returns.sql` | `reversal_of`, history index | — | #522/#531 | `planned` |
-| `027-equipment-retirements.sql` | `equipment_item.active`, `equipment_retirement` | — | #522/#532 | `planned` |
-| `028-equipment-corrections.sql` | `corrected_items`, `revision`, `equipment_check_correction`, CORRECT | — | #522/#530 | `planned` |
-| `029-equipment-schedule.sql` | `equipment_check_schedule`, default 09:00 | — | #522/#533 | `planned` |
-| `030-equipment-weekdays.sql` | `check_day`, `reminder_day`, `equipment_check_day_history` | — | #522/#533 | `planned` |
-| `031-equipment-recipients.sql` | `fault_recipients`, `missed_recipients`, `recipients_revision` | — | #522/#535 | `planned` |
-| `032-equipment-user-access.sql` | `users.equipment_access`, `equipment_access_revision`, `equipment_access_change` | `users` identity bigint | #522 | `planned` |
+| `023-equipment-checks.sql` | `equipment_room`, `equipment_item`, `equipment_check`, індекс; seed 9 приміщень / 89 позицій з реальними назвами | **D1 вирішено власником 2026-12-12:** довідник дозволено, використовувати як надано | #522/#526 | `added` |
+| `024-equipment-permissions.sql` | CHECK, HISTORY | — | #522 | `added` |
+| `025-equipment-inventory.sql` | sequence, `equipment_inventory_change`, MANAGE | — | #522/#531 | `added` |
+| `026-equipment-returns.sql` | `reversal_of`, history index | — | #522/#531 | `added` |
+| `027-equipment-retirements.sql` | `equipment_item.active`, `equipment_retirement` | — | #522/#532 | `added` |
+| `028-equipment-corrections.sql` | `corrected_items`, `revision`, `equipment_check_correction`, CORRECT | — | #522/#530 | `added` |
+| `029-equipment-schedule.sql` | `equipment_check_schedule`, default 09:00 | — | #522/#533 | `added` |
+| `030-equipment-weekdays.sql` | `check_day`, `reminder_day`, `equipment_check_day_history` | — | #522/#533 | `added` |
+| `031-equipment-recipients.sql` | `fault_recipients`, `missed_recipients`, `recipients_revision` | — | #522/#535 | `added` |
+| `032-equipment-user-access.sql` | `users.equipment_access`, `equipment_access_revision`, `equipment_access_change` | `users` identity bigint | #522 | `added` |
 
-Усі 10 — без rollback-блоків (D2). Інтеграційна перевірка: чиста PG 16-сумісна БД, `liquibase update`, повторний запуск (idempotency), rollback/forward-fix рішення, перевірка `DATABASECHANGELOG`.
+Усі 10 — без rollback-блоків (D2). Перевірено на тимчасовому PostgreSQL 18.4 (локальний орієнтир — 16; SQL сумісний): чисте ON-встановлення, ON-оновлення з базової схеми 022 + seed, повторний старт без нових changeset, OFF-режим без equipment-таблиць. Rollback не виконувався; відновлення — нова чиста БД/шаблон, без руйнівного відкату робочої схеми.
 
 ## 9. Реєстр 21 операції
 
@@ -363,9 +363,51 @@
 
 **Commit EQ-02:** `e66a6bd8` — `feat: gate equipment checks by exact branch provenance` (`Refs #521`). Код модуля обладнання ще не доданий; це інфраструктурний гейт.
 
-## 12. Наступні кроки
+## 12. EQ-03 (#522) — 10 міграцій core
 
-1. **#522** — 10 міграцій; D1 (реальний довідник) дозволено власником, залишається rollback (D2) та перевірка на PG 16.
-2. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
-3. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
-4. Далі — #525–#539 за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS на ізольованому PostgreSQL. Fresh ON, upgrade з базової схеми 022 + seed, повторний старт і OFF-режим перевірені. Rollback не виконувався: відновлення — нова чиста БД/шаблон, без руйнівного відкату робочої схеми.
+
+### Файли
+
+- Додано 10 SQL: `backend/common/src/main/resources/db/changelog/core/023-equipment-checks.sql` … `032-equipment-user-access.sql` (байтово з архіву, UTF-8).
+- `db.changelog-master-core-equipment.yaml` (ON root) тепер include базового master + `core/023…032`.
+- Базовий `db.changelog-master-core.yaml` **не змінювався**, тому OFF-ланцюг до 022 ідентичний.
+- Реальний довідник у `023` використано як надано: **9 приміщень / 89 позицій**. Назви в цьому документі не дублюються.
+
+### Ізольоване середовище
+
+- Тимчасовий кластер PostgreSQL **18.4** на `127.0.0.1:55432` (локальний орієнтир репозиторію — 16; SQL перевірено на 18, сумісність із 16 залишається цільовою для CI).
+- Окремі scratch-БД: `eq522_core_fresh`, `eq522_core_upgrade`, `eq522_icu`, `eq522_med`, `eq522_prosth`; спільні/робочі БД не використовувалися.
+- App JAR запускався на `:18085` з `APP_SEED_DATA_ENABLED=true`, `APP_LDAP_ENABLED=false`; SMTP/MIS не використовувалися.
+
+### Результати
+
+| Перевірка | Результат |
+|---|---|
+| Fresh ON | **37** changesets; **9** equipment-таблиць; **9** приміщень; **89** позицій; **40** прав (4 `EQUIPMENT_*`); 9 users; schedule `09:00/1/2`; `users.equipment_access=NONE/0` |
+| Upgrade з бази 022 + seed (27 changesets, 9 users, 36 прав) | **37** changesets; 10 equipment-changesets; 9/89; 4 нові права; 9 users збережені; `equipment_check` порожня |
+| Повторний старт ON | 37 changesets, 9 приміщень, 89 позицій — без повторних змін |
+| OFF (JAR з metadata OFF, ті самі SQL у JAR) | **27** changesets, **0** equipment-таблиць, 36 прав; нові колонки не читаються |
+| Обмеження | `kind` CHECK, room FK, `equipment_access` CHECK, weekday CHECK — відхиляють невалідні значення |
+| Унікальність | `equipment_check_correction` PK `(check_id,revision)` + UNIQUE `(check_id,request_id)`; `equipment_inventory_change.reversal_of` UNIQUE; `equipment_retirement` UNIQUE `replacement_id/request_id` |
+| Гранти | `role_permissions` для `EQUIPMENT_*` = **0** (права додаються без автоматичної видачі) |
+
+### Команди
+
+- OFF JAR: `mvn -pl app -am clean package -DskipTests` з `PATH` без Git → metadata `enabled=false`; запуск на scratch-БД → 27 changesets, 0 equipment.
+- ON JAR: та сама команда з нормальним `PATH` → metadata `enabled=true`; fresh/upgrade/restart.
+- Перевірки: `psql` до `databasechangelog`, `information_schema.tables`, `equipment_room`, `equipment_item`, `permissions`, `pg_constraint`, `role_permissions`; `nextval('equipment_item_id_seq')` після seed — коректний.
+- Кластер і scratch-БД після перевірки зупинені/видалені; робочі БД не чіпалися.
+
+### Відхилення
+
+- Фактичний PostgreSQL 18.4, не 16; SQL не використовує 17/18-специфічних конструкцій. CI/приймальна перевірка на PG 16 — окремий пункт.
+- Rollback-блоків у 10 міграціях немає (D2). Відновлення зафіксовано як нова БД/шаблон; руйнівний відкат не виконувався.
+- `023` містить реальний довідник за рішенням власника 2026-12-12; у GitHub-задачу назви не публікувалися.
+- Java/TSX модуля ще не додано; API-перевірки (21 операція) — наступні задачі.
+
+## 13. Наступні кроки
+
+1. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
+2. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
+3. **#525–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

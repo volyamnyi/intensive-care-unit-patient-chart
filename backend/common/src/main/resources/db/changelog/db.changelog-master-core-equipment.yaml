@@ -1,8 +1,39 @@
 databaseChangeLog:
   # Equipment module (branch feature-equipment-checks only). The base core
   # chain is included unchanged, so the schema identity up to 022 is stable.
-  # Migrations 023-032 are added here by issue #522 after their SQL files are
-  # integrated; the provenance gate selects this root only when ON.
+  # The provenance gate selects this root only when ON; the base master keeps
+  # the OFF chain at 022. The 023-032 files use the owner-approved real
+  # equipment directory.
   - include:
       relativeToChangelogFile: true
       file: db.changelog-master-core.yaml
+  - include:
+      relativeToChangelogFile: true
+      file: core/023-equipment-checks.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/024-equipment-permissions.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/025-equipment-inventory.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/026-equipment-returns.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/027-equipment-retirements.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/028-equipment-corrections.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/029-equipment-schedule.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/030-equipment-weekdays.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/031-equipment-recipients.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/032-equipment-user-access.sql
