@@ -495,7 +495,7 @@
 - Контролерів ще немає, тому правило «контролер не залежить від репозиторію/бізнес-логіки» зафіксовано для наступних задач, а не перевірено на equipment-коді.
 - `ModuleBoundaryTest`/`AuditCoverageGateIntegrationTest` не змінювалися; нові класи не є mapping-контролерами.
 
-**Commit EQ-05:** записується після коміту.
+**Commit EQ-05:** `aca43ad8` — `feat: add transactional equipment command and audit boundary` (`Refs #524`).
 
 ## 15. Наступні кроки
 
