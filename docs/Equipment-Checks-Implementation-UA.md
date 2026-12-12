@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; EQ-03 (10 міграцій) виконано; EQ-04 (права, рівні, URL-ceiling) виконано. Код Java/TSX модуля ще не перенесено; файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
+**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; EQ-03 (10 міграцій) виконано; EQ-04 (права, рівні, URL-ceiling) виконано; EQ-05 (аудит/транзакції/помилки) — інфраструктуру виконано, реальні дії додаються разом з операціями. Код Java/TSX модуля ще не перенесено; файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -157,7 +157,7 @@
 | D1 | `023-equipment-checks.sql` містить реальний довідник: 9 приміщень і 89 позицій обладнання з реальними назвами | Раніше епік забороняв копії реальних довідників; **рішенням власника 2026-12-12 заборону знято**, довідник дозволено використовувати як надано | #522; переносити `023` без знеособлення, не публікувати довідник окремим записом у GitHub |
 | D2 | `023`–`032` не мають rollback-блоків | Проєктний runbook вимагає зворотного шляху для міграцій | #522; додати rollback або явно зафіксувати forward-only рішення |
 | D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; **ADMINISTRATOR входить** до `CLINICAL_ROLES`, AUDITOR/GUEST — ні; окремого equipment-правила немає | URL-ceiling уже пропускає адміністратора й усі робочі ролі; AUDITOR/GUEST лишаються заблокованими | #523: перевірено; окреме правило не потрібне, персональний доступ додатково обмежений `EQUIPMENT_ROLES` |
-| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524 |
+| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм `EquipmentCommandExecutor` + `coreJdbcTemplate` готовий; каталог/маршрут/тест додаються разом з кожною операцією #525–#537, фінальна звірка #538/#539 |
 | D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
 | D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
 | D7 | `EquipmentCorrectionController` та `EquipmentInventoryController` створюють власний `TransactionTemplate` на `coreDataSource` | Не беруть участі в chained `transactionManager`; аудит/outbox у тій самій транзакції потрібно проєктувати окремо | #524 |
@@ -453,7 +453,50 @@
 
 **Commit EQ-04:** `b6f39fd8` — `feat: add equipment permissions and personal access levels` (`Refs #523`).
 
-## 14. Наступні кроки
+## 14. EQ-05 (#524) — Audit v2, core-транзакції та контракти помилок
 
-1. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
-2. **#525–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** інфраструктуру виконано; реальні `platform.equipment.*` дії, маршрути й coverage-записи додаються разом з кожною операцією (#525–#537), як вимагає issue. Фіктивних catalog-записів немає.
+
+### Механізм
+
+- `EquipmentCommandExecutor` — виконує команду і канонічну подію в **одній** `coreTransactionManager` транзакції через `TransactionTemplate`; пише напряму `platformAuditEventWriter`, а не fail-safe `AuditEventRecorder`. Помилка аудиту відкочує команду; `null` event = повтор/без змін.
+- `CoreDatabaseConfig.coreJdbcTemplate` — `JdbcTemplate` на `coreLazyDataSource`; JDBC-команда бачить ту саму core-транзакцію, що й JPA. Окремі `DataSourceTransactionManager` у контролерах заборонені.
+- `EquipmentAuditActions` — запропоновані назви 8 дій; `EquipmentErrorCodes.RECIPIENTS_INVALID` — машинний код для UI.
+- `GlobalExceptionHandler` — `ResponseStatusException` 400/401/403/404/409/422 → `ErrorResponse(code,message,correlationId)`; 5xx detail-free. Очікувані клієнтські помилки більше не стають 500.
+- Автор — з довіреного `Authentication`/`AuthUsers` (не системний `0L`); у подіях лише дозволені поля/коди, без ПІБ/логінів/адрес/текстів.
+
+### Відповідальність 8 команд
+
+| Команда | Пропонована дія | Власник |
+|---|---|---|
+| `PUT /access/{id}` | `platform.equipment.access.change` | #525 |
+| `POST /` | `platform.equipment.check.create` | #526 |
+| `POST /{checkId}/corrections` | `platform.equipment.check.correct` | #530 |
+| `POST /inventory` | `platform.equipment.inventory.change` | #531 |
+| `POST /inventory/retirements` | `platform.equipment.inventory.retire` | #532 |
+| `PUT /schedule` | `platform.equipment.schedule.change` | #533 |
+| `PUT /schedule/recipients` | `platform.equipment.recipients.change` | #535 |
+| `POST /schedule/notifications/test` | `platform.equipment.notification.test` | #537 |
+
+Значущі читання (журнал/звіт/попередній перегляд) отримають окремі події за правилами проєкту в #528/#534/#536; друк з браузера не вважається доказом фізичного друку.
+
+### Перевірки
+
+- `EquipmentCommandExecutorTest` — **3/3**: commit, rollback при збої writer, replay (`null` event) без дублю.
+- `GlobalExceptionHandlerTest` — **11/11**, включно з 400/404/409/500 mapping.
+- `EquipmentCommandIntegrationTest` (scratch PostgreSQL) — **2/2**: `coreJdbcTemplate` бачить ту саму транзакцію й відкочується; executor комітить успішну команду та відкочує збій.
+- `mvn -pl common test` — **297/0** (17 LDAP-gated skips); `docs/Access-Matrix.md` перегенеровано: 224 endpoints, common sources 185→**188**.
+- `EquipmentCommandIntegrationTest` використовує лише `system_settings`; після тесту рядки прибрані.
+
+### Відхилення
+
+- Реальні audit actions і маршрути ще не додані: за правилом issue вони з'являються разом з операцією; coverage gate залишається на базовому наборі.
+- Повний integration-тест «команда + фактична equipment-подія + rollback» буде доданий з першою операцією (#525); зараз атомарність доведена unit-тестом writer і JDBC-транзакційним тестом.
+- Контролерів ще немає, тому правило «контролер не залежить від репозиторію/бізнес-логіки» зафіксовано для наступних задач, а не перевірено на equipment-коді.
+- `ModuleBoundaryTest`/`AuditCoverageGateIntegrationTest` не змінювалися; нові класи не є mapping-контролерами.
+
+**Commit EQ-05:** записується після коміту.
+
+## 15. Наступні кроки
+
+1. **#525–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

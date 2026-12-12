@@ -20,6 +20,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -165,6 +166,34 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBadRequest(BadRequestException ex) {
         return ResponseEntity.badRequest().body(
                 new ErrorResponse(ErrorCode.BAD_REQUEST, ex.getMessage(), correlationId()));
+    }
+
+    /**
+     * Equipment command adapters may raise {@link ResponseStatusException} for
+     * expected 400/401/403/404/409/422 outcomes. Map them to the canonical
+     * error envelope instead of the generic 500 catch-all; a real 5xx stays
+     * detail-free.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null || status.is5xxServerError()) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+                    new ErrorResponse(ErrorCode.INTERNAL_ERROR,
+                            "An internal error occurred.", correlationId()));
+        }
+        String code = switch (status) {
+            case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
+            case FORBIDDEN -> ErrorCode.FORBIDDEN;
+            case NOT_FOUND -> ErrorCode.NOT_FOUND;
+            case CONFLICT -> ErrorCode.VERSION_CONFLICT;
+            case UNPROCESSABLE_CONTENT -> ErrorCode.BUSINESS_RULE;
+            default -> ErrorCode.BAD_REQUEST;
+        };
+        String message = ex.getReason() == null || ex.getReason().isBlank()
+                ? status.getReasonPhrase() : ex.getReason();
+        return ResponseEntity.status(status).body(
+                new ErrorResponse(code, message, correlationId()));
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
