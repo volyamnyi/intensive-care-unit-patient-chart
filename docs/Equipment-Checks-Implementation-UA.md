@@ -528,7 +528,7 @@
 - `GET` не повертає `auditor1`/GUEST; `MODULE_ADMIN_ACCESS` не дає доступу до access API (лише `ADMINISTRATOR`).
 - Action/route coverage для equipment зберігається в окремих ON-файлах, щоб OFF-реєстри залишалися точними.
 
-**Commit EQ-06:** записується після коміту.
+**Commit EQ-06:** `4c1f98cd` — `feat: add admin personal equipment access management` (`Refs #525`).
 
 ## 16. Наступні кроки
 
