@@ -5,17 +5,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.superhumans.dto.EpisodeCreateRequest;
 import com.superhumans.dto.PermissionMatrixResponse;
 import com.superhumans.dto.RolePermissionUpdateRequest;
+import com.superhumans.equipment.EquipmentProvenance;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Integration coverage for the dynamic RBAC matrix exposed to the admin UI.
@@ -30,6 +38,10 @@ import org.springframework.http.ResponseEntity;
 class AdminPermissionsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String EPISODE_CREATE = "EPISODE_CREATE";
+
+    @Autowired
+    @Qualifier("coreDataSource")
+    private DataSource coreDataSource;
 
     @Test
     @Order(1)
@@ -159,6 +171,46 @@ class AdminPermissionsIntegrationTest extends AbstractIntegrationTest {
         changeRolePermission("AUDITOR", "MODULE_ICU_ACCESS", false);
         var after = episodesAsAuditor();
         assertThat(after.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void personalEquipmentLevelsArePerUserAndIndependent() {
+        Assumptions.assumeTrue(EquipmentProvenance.current().enabled(),
+                "equipment feature is OFF outside the target branch");
+        String doctor1 = getDoctorToken();
+        String doctor2 = loginAs("doctor2", "doctor123");
+        Long doctor2Id = loginUserId("doctor2", "doctor123");
+        assertThat(doctorUserId).isNotNull();
+        assertThat(doctor2Id).isNotNull();
+
+        JdbcTemplate jdbc = new JdbcTemplate(coreDataSource);
+        try {
+            jdbc.update("UPDATE users SET equipment_access='MANAGER', equipment_access_revision=0 WHERE id=?",
+                    doctorUserId);
+            jdbc.update("UPDATE users SET equipment_access='WORKER', equipment_access_revision=0 WHERE id=?",
+                    doctor2Id);
+
+            assertThat(myPermissions(doctor1)).contains(
+                    "EQUIPMENT_CHECK", "EQUIPMENT_HISTORY", "EQUIPMENT_MANAGE", "EQUIPMENT_CORRECT");
+            assertThat(myPermissions(doctor2)).contains("EQUIPMENT_CHECK")
+                    .doesNotContain("EQUIPMENT_HISTORY", "EQUIPMENT_MANAGE", "EQUIPMENT_CORRECT");
+
+            jdbc.update("UPDATE users SET equipment_access='NONE' WHERE id=?", doctorUserId);
+
+            assertThat(myPermissions(doctor1)).doesNotContain("EQUIPMENT_CHECK",
+                    "EQUIPMENT_HISTORY", "EQUIPMENT_MANAGE", "EQUIPMENT_CORRECT");
+            assertThat(myPermissions(doctor2)).contains("EQUIPMENT_CHECK");
+        } finally {
+            jdbc.update("UPDATE users SET equipment_access='NONE', equipment_access_revision=0 WHERE id IN (?,?)",
+                    doctorUserId, doctor2Id);
+        }
+    }
+
+    private Set<String> myPermissions(String token) {
+        var res = restTemplate.exchange("/api/users/me/permissions", HttpMethod.GET,
+                authGet(token), String[].class);
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return Set.copyOf(Arrays.asList(res.getBody() == null ? new String[0] : res.getBody()));
     }
 
     private ResponseEntity<PermissionMatrixResponse> exchangeMatrix() {

@@ -7,8 +7,11 @@ import com.superhumans.audit.AuditActorResolver;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.AuditEventRecorder;
 import com.superhumans.entity.core.Permission;
+import com.superhumans.entity.core.PermissionCodes;
 import com.superhumans.entity.core.RolePermission;
 import com.superhumans.entity.core.UserRole;
+import com.superhumans.equipment.EquipmentFeatureGate;
+import com.superhumans.exception.BadRequestException;
 import com.superhumans.repository.core.PermissionRepository;
 import com.superhumans.repository.core.RolePermissionRepository;
 import java.util.ArrayList;
@@ -47,47 +50,149 @@ public class PermissionService {
     private final RolePermissionRepository rolePermissionRepository;
     private final AuditService auditService;
     private final AuditEventRecorder auditEventRecorder;
+    private final EquipmentFeatureGate equipmentGate;
+
+    /**
+     * Roles allowed to reach the equipment URL ceiling. Mirrors
+     * {@code ClinicalSecurityRules.CLINICAL_ROLES}: AUDITOR and GUEST are
+     * deliberately outside it. Personal access supplements these roles only.
+     */
+    private static final Set<UserRole> EQUIPMENT_ROLES = Set.of(
+            UserRole.DOCTOR, UserRole.NURSE, UserRole.HEAD_OF_DEPARTMENT, UserRole.ADMINISTRATOR,
+            UserRole.ADJACENT_SPECIALIST, UserRole.PROSTHETIST, UserRole.PROSTHETICS_ADMINISTRATOR);
+
+    public static boolean isEquipmentEligible(UserRole role) {
+        return role != null && EQUIPMENT_ROLES.contains(role);
+    }
 
     private volatile Map<UserRole, Set<String>> grantsCache;
 
-    /** Whether the current authenticated user's role holds the permission. */
+    /**
+     * Whether the current user holds the permission. Role grants are checked
+     * first; equipment codes additionally consult the personal access level of
+     * the actual authenticated user (never the synthetic system id 0).
+     */
     public boolean has(String permissionCode) {
-        UserRole role = currentRole();
-        return role != null && hasForRole(role, permissionCode);
+        return hasAny(permissionCode);
     }
 
-    /** Whether the current authenticated user's role holds any of the permissions. */
+    /** Whether the current user holds any of the permissions. */
     public boolean hasAny(String... permissionCodes) {
         UserRole role = currentRole();
         if (role == null) {
             return false;
         }
+        boolean equipmentRequested = false;
         for (String code : permissionCodes) {
             if (hasForRole(role, code)) {
+                return true;
+            }
+            equipmentRequested |= PermissionCodes.isEquipment(code);
+        }
+        if (!equipmentRequested || !equipmentGate.enabled() || !isEquipmentEligible(role)) {
+            return false;
+        }
+        // The administrator role owns every operation of an enabled feature;
+        // keep has/hasAny consistent with the role-gated controllers.
+        if (role == UserRole.ADMINISTRATOR) {
+            return true;
+        }
+        Long userId = currentUserIdOrNull();
+        if (userId == null || userId <= 0) {
+            return false;
+        }
+        Set<String> personal = equipmentPermissions(userId);
+        for (String code : permissionCodes) {
+            if (personal.contains(code)) {
                 return true;
             }
         }
         return false;
     }
 
-    /** Whether the given role holds the permission (runtime matrix). */
+    /**
+     * Whether the given role holds the permission in the runtime matrix.
+     * Equipment grants left over from a previous ON build are ignored when the
+     * provenance gate is OFF, even if the rows still exist in the database.
+     */
     public boolean hasForRole(UserRole role, String permissionCode) {
+        if (!equipmentGate.enabled() && PermissionCodes.isEquipment(permissionCode)) {
+            return false;
+        }
         return grants().getOrDefault(role, Collections.emptySet()).contains(permissionCode);
     }
 
-    /** Effective permission codes of the given role. */
+    /** Effective permission codes of the given role (strictly the matrix). */
     public Set<String> permissionsFor(UserRole role) {
-        return new HashSet<>(grants().getOrDefault(role, Collections.emptySet()));
+        Set<String> effective = new HashSet<>(grants().getOrDefault(role, Collections.emptySet()));
+        if (!equipmentGate.enabled()) {
+            effective.removeIf(PermissionCodes::isEquipment);
+        }
+        return effective;
+    }
+
+    /**
+     * Effective permissions of a concrete user: the role matrix plus the
+     * personal equipment level. Personal grants are added to a new set and are
+     * never cached on the role.
+     */
+    public Set<String> permissionsForUser(UserRole role, long userId) {
+        Set<String> permissions = permissionsFor(role);
+        if (!isEquipmentEligible(role) || !equipmentGate.enabled() || userId <= 0) {
+            return permissions;
+        }
+        if (role == UserRole.ADMINISTRATOR) {
+            permissions.addAll(PermissionCodes.equipmentCodes());
+            return permissions;
+        }
+        permissions.addAll(equipmentPermissions(userId));
+        return permissions;
+    }
+
+    private Set<String> equipmentPermissions(long userId) {
+        if (!equipmentGate.enabled() || userId <= 0) {
+            return Set.of();
+        }
+        String level = permissionRepository.equipmentAccess(userId).orElse(null);
+        if ("MANAGER".equals(level)) {
+            return PermissionCodes.equipmentCodes();
+        }
+        if ("WORKER".equals(level)) {
+            return Set.of(PermissionCodes.EQUIPMENT_CHECK);
+        }
+        return Set.of();
+    }
+
+    private Long currentUserIdOrNull() {
+        return com.superhumans.util.AuthUsers.idOrNull(
+                SecurityContextHolder.getContext().getAuthentication());
     }
 
     /** Full role-permission matrix (unmodifiable view). */
     public Map<UserRole, Set<String>> matrix() {
-        return Collections.unmodifiableMap(grants());
+        Map<UserRole, Set<String>> source = grants();
+        if (equipmentGate.enabled()) {
+            return Collections.unmodifiableMap(source);
+        }
+        Map<UserRole, Set<String>> filtered = new EnumMap<>(UserRole.class);
+        source.forEach((role, codes) -> {
+            Set<String> copy = new HashSet<>(codes);
+            copy.removeIf(PermissionCodes::isEquipment);
+            if (!copy.isEmpty()) {
+                filtered.put(role, copy);
+            }
+        });
+        return Collections.unmodifiableMap(filtered);
     }
 
-    /** Definitions of the permission catalog, ordered as declared. */
+    /** Definitions of the active permission catalog, ordered as declared. */
     public List<PermissionCatalog.Def> catalog() {
-        return PermissionCatalog.definitions();
+        if (equipmentGate.enabled()) {
+            return PermissionCatalog.definitions();
+        }
+        return PermissionCatalog.definitions().stream()
+                .filter(def -> !PermissionCodes.isEquipment(def.code()))
+                .toList();
     }
 
     /**
@@ -96,6 +201,9 @@ public class PermissionService {
      */
     @Transactional
     public void setRolePermission(UserRole role, String permissionCode, boolean granted) {
+        if (granted && !equipmentGate.enabled() && PermissionCodes.isEquipment(permissionCode)) {
+            throw new BadRequestException("Права обладнання недоступні поза цільовою гілкою");
+        }
         boolean currentlyGranted = hasForRole(role, permissionCode);
         if (granted == currentlyGranted) {
             return;
@@ -180,7 +288,7 @@ public class PermissionService {
 
     private void seedIfEmpty() {
         if (permissionRepository.count() == 0) {
-            List<Permission> definitions = PermissionCatalog.definitions().stream()
+            List<Permission> definitions = catalog().stream()
                     .map(d -> Permission.builder()
                             .code(d.code())
                             .label(d.label())

@@ -37,7 +37,8 @@ public class UserController {
     @GetMapping("/me/permissions")
     public ResponseEntity<Set<String>> getMyPermissions(Authentication auth) {
         return userService.findByLogin(auth.getName())
-                .map(user -> ResponseEntity.ok(permissionService.permissionsFor(user.getRole())))
+                .map(user -> ResponseEntity.ok(
+                        permissionService.permissionsForUser(user.getRole(), user.getId())))
                 .orElse(ResponseEntity.notFound().build());
     }
 

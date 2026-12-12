@@ -17,7 +17,7 @@ import com.superhumans.exception.BadRequestException;
 import com.superhumans.mapper.UserMapper;
 import com.superhumans.service.AuditService;
 import com.superhumans.service.LegacyAuditBackfillService;
-import com.superhumans.service.PermissionCatalog;
+
 import com.superhumans.service.PermissionService;
 import com.superhumans.service.UserService;
 import jakarta.validation.Valid;
@@ -178,7 +178,8 @@ UserRole role = userService.parseRole(request.getRole());
 if (role == UserRole.GUEST) {
 throw new BadRequestException("Роль GUEST не може мати прав - це нульовий стан онбордингу");
 }
-if (!PermissionCatalog.allCodes().contains(request.getPermissionCode())) {
+if (permissionService.catalog().stream()
+                .noneMatch(def -> def.code().equals(request.getPermissionCode()))) {
 throw new BadRequestException("Невідомий код права: " + request.getPermissionCode());
 }
 permissionService.setRolePermission(

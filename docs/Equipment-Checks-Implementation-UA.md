@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; EQ-03 (10 міграцій) виконано. Код Java/TSX модуля ще не перенесено; файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
+**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; EQ-03 (10 міграцій) виконано; EQ-04 (права, рівні, URL-ceiling) виконано. Код Java/TSX модуля ще не перенесено; файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -156,7 +156,7 @@
 |---|---|---|---|
 | D1 | `023-equipment-checks.sql` містить реальний довідник: 9 приміщень і 89 позицій обладнання з реальними назвами | Раніше епік забороняв копії реальних довідників; **рішенням власника 2026-12-12 заборону знято**, довідник дозволено використовувати як надано | #522; переносити `023` без знеособлення, не публікувати довідник окремим записом у GitHub |
 | D2 | `023`–`032` не мають rollback-блоків | Проєктний runbook вимагає зворотного шляху для міграцій | #522; додати rollback або явно зафіксувати forward-only рішення |
-| D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; ADMINISTRATOR не входить до `CLINICAL_ROLES`, а окремих правил для `/api/equipment-checks/**` немає | Адміністратор (і частина персоналу) отримає 403 на URL-рівні до `@PreAuthorize` | #523; додати явні правила для equipment-маршрутів, не послаблюючи інші |
+| D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; **ADMINISTRATOR входить** до `CLINICAL_ROLES`, AUDITOR/GUEST — ні; окремого equipment-правила немає | URL-ceiling уже пропускає адміністратора й усі робочі ролі; AUDITOR/GUEST лишаються заблокованими | #523: перевірено; окреме правило не потрібне, персональний доступ додатково обмежений `EQUIPMENT_ROLES` |
 | D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524 |
 | D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
 | D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
@@ -190,9 +190,9 @@
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
 | 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520 PASS; #521 PASS (provenance-гейт); перенесення `module/` — planned |
-| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | `planned` |
+| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) PASS; #525/#527 planned |
 | 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528/#529/#538 planned |
-| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | `planned` |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | #523 PASS (права/рівні); #525/#527/#529/#538 planned |
 | 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
 | 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
 | 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | `planned` |
@@ -236,11 +236,11 @@
 | 31 | `module/.../equipment-print.css` | `frontend/src/pages/equipment-print.css` | #529 | Друк | `planned` | print layout | print E2E | — | — |
 | 32 | `module/.../print-contacts.png` | `frontend/src/assets/equipment/print-contacts.png` | #529 | Контакти у бланку | `planned` | asset | image render | — | — |
 | 33 | `module/.../print-heading.png` | `frontend/src/assets/equipment/print-heading.png` | #529 | Шапка бланка | `planned` | asset | image render | — | — |
-| 34 | `shared/.../UserController.java` | same | #523 | Персональні права в `/me/permissions` | `existing; delta planned` | `permissionsForUser` | #523 | — | — |
-| 35 | `shared/.../PermissionRepository.java` | same | #523 | Запит `equipment_access` | `existing; delta planned` | +query | #523 | — | — |
-| 36 | `shared/.../PermissionCatalog.java` | same | #523 | 4 нові коди | `existing; delta planned` | 36→40 | #523 | D5, D6 | — |
-| 37 | `shared/.../PermissionService.java` | same | #523/#525 | Персональні права | `existing; delta planned` | `hasAny`/`permissionsForUser` | #523 | — | — |
-| 38 | `shared/.../db.changelog-master-core.yaml` | same | #522 | 10 include | `existing; delta planned` | +10 includes | #522 | — | — |
+| 34 | `shared/.../UserController.java` | same | #523 | Персональні права в `/me/permissions` | `changed` | `permissionsForUser(role,id)` | #523 unit + integration | — | EQ-04 |
+| 35 | `shared/.../PermissionRepository.java` | same | #523 | Запит `equipment_access` | `changed` | Optional query for active user | #523 unit + integration | — | EQ-04 |
+| 36 | `shared/.../PermissionCatalog.java` | same | #523 | 4 нові коди | `changed` | 36→40, 6 категорій; без default grants | #523 unit + integration | D5 resolved (`PermissionCodes`); D6 preserved order | EQ-04 |
+| 37 | `shared/.../PermissionService.java` | same | #523/#525 | Персональні права | `changed` | `has`/`hasAny`/`permissionsForUser`; gate-aware; no role cache | #523 unit + integration | — | EQ-04 |
+| 38 | `shared/.../db.changelog-master-core.yaml` | same | #522 | 10 include | `implemented in ON root` | base master unchanged; equipment root includes 023–032 | #522 DB verification | deviation: separate ON root instead of editing base | EQ-03 |
 | 39 | `shared/frontend/src/App.tsx` | same | #527 | Маршрут модуля | `existing; delta planned` | +route | #527 | — | — |
 | 40 | `shared/frontend/src/pages/AppSelectorPage.tsx` | same | #527 | Картка модуля | `existing; delta planned` | +card | #527 | — | — |
 | 41 | `shared/frontend/src/pages/admin/AdminPage.tsx` | same | #525 | Вкладка доступу | `existing; delta planned` | +tab | #525 | — | — |
@@ -309,7 +309,7 @@
 
 **Commit:** `14908534` — реєстр EQ-01; `06ac9b81` — SHA і знеособлений підсумок; `d3230052` — рішення власника 2026-12-12 (реальний довідник, branch-only, merge-only-on-instruction). Код модуля в цих комітах відсутній.
 
-**Знеособлений підсумок для епіка #519:** локальну гілку й HEAD перевірено; архів збігається за SHA-256; інвентар 41/41; baseline `mvn compile`, `npm ci`, lint, tsc і build успішні; виявлено 11 розбіжностей; D1 (реальний довідник) вирішено власником — довідник дозволено; відсутні rollback, URL-правило для ADMINISTRATOR, Audit v2, канонічні `PermissionCodes` та ін. залишаються для наступних задач; жодного коду не перенесено; `main` не змінюється без явної вказівки власника.
+**Знеособлений підсумок для епіка #519:** локальну гілку й HEAD перевірено; архів збігається за SHA-256; інвентар 41/41; baseline `mvn compile`, `npm ci`, lint, tsc і build успішні; виявлено 11 розбіжностей; D1 (реальний довідник) вирішено власником — довідник дозволено; D3 знято — URL-ceiling уже включає ADMINISTRATOR і не включає AUDITOR/GUEST; відсутні rollback, Audit v2 та інші пункти залишаються для наступних задач; `main` не змінюється без явної вказівки власника.
 
 ## 11. EQ-02 (#521) — ізоляція за точним ref
 
@@ -408,8 +408,52 @@
 
 **Commit EQ-03:** `06067aea` — `feat: add equipment core migrations behind the branch gate` (`Refs #522`).
 
-## 13. Наступні кроки
+## 13. EQ-04 (#523) — права, рівні працівників і URL-обмеження
 
-1. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
-2. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
-3. **#525–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS. Персональний рівень доповнює рольову матрицю, не змінює її; OFF приховує й відхиляє equipment-коди навіть за наявності старих рядків.
+
+### Зміни
+
+- `PermissionCodes` — чотири канонічні `EQUIPMENT_*` і `isEquipment/equipmentCodes`.
+- `PermissionCatalog` — 4 `Def` у категорії «Обладнання» (36→**40** кодів, 5→**6** категорій); у `defaultMatrix` жодного гранта не додано; порядок наявних категорій збережено (Обладнання — остання).
+- `PermissionRepository` — `Optional<String> equipmentAccess(long id)` з `is_deleted IS NOT TRUE`; OFF не читає колонку.
+- `PermissionService` — `has`/`hasAny` враховують рольові гранти + персональний рівень; `permissionsForUser(role,id)` додає персональні права в нову множину; `hasForRole`/`permissionsFor`/`matrix` зберігають рольову семантику; OFF фільтрує equipment-коди; `setRolePermission` відхиляє grant equipment-коду за OFF; `seedIfEmpty` сіє лише активний каталог.
+- `UserController` — `/me/permissions` передає роль та фактичний ID; `AdminController` валідовує код за активним каталогом.
+- `PermissionServiceTest` 25/25, `UserControllerTest` 2/2, `AdminPermissionsIntegrationTest` **10/10** на scratch PostgreSQL (включно з двома DOCTOR-користувачами).
+
+### Матриця фактичної поведінки
+
+| Стан | Рольові гранти | Персональні | `/me/permissions` |
+|---|---|---|---|
+| `NONE` | збережені | — | лише рольові |
+| `WORKER` | збережені | `EQUIPMENT_CHECK` | рольові + CHECK |
+| `MANAGER` | збережені | CHECK/HISTORY/MANAGE/CORRECT | рольові + всі 4 |
+| `ADMINISTRATOR` | збережені | не потрібні | рольові + всі 4 (runtime, без grant-рядків) |
+| `GUEST`, soft-deleted, без автентифікації | — | — | без equipment |
+| `AUDITOR` | збережені | не застосовуються | без equipment (поза `EQUIPMENT_ROLES`/URL-ceiling) |
+| OFF | equipment-гранти ігноруються | не читаються | без equipment; каталог 36 |
+
+- **Два працівники однієї ролі:** у `AdminPermissionsIntegrationTest` doctor1=MANAGER, doctor2=WORKER; перший бачить 4 коди, другий — лише CHECK. Після `MANAGER→NONE` перший бачить лише рольову матрицю, другий не змінюється. Персональні права не кешуються на ролі.
+- **URL-ceiling:** фінальний `/api/**` = `CLINICAL_ROLES` (DOCTOR, NURSE, HEAD_OF_DEPARTMENT, ADMINISTRATOR, ADJACENT_SPECIALIST, PROSTHETIST, PROSTHETICS_ADMINISTRATOR); AUDITOR/GUEST не входять. `ADMINISTRATOR` уже входить, тому окреме equipment-правило не потрібне; `MODULE_ADMIN_ACCESS` не дає персональних призначень.
+- **OFF без нових колонок:** `EquipmentProvenance` OFF → `hasForRole`/`permissionsFor` не повертають equipment; `permissionsForUser`/`hasAny` не викликають `equipmentAccess`; каталог 36. У `PermissionServiceTest` це перевірено `verify(... never())`.
+
+### Команди
+
+- `mvn -pl common test` — **293/0** (17 LDAP-gated skips).
+- `mvn -pl icu-chart -am test-compile -DskipTests` — BUILD SUCCESS.
+- `mvn -pl icu-chart -am test -Pintegration-test -Dtest=AdminPermissionsIntegrationTest` на scratch PostgreSQL — **10/10** (0 skips; gate ON).
+- `docs/Access-Matrix.md` — 224 endpoints без змін; source count не змінився (лише редаговані файли).
+
+### Відхилення
+
+- `EQUIPMENT_ROLES` дублює `CLINICAL_ROLES` у `PermissionService` (модуль common не може імпортувати package-private `ClinicalSecurityRules`); склад звірено тестом.
+- `PERMISSION` definitions on a fresh DB: SQL 003/005/…/028 already seed 40 rows; Java `seedIfEmpty` is a fallback and now filters by gate.
+- Admin `/me/permissions` includes all four equipment codes at runtime (explicit decision, no `defaultMatrix` grant); `hasForRole` remains strict matrix semantics as required.
+- Повний URL-E2E для equipment-контролерів буде після #525–#527; зараз перевірено unit/integration рівень.
+
+**Commit EQ-04:** записується після коміту.
+
+## 14. Наступні кроки
+
+1. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
+2. **#525–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
