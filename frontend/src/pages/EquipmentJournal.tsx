@@ -1,0 +1,239 @@
+import { useEffect, useMemo, useState } from 'react';
+import client from '../api/client';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  EquipmentSheetError,
+  groupJournal,
+  parseHistoryResponse,
+  selectedSheet,
+  type EquipmentCheckKind,
+  type EquipmentSheet,
+} from '../equipment/checkSheet';
+import './equipment-checks.css';
+
+type Failure = '' | 'load' | 'format';
+
+function todayKyiv(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+}
+
+function kindLabel(kind: EquipmentCheckKind): string {
+  return kind === 'weekly' ? 'Планова' : 'Позапланова';
+}
+
+/**
+ * Journal for #528. The selected sheet is identified by UUID and revision is
+ * exposed in the DOM (`data-check-id`, `data-revision`) so the print (#529) and
+ * correction (#530) flows can reuse the same selection without re-parsing.
+ */
+export default function EquipmentJournal() {
+  const [from, setFrom] = useState(todayKyiv);
+  const [to, setTo] = useState(todayKyiv);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [sheets, setSheets] = useState<EquipmentSheet[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<Failure>('');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const invalid = !from || !to || from > to;
+
+  // Changing the period resets the room selection, as required by #528.
+  useEffect(() => {
+    setExpanded(null);
+    setSelectedId(null);
+  }, [from, to]);
+
+  useEffect(() => {
+    if (invalid) {
+      setSheets([]);
+      setFailure('');
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setFailure('');
+      try {
+        const response = await client.get('/equipment-checks', { params: { from, to } });
+        if (!active) return;
+        try {
+          setSheets(parseHistoryResponse(response.data));
+        } catch (error) {
+          if (error instanceof EquipmentSheetError) {
+            setSheets([]);
+            setFailure('format');
+            return;
+          }
+          throw error;
+        }
+      } catch (error) {
+        if (active && error instanceof EquipmentSheetError) {
+          setSheets([]);
+          setFailure('format');
+        } else if (active) {
+          setSheets([]);
+          setFailure('load');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [from, invalid, reloadToken, to]);
+
+  const groups = useMemo(() => groupJournal(sheets), [sheets]);
+
+  return (
+    <section aria-labelledby="equipment-journal-title">
+      <h2 id="equipment-journal-title">Журнал перевірок</h2>
+      <div className="eq-filters">
+        <label>
+          Від
+          <input
+            type="date"
+            value={from}
+            aria-invalid={invalid || undefined}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+        </label>
+        <label>
+          До
+          <input
+            type="date"
+            value={to}
+            min={from}
+            aria-invalid={invalid || undefined}
+            onChange={(event) => setTo(event.target.value)}
+          />
+        </label>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={loading || invalid}
+          onClick={() => setReloadToken((value) => value + 1)}
+        >
+          Оновити
+        </Button>
+      </div>
+
+      {invalid ? (
+        <p role="status">
+          Перевірте період: обидві дати обов’язкові, дата «Від» не може бути пізніше дати «До».
+        </p>
+      ) : loading ? (
+        <p role="status">Завантаження журналу…</p>
+      ) : failure ? (
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center gap-2">
+            {failure === 'format'
+              ? 'Отримано некоректні дані журналу.'
+              : 'Не вдалося завантажити журнал.'}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setReloadToken((value) => value + 1)}
+            >
+              Спробувати ще раз
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : groups.length === 0 ? (
+        <p>За обраний період перевірок немає.</p>
+      ) : (
+        groups.map((group, groupIndex) => {
+          const open = expanded === group.location;
+          const current = open ? selectedSheet(group.sheets, selectedId) : null;
+          const panelId = `equipment-journal-panel-${groupIndex}`;
+          return (
+            <section className="eq-journal-room" key={group.location}>
+              <button
+                className="eq-room-toggle"
+                type="button"
+                aria-expanded={open}
+                aria-controls={panelId}
+                onClick={() => {
+                  setExpanded(open ? null : group.location);
+                  setSelectedId(null);
+                }}
+              >
+                <strong>{group.location}</strong>
+                <span>
+                  Перевірок: {group.sheets.length}{' '}
+                  <b aria-hidden="true">{open ? '▴' : '▾'}</b>
+                </span>
+              </button>
+              {open && current && (
+                <div className="eq-room-content" id={panelId}>
+                  {group.sheets.length > 1 && (
+                    <label>
+                      Перевірка
+                      <select
+                        value={current.id}
+                        onChange={(event) => setSelectedId(event.target.value)}
+                      >
+                        {group.sheets.map((sheet) => (
+                          <option key={sheet.id} value={sheet.id}>
+                            {sheet.time} · {kindLabel(sheet.kind)} · {sheet.inspector}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <article
+                    aria-labelledby={`${panelId}-title`}
+                    data-check-id={current.id}
+                    data-revision={current.revision}
+                  >
+                    <small>Форма ЗП-СОП-14-14/05</small>
+                    <h2 id={`${panelId}-title`}>
+                      Чек-лист належного функціонування медичного обладнання
+                    </h2>
+                    <p>Відділення «Центр реабілітації» · {current.location}</p>
+                    <p>
+                      {current.time} · {kindLabel(current.kind)} перевірка
+                      {current.revision > 0 ? ` · Редакція ${current.revision}` : ''}
+                    </p>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>№</th>
+                          <th>Назва медичного обладнання</th>
+                          <th>Так</th>
+                          <th>Ні</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {current.items.map((item, index) => (
+                          <tr key={item.id}>
+                            <td>{index + 1}</td>
+                            <td>
+                              {item.name}
+                              {item.note && <div className="eq-history-note">{item.note}</div>}
+                            </td>
+                            <td>{item.ok ? '✓' : ''}</td>
+                            <td>{item.ok ? '' : '✓'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="eq-signature">
+                      <span>Перевірку здійснив/ла: {current.inspector}</span>
+                      <span>Підпис ______________</span>
+                    </p>
+                  </article>
+                </div>
+              )}
+            </section>
+          );
+        })
+      )}
+    </section>
+  );
+}

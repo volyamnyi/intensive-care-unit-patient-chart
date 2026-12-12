@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **228**
+Endpoint count (code): **229**
 
 ## URL rules (first match wins)
 
@@ -62,7 +62,7 @@ Endpoint count (code): **228**
 
 | Module | Java sources | Endpoints |
 |---|---|---|
-| `common` | 192 | 28 |
+| `common` | 192 | 29 |
 | `icu-chart` | 88 | 54 |
 | `medication-sheet` | 73 | 32 |
 | `prosthesis-manufacturing` | 120 | 52 |
@@ -130,6 +130,7 @@ Endpoint count (code): **228**
 | `icu-chart` | `EpisodeController` | PUT | `/api/episodes/{id}/archive` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('EPISODE_CREATE')` | - |
 | `icu-chart` | `EpisodeController` | GET | `/api/episodes/{id}/clinical-days` | `spEl(ICU_READ_SPEL)` | `-` | - |
 | `icu-chart` | `EpisodeController` | POST | `/api/episodes/{id}/close` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('EPISODE_CREATE')` | - |
+| `common` | `EquipmentCheckController` | GET | `/api/equipment-checks` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_HISTORY')` | - |
 | `common` | `EquipmentCheckController` | POST | `/api/equipment-checks` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.hasAny('EQUIPMENT_CHECK','EQUIPMENT_HISTORY')` | - |
 | `common` | `EquipmentAccessController` | GET | `/api/equipment-checks/access` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR')` | - |
 | `common` | `EquipmentAccessController` | PUT | `/api/equipment-checks/access/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR')` | - |
@@ -303,4 +304,4 @@ Endpoint count (code): **228**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **228** (with an ownership check: **41**).
+Endpoints: **229** (with an ownership check: **41**).

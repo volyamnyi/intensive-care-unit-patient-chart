@@ -7,6 +7,7 @@ import { useAuth } from '../services/AuthContext';
 import { equipmentCapabilities } from '../equipment/access';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import EquipmentJournal from './EquipmentJournal';
 import './equipment-checks.css';
 
 type CatalogItem = { room: number; location: string; id: number; name: string };
@@ -20,6 +21,7 @@ function newCheckId(): string {
 export default function EquipmentChecks() {
   const { hasRole, hasPermission } = useAuth();
   const access = equipmentCapabilities(hasRole, hasPermission);
+  const [tab, setTab] = useState<'check' | 'history'>(() => (access.canCheck ? 'check' : 'history'));
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(access.canCheck);
   const [error, setError] = useState('');
@@ -57,8 +59,29 @@ export default function EquipmentChecks() {
   useEffect(() => {
     if (access.canCheck) {
       void loadCatalog(false);
+      return;
     }
+    setCatalog([]);
+    setLoading(false);
+    setError('');
+    setRoom(0);
+    setAnswers({});
+    setNotes({});
+    setStatus('');
+    setRetry(false);
   }, [access.canCheck, loadCatalog]);
+
+  // A runtime permission change (user switch in AuthContext) removes the tab
+  // that is no longer allowed and keeps the remaining one usable.
+  useEffect(() => {
+    if (!access.canCheck && access.canHistory) {
+      setTab('history');
+    } else if (access.canCheck && !access.canHistory) {
+      setTab('check');
+    } else if (!access.canCheck && !access.canHistory) {
+      setTab('check');
+    }
+  }, [access.canCheck, access.canHistory]);
 
   const rooms = new Map<number, string>();
   for (const item of catalog) rooms.set(item.room, item.location);
@@ -137,10 +160,31 @@ export default function EquipmentChecks() {
           <Link to="/select">← До вибору додатка</Link>
         </div>
         <h1>Перевірка обладнання</h1>
-        {access.visible && (
+        {access.visible && (access.canCheck || access.canHistory) && (
           <nav aria-label="Розділи обладнання">
             {access.canCheck && (
-              <button type="button" aria-pressed="true">Нова перевірка</button>
+              <button
+                type="button"
+                aria-pressed={tab === 'check'}
+                onClick={() => {
+                  setTab('check');
+                  setStatus('');
+                }}
+              >
+                Нова перевірка
+              </button>
+            )}
+            {access.canHistory && (
+              <button
+                type="button"
+                aria-pressed={tab === 'history'}
+                onClick={() => {
+                  setTab('history');
+                  setStatus('');
+                }}
+              >
+                Журнал перевірок
+              </button>
             )}
           </nav>
         )}
@@ -152,16 +196,18 @@ export default function EquipmentChecks() {
         </Alert>
       )}
 
-      {access.visible && !access.canCheck && (
+      {access.visible && !access.canCheck && !access.canHistory && (
         <Alert variant="warning">
           <AlertDescription>
-            Ваш доступ не включає заповнення чек-листів. Керування обладнанням, журнал,
-            звіт і графік підключаються окремими оновленнями модуля.
+            Ваш доступ не включає перевірку чи журнал. Керування обладнанням, звіт і
+            графік підключаються окремими оновленнями модуля.
           </AlertDescription>
         </Alert>
       )}
 
-      {access.canCheck && (
+      {tab === 'history' && access.canHistory && <EquipmentJournal />}
+
+      {tab === 'check' && access.canCheck && (
         <section aria-labelledby="equipment-check-title">
           <h2 id="equipment-check-title">Нова перевірка</h2>
           {loading ? (

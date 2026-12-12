@@ -19,7 +19,7 @@ class AuditActionCatalogTest {
 
     @Test
     void catalog_containsAllAtomicModuleActions() {
-        int equipmentActions = EquipmentProvenance.current().enabled() ? 2 : 0;
+        int equipmentActions = EquipmentProvenance.current().enabled() ? 3 : 0;
         assertThat(AuditActionCatalog.definitions()).hasSize(160 + equipmentActions);
         assertThat(AuditActionCatalog.forModule("platform")).hasSize(20 + equipmentActions);
         assertThat(AuditActionCatalog.forModule("icu")).hasSize(43);

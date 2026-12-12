@@ -123,8 +123,27 @@ describe('EquipmentChecks', () => {
   it('does not request the catalog for a MANAGE-only user', async () => {
     authState.permissions = ['EQUIPMENT_MANAGE'];
     renderPage();
-    expect(screen.getByText(/Ваш доступ не включає заповнення чек-листів/)).toBeInTheDocument();
+    expect(screen.getByText(/Ваш доступ не включає перевірку чи журнал/)).toBeInTheDocument();
     expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('opens the journal only when HISTORY is granted, not for CHECK alone', async () => {
+    authState.permissions = ['EQUIPMENT_CHECK'];
+    const checkOnly = renderPage();
+    expect(screen.queryByRole('button', { name: 'Журнал перевірок' })).not.toBeInTheDocument();
+    checkOnly.unmount();
+
+    authState.permissions = ['EQUIPMENT_HISTORY'];
+    mockGet.mockImplementation((path: string) =>
+      path === '/equipment-checks' ? response([]) : response(catalog));
+    renderPage();
+    const journal = screen.getByRole('button', { name: 'Журнал перевірок' });
+    await userEvent.click(journal);
+
+    expect(await screen.findByText('За обраний період перевірок немає.')).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith('/equipment-checks', expect.objectContaining({
+      params: expect.objectContaining({ from: expect.any(String), to: expect.any(String) }),
+    }));
   });
 
   it('shows the empty catalog state without a save action', async () => {

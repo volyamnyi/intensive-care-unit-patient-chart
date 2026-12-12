@@ -5,6 +5,7 @@ import com.superhumans.audit.AuditActionDefinition.EventClass;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.exception.BadRequestException;
 import tools.jackson.databind.JsonNode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,6 +39,10 @@ public class EquipmentCheckService {
                                int itemCount) {
     }
 
+    public record HistoryRow(UUID id, String location, String inspector, String kind, String time,
+                             int revision, String items) {
+    }
+
     private record Item(int id, String name) {
     }
 
@@ -61,6 +66,31 @@ public class EquipmentCheckService {
                 """, (row, number) -> new CatalogItem(
                 row.getInt("room"), row.getString("location"),
                 row.getInt("id"), row.getString("name")));
+    }
+
+    public List<HistoryRow> history(LocalDate from, LocalDate to) {
+        if (from == null || to == null) {
+            throw new BadRequestException("Потрібні обидві дати періоду");
+        }
+        if (to.isBefore(from)) {
+            throw new BadRequestException("Кінець періоду не може бути раніше початку");
+        }
+        return coreJdbc.query("""
+                SELECT id, room_name AS location, full_name AS inspector, kind,
+                    to_char(created_at AT TIME ZONE 'Europe/Kyiv', 'DD.MM.YYYY HH24:MI') AS time,
+                    revision, COALESCE(corrected_items, items)::text AS items
+                FROM equipment_check
+                WHERE created_at >= (?::date::timestamp AT TIME ZONE 'Europe/Kyiv')
+                  AND created_at < ((?::date + 1)::timestamp AT TIME ZONE 'Europe/Kyiv')
+                ORDER BY created_at DESC, id ASC
+                """, (row, number) -> new HistoryRow(
+                row.getObject("id", UUID.class),
+                row.getString("location"),
+                row.getString("inspector"),
+                row.getString("kind"),
+                row.getString("time"),
+                row.getInt("revision"),
+                row.getString("items")), from, to);
     }
 
     public void create(Submission submission, Long actorId) {

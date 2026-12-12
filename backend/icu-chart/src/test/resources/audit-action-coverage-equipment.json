@@ -21,6 +21,16 @@
         }
       ],
       "level": "emission"
+    },
+    {
+      "action": "platform.equipment.check.history.view",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentCheckIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
     }
   ]
 }

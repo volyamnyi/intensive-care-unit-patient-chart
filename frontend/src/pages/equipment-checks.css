@@ -71,6 +71,7 @@
 .eq-room-content {padding:12px 0;min-width:0}
 .eq-room-content select {display:block;max-width:100%;min-height:44px}
 .eq-room-content td {overflow-wrap:anywhere}
+.eq-signature {display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:16px}
 .eq-state-chart {margin:12px 0}
 .eq-state-bar {display:flex;width:100%;height:16px;border-radius:4px;overflow:hidden;margin:8px 0 4px}
 .eq-state-chart [data-state=true] {background:#237651}
