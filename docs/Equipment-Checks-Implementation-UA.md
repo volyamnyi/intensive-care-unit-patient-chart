@@ -451,7 +451,7 @@
 - Admin `/me/permissions` includes all four equipment codes at runtime (explicit decision, no `defaultMatrix` grant); `hasForRole` remains strict matrix semantics as required.
 - Повний URL-E2E для equipment-контролерів буде після #525–#527; зараз перевірено unit/integration рівень.
 
-**Commit EQ-04:** записується після коміту.
+**Commit EQ-04:** `b6f39fd8` — `feat: add equipment permissions and personal access levels` (`Refs #523`).
 
 ## 14. Наступні кроки
 
