@@ -1,0 +1,136 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import EquipmentChecks from '../../pages/EquipmentChecks';
+
+const mockGet = vi.fn();
+const mockPost = vi.fn();
+const authState = vi.hoisted(() => ({
+  permissions: ['EQUIPMENT_CHECK'],
+  admin: false,
+}));
+let uuidCounter = 0;
+
+vi.mock('../../api/client', () => ({
+  default: {
+    get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
+  },
+}));
+
+vi.mock('../../services/AuthContext', () => ({
+  useAuth: () => ({
+    hasRole: (role: string) => authState.admin && role === 'ADMINISTRATOR',
+    hasPermission: (permission: string) => authState.permissions.includes(permission),
+  }),
+}));
+
+const catalog = [
+  { room: 1, location: 'Кабінет 1', id: 101, name: 'Апарат ударно-хвильової терапії' },
+  { room: 1, location: 'Кабінет 1', id: 102, name: 'Кушетка медична' },
+  { room: 2, location: 'Кабінет 2', id: 201, name: 'Бігова доріжка' },
+];
+
+function renderPage() {
+  return render(<MemoryRouter><EquipmentChecks /></MemoryRouter>);
+}
+
+function response(data: unknown = catalog) {
+  return Promise.resolve({ data });
+}
+
+describe('EquipmentChecks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authState.permissions = ['EQUIPMENT_CHECK'];
+    authState.admin = false;
+    uuidCounter = 0;
+    vi.stubGlobal('crypto', {
+      randomUUID: () => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, '0')}`,
+    });
+    mockGet.mockImplementation(() => response());
+    mockPost.mockResolvedValue({ status: 204 });
+  });
+
+  it('fills a weekly checklist, adds a note, and sends the immutable snapshot', async () => {
+    renderPage();
+    expect(await screen.findByRole('option', { name: 'Кабінет 1' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Кабінет / зона'), '1');
+
+    expect(screen.getByText('Перевірено 0 із 2')).toBeInTheDocument();
+    const itemOne = screen.getByRole('radiogroup', { name: /Апарат ударно-хвильової терапії/ });
+    const itemTwo = screen.getByRole('radiogroup', { name: /Кушетка медична/ });
+    expect(within(itemOne).getByRole('radio', { name: /Так, справне/ })).not.toBeChecked();
+    expect(within(itemTwo).getByRole('radio', { name: /Ні, несправне/ })).not.toBeChecked();
+
+    await userEvent.click(within(itemOne).getByRole('radio', { name: /Так, справне/ }));
+    expect(screen.getByText('Перевірено 1 із 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Зберегти перевірку' })).toBeDisabled();
+
+    await userEvent.click(within(itemTwo).getByRole('radio', { name: /Ні, несправне/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Додати опис несправності/ }));
+    await userEvent.type(screen.getByLabelText('Опис несправності'), '  не тримає висоту  ');
+    expect(screen.getByRole('button', { name: 'Зберегти перевірку' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти перевірку' }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
+    expect(mockPost).toHaveBeenCalledWith('/equipment-checks', expect.objectContaining({
+      id: expect.stringMatching(/^00000000-0000-4000-8000-\d{12}$/),
+      room: 1,
+      kind: 'weekly',
+      answers: { 101: true, 102: false },
+      notes: { 102: 'не тримає висоту' },
+    }));
+    expect(await screen.findByText('Перевірку збережено.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Кабінет / зона')).toHaveValue('0');
+  });
+
+  it('keeps the entered data and the same UUID on a failed request, and blocks double submit', async () => {
+    let rejectPost: ((reason?: unknown) => void) | undefined;
+    mockPost.mockImplementation(() => new Promise((_resolve, reject) => { rejectPost = reject; }));
+    renderPage();
+    expect(await screen.findByRole('option', { name: 'Кабінет 1' })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('Кабінет / зона'), '1');
+    const goodRadios = screen.getAllByRole('radio', { name: /Так, справне/ });
+    const brokenRadios = screen.getAllByRole('radio', { name: /Ні, несправне/ });
+    await userEvent.click(goodRadios[0]);
+    await userEvent.click(brokenRadios[1]);
+
+    const save = screen.getByRole('button', { name: 'Зберегти перевірку' });
+    await userEvent.click(save);
+    await userEvent.click(save);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    const firstCall = mockPost.mock.calls[0][1];
+
+    rejectPost?.(new Error('network'));
+    await waitFor(() => expect(screen.getByText(/Результат збереження не підтверджено/)).toBeInTheDocument());
+    expect(screen.getByText(/Повтор попереднього збереження/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Повторити збереження' }));
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+    expect(mockPost.mock.calls[1][1]).toEqual(firstCall);
+  });
+
+  it('shows an error and retries the catalog load', async () => {
+    mockGet.mockRejectedValueOnce(new Error('down'));
+    renderPage();
+    expect(await screen.findByText('Не вдалося завантажити перелік обладнання.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще' }));
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('option', { name: 'Кабінет 1' })).toBeInTheDocument();
+  });
+
+  it('does not request the catalog for a MANAGE-only user', async () => {
+    authState.permissions = ['EQUIPMENT_MANAGE'];
+    renderPage();
+    expect(screen.getByText(/Ваш доступ не включає заповнення чек-листів/)).toBeInTheDocument();
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('shows the empty catalog state without a save action', async () => {
+    mockGet.mockResolvedValue({ data: [] });
+    renderPage();
+    expect(await screen.findByText(/Немає доступного активного обладнання/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Зберегти перевірку' })).not.toBeInTheDocument();
+  });
+});

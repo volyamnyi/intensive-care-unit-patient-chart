@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { ThemeModeProvider } from './styles/ThemeContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
@@ -28,6 +28,7 @@ import ProcessDetail from './pages/prosthetics/process/ProcessDetail';
 import ProcessHistoryPage from './pages/prosthetics/process/ProcessHistoryPage';
 import WizardScreen from './pages/prosthetics/process/WizardScreen';
 import DoneScreen from './pages/prosthetics/process/DoneScreen';
+import { EQUIPMENT_ENABLED } from './equipment/featureGate';
 import FailedScreen from './pages/prosthetics/process/FailedScreen';
 import { ProstheticsProvider } from './prosthetics/ProstheticsContext';
 import ShiftHandoverPage from './pages/shiftHandover/ShiftHandoverPage';
@@ -38,6 +39,12 @@ import ShiftHandoverPage from './pages/shiftHandover/ShiftHandoverPage';
 // entry to roles with no native sub-view (e.g. ADMINISTRATOR with
 // MODULE_ICU_ACCESS enters /icu/doctor); role-scoped sibling views stay
 // exclusive via excludeRoles (a DOCTOR cannot land on /icu/nurse).
+// Keep the equipment chunk out of an OFF bundle: the condition is a literal
+// replaced by Vite, so Rollup drops both the branch and the dynamic import.
+const EquipmentChecks = __EQUIPMENT_ENABLED__
+  ? lazy(() => import('./pages/EquipmentChecks'))
+  : null;
+
 const MODULE_ICU = 'MODULE_ICU_ACCESS';
 const MODULE_MEDICATION = 'MODULE_MEDICATION_ACCESS';
 const MODULE_PROSTHETICS = 'MODULE_PROSTHETICS_ACCESS';
@@ -129,6 +136,18 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginRoute />} />
+
+      <Route path="/equipment-checks" element={
+        EQUIPMENT_ENABLED ? (
+          <Guard roles={['ADMINISTRATOR']} permissions={['EQUIPMENT_CHECK', 'EQUIPMENT_HISTORY', 'EQUIPMENT_MANAGE']}>
+            <Suspense fallback={<div className="p-4 text-center">Завантаження…</div>}>
+              {EquipmentChecks && <EquipmentChecks />}
+            </Suspense>
+          </Guard>
+        ) : (
+          <Navigate to="/select" replace />
+        )
+      } />
 
       <Route element={<GlobalLayout />}>
         <Route path="/select" element={

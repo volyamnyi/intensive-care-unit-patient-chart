@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01–EQ-07 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок). Решта операцій модуля додається задачами #527–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
+**Статус цього кроку:** EQ-01–EQ-08 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма). Решта операцій модуля додається задачами #528–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -189,10 +189,10 @@
 
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
-| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520 PASS; #521 PASS (provenance-гейт); перенесення `module/` — planned |
+| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520/#521 PASS; frontend/backend інтеграція #525–#527 PASS; інші операції planned |
 | 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) + #525 (AdminPage) PASS; #527 planned |
 | 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528/#529/#538 planned |
-| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | #523 + #525 PASS (API/UI/audit); re-login manual + #527/#529/#538 planned |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | #523/#525/#527 PASS (API/UI/form/check); browser 360/768/1280 + re-login manual → #538 |
 | 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
 | 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
 | 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | `planned` |
@@ -222,7 +222,7 @@
 | 17 | `module/.../030-equipment-weekdays.sql` | `backend/common/.../db/changelog/core/030-equipment-weekdays.sql` | #522/#533 | Дні тижня та історія | `added` | check/reminder days | #522/#533 | D2 | EQ-03 |
 | 18 | `module/.../031-equipment-recipients.sql` | `backend/common/.../db/changelog/core/031-equipment-recipients.sql` | #522/#535 | Отримувачі | `added` | fault/missed recipients | #522/#535 | D2 | EQ-03 |
 | 19 | `module/.../032-equipment-user-access.sql` | `backend/common/.../db/changelog/core/032-equipment-user-access.sql` | #522 | Персональний доступ | `added` | users columns + change log | #522 | D2, D11 | EQ-03 |
-| 20 | `module/.../EquipmentChecks.tsx` | `frontend/src/pages/EquipmentChecks.tsx` | #527–#530 | Головна сторінка/навігація | `planned` | route UI + tabs | Vitest #527/#528 | D8 | — |
+| 20 | `module/.../EquipmentChecks.tsx` | `frontend/src/pages/EquipmentChecks.tsx` | #527–#530 | Головна сторінка/навігація | `added` (check form; журнал/корекції в #528/#530) | route UI + check form | `EquipmentChecks.test` 5/5 | D8 avoided | EQ-08 |
 | 21 | `module/.../EquipmentCorrection.tsx` | `frontend/src/pages/EquipmentCorrection.tsx` | #530 | Форма виправлення | `planned` | revision UI | #530 | — | — |
 | 22 | `module/.../EquipmentInventory.tsx` | `frontend/src/pages/EquipmentInventory.tsx` | #531/#532 | Обладнання та списання | `planned` | inventory UI | #531/#532 | — | — |
 | 23 | `module/.../EquipmentJournal.test.tsx` | `frontend/src/pages/EquipmentJournal.test.tsx` | #528/#529/#538 | Тест журналу/друку | `planned` | — | `npm test -- src/pages/EquipmentJournal.test.tsx` | D8 | — |
@@ -232,7 +232,7 @@
 | 27 | `module/.../EquipmentReport.tsx` | `frontend/src/pages/EquipmentReport.tsx` | #534 | Звіт/timeline | `planned` | report + dayjs | #534 | — | — |
 | 28 | `module/.../EquipmentSchedule.tsx` | `frontend/src/pages/EquipmentSchedule.tsx` | #533/#535/#536 | Графік | `planned` | schedule editor | #533/#535/#536 | — | — |
 | 29 | `module/.../EquipmentAccess.tsx` | `frontend/src/pages/admin/EquipmentAccess.tsx` | #525 | Адмін-вкладка доступу | `added` | personal access UI (native select) | `EquipmentAccess.test` 4/4; AdminPage 2/2 | D8 not used | EQ-06 |
-| 30 | `module/.../equipment-checks.css` | `frontend/src/pages/equipment-checks.css` | #527 | Стилі модуля | `planned` | scoped `.equipment` styles | build/lint | — | — |
+| 30 | `module/.../equipment-checks.css` | `frontend/src/pages/equipment-checks.css` | #527 | Стилі модуля | `added` | scoped `.equipment` styles, 44px touch, 700px breakpoint | build/lint; responsive E2E #538 | — | EQ-08 |
 | 31 | `module/.../equipment-print.css` | `frontend/src/pages/equipment-print.css` | #529 | Друк | `planned` | print layout | print E2E | — | — |
 | 32 | `module/.../print-contacts.png` | `frontend/src/assets/equipment/print-contacts.png` | #529 | Контакти у бланку | `planned` | asset | image render | — | — |
 | 33 | `module/.../print-heading.png` | `frontend/src/assets/equipment/print-heading.png` | #529 | Шапка бланка | `planned` | asset | image render | — | — |
@@ -241,8 +241,8 @@
 | 36 | `shared/.../PermissionCatalog.java` | same | #523 | 4 нові коди | `changed` | 36→40, 6 категорій; без default grants | #523 unit + integration | D5 resolved (`PermissionCodes`); D6 preserved order | EQ-04 |
 | 37 | `shared/.../PermissionService.java` | same | #523/#525 | Персональні права | `changed` | `has`/`hasAny`/`permissionsForUser`; gate-aware; no role cache | #523 unit + integration | — | EQ-04 |
 | 38 | `shared/.../db.changelog-master-core.yaml` | same | #522 | 10 include | `implemented in ON root` | base master unchanged; equipment root includes 023–032 | #522 DB verification | deviation: separate ON root instead of editing base | EQ-03 |
-| 39 | `shared/frontend/src/App.tsx` | same | #527 | Маршрут модуля | `existing; delta planned` | +route | #527 | — | — |
-| 40 | `shared/frontend/src/pages/AppSelectorPage.tsx` | same | #527 | Картка модуля | `existing; delta planned` | +card | #527 | — | — |
+| 39 | `shared/frontend/src/App.tsx` | same | #527 | Маршрут модуля | `changed` | ON-only lazy route + Guard; OFF redirect | direct URL/E2E #538 | — | EQ-08 |
+| 40 | `shared/frontend/src/pages/AppSelectorPage.tsx` | same | #527 | Картка модуля | `changed` | capability card + `hasNoModules` | AppSelectorPage tests | — | EQ-08 |
 | 41 | `shared/frontend/src/pages/admin/AdminPage.tsx` | same | #525 | Вкладка доступу | `changed` | +tab + lazy ON-only chunk | AdminPage 2/2; OFF build без chunk | — | EQ-06 |
 
 ## 8. Реєстр 10 міграцій
@@ -565,6 +565,42 @@
 
 **Commit EQ-07:** `3c676bcc` — `feat: store equipment check snapshots with catalog validation` (`Refs #526`).
 
-## 17. Наступні кроки
+## 17. EQ-08 (#527) — картка модуля, маршрут і мобільна форма
 
-1. **#527–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS для форми/маршруту/картки; повний browser-прохід 360/768/1280 — у #538.
+
+### Вхід і права
+
+- `src/equipment/access.ts` — єдине обчислення `visible/canCheck/canHistory/canManage/canCorrect`: HISTORY дозволяє чек-лист, CORRECT без HISTORY нічого не дає, MANAGE без CHECK/HISTORY не вантажить каталог.
+- `AppSelectorPage` показує картку «Перевірка обладнання» / «Центр реабілітації» з Wrench; `hasNoModules` враховує її.
+- `App.tsx` — окремий ON-only lazy route `/equipment-checks` з `Guard` (ADMINISTRATOR або CHECK/HISTORY/MANAGE); OFF-збірка не містить equipment chunks і редіректить на `/select`.
+- Сторінка має власний header `/superhumans.svg`, посилання «← До вибору додатка»; вкладки наступних задач не додаються, доки немає готової функції.
+
+### Форма
+
+- Каталог тягнеться лише коли `canCheck`; loading/error+retry/empty стани.
+- Кабінет + «Планова»/«Позапланова»; групування за стабільним ID; «Перевірено X із Y»; кожна позиція має підписану радіогрупу без попереднього вибору.
+- «Додати опис несправності» лише для false; textarea ≤1000; вибір true очищає опис; порожні примітки не надсилаються.
+- Зміна кімнати/виду очищає відповіді/примітки й генерує новий UUID; відповіді не переносяться між позиціями.
+- `busy` + `savingRef` блокують подвійне натискання; після 204 — статус і очищення; після невдачі — збережені введення, той самий UUID і кнопки «Повторити збереження»/«Оновити перелік»; 400 показує застарілий довідник без хибного успіху.
+- CSS `.equipment` scoped, mobile breakpoint 700px, touch-зони ≥44px, `overflow-wrap:anywhere`, focus-visible.
+
+### Докази
+
+- `EquipmentChecks.test.tsx` — **5/5**: weekly payload/note/UUID, retry same UUID + double-submit, catalog error retry, MANAGE-only без запиту, empty catalog.
+- `AppSelectorPage.test.tsx` — картка для CHECK/HISTORY/MANAGE, відсутня для CORRECT-only; `AdminPage`/`EquipmentAccess` 17/17; повний frontend **148 файлів / 1284 тести green**, lint 0 errors (21 baseline warning), `tsc` clean, `npm run build` green.
+- ON build: `EquipmentChecks` chunk ~7.1 KB, `EquipmentAccess` ~4.6 KB; OFF build (PATH без Git): жодного `Equipment*` chunk.
+- Backend API #526/#525 перевірені на scratch PostgreSQL; форма використовує той самий relative `/equipment-checks` client path.
+
+### Відхилення
+
+- Вкладки журналу/звіту/обладнання/графіка з'являться в #528/#531/#533/#534; зараз для HISTORY/MANAGE-only показується чесне пояснення, а не порожній екран.
+- Browser-перевірка 360/768/1280, клавіатури й touch-зон — у #538 (unit/CSS контракт зараз).
+- Direct URL без прав/за OFF перевіряється Guard/бандл-контрактом; E2E — #538.
+- `crypto.randomUUID` у тестах стабиться; у браузері — нативний.
+
+**Commit EQ-08:** записується після коміту.
+
+## 18. Наступні кроки
+
+1. **#528–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

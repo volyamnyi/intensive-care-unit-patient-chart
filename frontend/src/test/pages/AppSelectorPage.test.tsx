@@ -64,4 +64,21 @@ describe('AppSelectorPage guest empty state', () => {
     expect(screen.getByText('Адміністративна панель')).toBeInTheDocument();
     expect(screen.queryByText(NO_MODULES_TEXT)).not.toBeInTheDocument();
   });
+
+  it('shows the equipment card for CHECK, HISTORY or MANAGE', () => {
+    for (const permission of ['EQUIPMENT_CHECK', 'EQUIPMENT_HISTORY', 'EQUIPMENT_MANAGE']) {
+      authState.hasPermission = (p) => p === permission;
+      const rendered = renderPage();
+      expect(screen.getByText('Перевірка обладнання')).toBeInTheDocument();
+      expect(screen.queryByText(NO_MODULES_TEXT)).not.toBeInTheDocument();
+      rendered.unmount();
+    }
+  });
+
+  it('does not show the equipment card for CORRECT without HISTORY', () => {
+    authState.hasPermission = (p) => p === 'EQUIPMENT_CORRECT';
+    renderPage();
+    expect(screen.queryByText('Перевірка обладнання')).not.toBeInTheDocument();
+    expect(screen.getByText(NO_MODULES_TEXT)).toBeInTheDocument();
+  });
 });
