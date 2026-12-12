@@ -599,7 +599,7 @@
 - Direct URL без прав/за OFF перевіряється Guard/бандл-контрактом; E2E — #538.
 - `crypto.randomUUID` у тестах стабиться; у браузері — нативний.
 
-**Commit EQ-08:** записується після коміту.
+**Commit EQ-08:** `fc6a262a` — `feat: add equipment module card, route and mobile check form` (`Refs #527`).
 
 ## 18. Наступні кроки
 
