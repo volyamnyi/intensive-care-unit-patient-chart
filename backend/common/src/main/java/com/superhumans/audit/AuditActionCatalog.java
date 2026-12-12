@@ -522,7 +522,10 @@ public final class AuditActionCatalog {
     private static final List<AuditActionDefinition> EQUIPMENT_DEFINITIONS = List.of(
             a("platform.equipment.access.change", "platform", "equipment", ActionType.ROLE_CHANGE,
                     EventClass.SECURITY, ActorPolicy.USER, DataClass.IDENTIFIER,
-                    false, Flag.MANDATORY, Flag.SECURITY, Flag.WRITE));
+                    false, Flag.MANDATORY, Flag.SECURITY, Flag.WRITE),
+            a("platform.equipment.check.create", "platform", "equipment", ActionType.CREATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE));
 
     private static final Map<String, AuditActionDefinition> BY_CODE = activeDefinitions().stream()
             .collect(Collectors.toUnmodifiableMap(AuditActionDefinition::code, Function.identity()));

@@ -6,6 +6,11 @@
       "method": "PUT",
       "path": "/api/equipment-checks/access/{id}",
       "actions": ["platform.equipment.access.change"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks",
+      "actions": ["platform.equipment.check.create"]
     }
   ]
 }

@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01–EQ-06 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ). Решта операцій модуля додається задачами #526–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
+**Статус цього кроку:** EQ-01–EQ-07 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок). Решта операцій модуля додається задачами #527–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -157,7 +157,7 @@
 | D1 | `023-equipment-checks.sql` містить реальний довідник: 9 приміщень і 89 позицій обладнання з реальними назвами | Раніше епік забороняв копії реальних довідників; **рішенням власника 2026-12-12 заборону знято**, довідник дозволено використовувати як надано | #522; переносити `023` без знеособлення, не публікувати довідник окремим записом у GitHub |
 | D2 | `023`–`032` не мають rollback-блоків | Проєктний runbook вимагає зворотного шляху для міграцій | #522; додати rollback або явно зафіксувати forward-only рішення |
 | D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; **ADMINISTRATOR входить** до `CLINICAL_ROLES`, AUDITOR/GUEST — ні; окремого equipment-правила немає | URL-ceiling уже пропускає адміністратора й усі робочі ролі; AUDITOR/GUEST лишаються заблокованими | #523: перевірено; окреме правило не потрібне, персональний доступ додатково обмежений `EQUIPMENT_ROLES` |
-| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм готовий; #525 додав `platform.equipment.access.change` разом з маршрутом і тестом; решта 7 дій — з операціями #526–#537, фінальна звірка #538/#539 |
+| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм готовий; #525 додав `platform.equipment.access.change`; #526 — `platform.equipment.check.create` разом з маршрутом і тестом; решта 6 дій — з операціями #527–#537, фінальна звірка #538/#539 |
 | D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
 | D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
 | D7 | `EquipmentCorrectionController` та `EquipmentInventoryController` створюють власний `TransactionTemplate` на `coreDataSource` | Не беруть участі в chained `transactionManager`; аудит/outbox у тій самій транзакції потрібно проєктувати окремо | #524 |
@@ -205,7 +205,7 @@
 |---:|---|---|---|---|---|---|---|---|---|
 | 1 | `README-UA.md` | `docs/Equipment-Checks-Implementation-UA.md` | #520/#538/#539 | Інструкція інтеграції | `planned` (джерело використано для цього реєстру) | — | цей документ | — | — |
 | 2 | `module/.../EquipmentAccessController.java` | `backend/common/.../controller/EquipmentAccessController.java` | #525 | ADMIN: перегляд/зміна персонального рівня | `added` (thin adapter + service) | GET/PUT access; audit + history | `EquipmentAccessIntegrationTest` 2/2 | D3 verified, D4 action integrated | EQ-06 |
-| 3 | `module/.../EquipmentCheckController.java` | `backend/common/.../controller/EquipmentCheckController.java` | #526/#528 | Каталог, збереження перевірки, журнал | `planned` | нові GET catalog, POST, GET history | #526/#528/#538 | D3, D4 | — |
+| 3 | `module/.../EquipmentCheckController.java` | `backend/common/.../controller/EquipmentCheckController.java` | #526/#528 | Каталог і створення перевірки | `added` (catalog + POST; journal у #528) | GET catalog, POST snapshot+audit | `EquipmentCheckIntegrationTest` 5/5 | D3 verified, D4 action integrated | EQ-07 |
 | 4 | `module/.../EquipmentCorrectionController.java` | `backend/common/.../controller/EquipmentCorrectionController.java` | #530 | Виправлення з ревізіями | `planned` | GET/POST corrections | #530/#538 | D4, D7 | — |
 | 5 | `module/.../EquipmentInventoryController.java` | `backend/common/.../controller/EquipmentInventoryController.java` | #531/#532 | Обладнання, переміщення, повернення, списання | `planned` | 5 маршрутів inventory | #531/#532/#538 | D4, D7 | — |
 | 6 | `module/.../EquipmentNotificationPreviewController.java` | `backend/common/.../controller/EquipmentNotificationPreviewController.java` | #536/#537 | Попередній перегляд і ручний тест листа | `planned` | GET preview, POST test | #536/#537 | D10 | — |
@@ -268,8 +268,8 @@
 |---:|---|---|---|---|---|
 | 1 | `GET /api/equipment-checks/access` | ADMINISTRATOR | Access | #525 | `implemented` |
 | 2 | `PUT /api/equipment-checks/access/{id}` | ADMINISTRATOR | Access | #525 | `implemented` (+ Audit v2) |
-| 3 | `GET /api/equipment-checks/catalog` | CHECK або HISTORY | Check | #526 | `planned` |
-| 4 | `POST /api/equipment-checks` | CHECK або HISTORY | Check | #526 | `planned` |
+| 3 | `GET /api/equipment-checks/catalog` | CHECK або HISTORY | Check | #526 | `implemented` |
+| 4 | `POST /api/equipment-checks` | CHECK або HISTORY | Check | #526 | `implemented` (+ Audit v2) |
 | 5 | `GET /api/equipment-checks` | HISTORY | Check | #528 | `planned` |
 | 6 | `GET /api/equipment-checks/{checkId}/corrections` | HISTORY | Correction | #530 | `planned` |
 | 7 | `POST /api/equipment-checks/{checkId}/corrections` | HISTORY + CORRECT | Correction | #530 | `planned` |
@@ -530,6 +530,41 @@
 
 **Commit EQ-06:** `4c1f98cd` — `feat: add admin personal equipment access management` (`Refs #525`).
 
-## 16. Наступні кроки
+## 16. EQ-07 (#526) — каталог і незмінний знімок перевірки
 
-1. **#526–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS (API). Форма/екран — у #527; журнал — у #528.
+
+### Реалізація
+
+- `EquipmentCheckController` (thin, `@Conditional`) — `GET /api/equipment-checks/catalog` і `POST /api/equipment-checks`; `@PreAuthorize` на кожному методі: `ADMINISTRATOR` або `EQUIPMENT_CHECK`/`EQUIPMENT_HISTORY`.
+- `EquipmentCheckService` — каталог лише активних позицій, впорядкований кімната/ID; порожні кімнати не пропонуються.
+- `POST` приймає `{id: UUID, room, kind: weekly|extra, answers: {id:bool}, notes?: {id:string}}`, повертає **204 без тіла**. Сервер визначає `user_id/full_name`, `room_name`, `created_at` і назви позицій.
+- `weekly` — точна рівність активних ID кімнати; `extra` — непорожня підмножина. Відповіді: 1…500, лише активні ID, без null. Опис: лише для `false`-відповіді, непорожній після trim, ≤1000; відсутній словник → порожній.
+- `equipment_check.items` — відсортований JSONB `[{id,name,ok,note}]`; `FOR SHARE` на кімнаті/позиціях утримує склад під час транзакції. Повтор UUID спершу порівнюється з **оригінальним** знімком (не з поточним довідником); однаковий повтор → 204 без нового рядка/події, розбіжність або інший виконавець → 400 без розкриття вмісту.
+- `platform.equipment.check.create` додано умовно (162 ON / 160 OFF, platform 22/20) разом з route/action registries і тестом; подія пише в тій самій core-транзакції, лише якщо рядок реально вставлено.
+
+### Докази
+
+`EquipmentCheckIntegrationTest` (scratch PostgreSQL) — **5/5**:
+- weekly snapshot 7 позицій; audit 1; identical replay → 1 рядок/1 подія; зміна відповіді/інший виконавець → 400;
+- rename/move позиції після перевірки → repeat 204, історичний name не змінився;
+- extra subset + note trim; невалідні weekly/extra, чужі/неактивні ID, 0/501 відповідей, 1000/1001 символів, kind/room, note на true, blank note, missing UUID → 400;
+- 500 позицій у синтетичній кімнаті → 204 і snapshot 500; 501 → 400;
+- дві одночасні однакові спроби → обидві 204, один рядок, одна подія;
+- `MANAGE` і `CORRECT` окремо → 403; `CHECK` → 204; порожня кімната не в каталозі.
+
+`AuditCoverageGateIntegrationTest` **3/3**, `ModuleBoundaryTest` **10/10**, backend common **297/0** (17 LDAP-gated skips), AccessMatrix **228** endpoints (common 192).
+
+### Відхилення
+
+- Frontend-форма/мобільний екран ще не підключені (#527); API-контракт готовий.
+- Повторна планова перевірка з **новим** UUID дозволена; повтор того самого UUID — лише ідентичний.
+- `items` для `extra` містить лише надіслані позиції; для `weekly` — усі активні.
+- Перевірка 500 позицій використовує синтетичну кімнату й прибирається після тесту; audit-події append-only, тому перевіряються за унікальним target ID.
+- `CORRECT` без `HISTORY` не дає ні каталогу, ні створення; `HISTORY` дозволяє створення (за рішенням архіву/матриці).
+
+**Commit EQ-07:** записується після коміту.
+
+## 17. Наступні кроки
+
+1. **#527–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
