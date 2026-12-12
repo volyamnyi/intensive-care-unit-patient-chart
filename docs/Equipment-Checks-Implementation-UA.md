@@ -1,0 +1,311 @@
+# Перевірка обладнання — реєстр інтеграції (EQ-01/20)
+
+**Задача:** #520 · EQ-01 — перевірити локальну гілку, архів і сумісність із фактичним HEAD
+**Епік:** #519
+**Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
+**Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
+**Статус цього кроку:** перевірку виконано; код модуля не перенесено. Усі файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
+**Дата:** 2026-12-12
+
+> Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
+
+## 1. Перевірка робочої копії
+
+| Перевірка | Значення |
+|---|---|
+| Корінь проєкту | `C:/projects/intensive-care-unit-patient-chart` |
+| Ідентичність репозиторію | `volyamnyi/intensive-care-unit-patient-chart` (через GitHub API, без виведення remote URL з обліковими даними) |
+| `git symbolic-ref --quiet HEAD` | `refs/heads/feature-equipment-checks` |
+| `git rev-parse HEAD` | `35fd4dad87497c797a23db610672ef8510696924` |
+| Стан індексу | порожній (`git diff --cached --stat` — без змін) |
+| Відстежувані зміни | 0 (`git diff --stat` — без змін) |
+| Detached HEAD | ні |
+| Інші локальні гілки | див. таблицю нижче |
+| Remote `main` на момент перевірки | `35fd4dad` (той самий коміт) |
+
+Локальні ref-и до першого редагування:
+
+| Ref | SHA |
+|---|---|
+| `refs/heads/feature-equipment-checks` | `35fd4dad87497c797a23db610672ef8510696924` |
+| `refs/heads/main` | `35fd4dad87497c797a23db610672ef8510696924` |
+| `refs/heads/feat/medication-sheet-backend` | `4a55ec75b0aac7932dcef6499cd0eacf02c1e72e` |
+| `refs/heads/opencode/curious-garden` | `8a2b94d1cd8b7a2fe23078f73ffa2e4118a8da39` |
+| `refs/heads/opencode/lucky-river` | `f1b674317accd2f62ac83d689923bf883123b897` |
+| `refs/heads/test-plan-ci` | `d49a7e44b38a6dd8cd6bcae1845b79d9f0bb5c2b` |
+
+Жоден із цих ref-ів не змінювався. `main` не є робочою гілкою; перемикання не виконувалося.
+
+Невідстежувані файли до першого редагування (вміст не читався й не копіювався):
+
+- `.tmp_issue462.txt`, `.tmp_patients.txt`, `backend/cp-common.txt`
+- `ci-logs/`, `ci-triage/`, `codebase_examples/`, `docs/logs/`
+- `docs/Supercare_Shift_Handover_Full_Plan_UA.md`
+- `docs/Етапи техн. процесу.docx`
+- `docs/Попередній план ТЗ, узгоджене з візуалом.md`
+- `docs/приклад_БД (2).ppt`
+- `measurement-master-main/`
+- `supercare-equipment-handoff (1).zip` — **ігнорується** `.gitignore:27 (*.zip)`, у git не потрапляє
+
+Локальні інструкції: кореневий `AGENTS.md` перевірено. Окремих `AGENTS.md`/`CLAUDE.md`/`.cursorrules` у каталогах, яких торкнеться робота, немає.
+
+## 2. Архів джерела
+
+| Параметр | Значення |
+|---|---|
+| Файл | `supercare-equipment-handoff (1).zip` (корінь проєкту, git-ignored) |
+| Розмір | 88 905 байт |
+| SHA-256 | `4a35840a12d505b49707932ba5f961f5dd260b526d2cabcf0afffc143da7c5dc` |
+| Очікуваний SHA-256 з епіка | `4a35840a12d505b49707932ba5f961f5dd260b526d2cabcf0afffc143da7c5dc` |
+| Результат | **збігається** |
+| Розпакування | окремий тимчасовий каталог поза робочим деревом (`%TEMP%/opencode/equipment-handoff-520`) |
+| У git | не додається; архів уже покритий `*.zip` |
+
+Інвентаризація 41/41:
+
+| Група | Кількість | Склад |
+|---|---:|---|
+| README | 1 | `README-UA.md` |
+| `module/` Java | 8 | контролери `Equipment*Controller.java` |
+| `module/` SQL | 10 | `023`–`032` у `db/changelog/core/` |
+| `module/` TSX | 10 | 9 сторінок + `EquipmentJournal.test.tsx` |
+| `module/` CSS | 2 | `equipment-checks.css`, `equipment-print.css` |
+| `module/` PNG | 2 | `print-contacts.png`, `print-heading.png` |
+| `shared/` | 8 | 4 Java, 1 YAML, 3 TSX |
+| **Разом** | **41** | |
+
+Кодування: 39/39 текстових файлів — валідний UTF-8 без BOM. Два PNG перевірено як бінарні ресурси.
+
+## 3. Початкові перевірки середовища
+
+| Компонент | Фактично | Орієнтир репозиторію | Відхилення |
+|---|---|---|---|
+| JDK | 25.0.4 LTS | 25 | немає |
+| Maven | 3.9.16 | Maven (версія не фіксована) | немає |
+| Node.js | **24.18.0** | 22 | локальне відхилення; CI використовує Node 22 |
+| npm | **12.0.2** | — | локальне відхилення |
+| PostgreSQL client | **18.4** | 16 | локальне відхилення; інтеграційні перевірки мають іти на PG 16-сумісній схемі/БД |
+
+Команди та результати (до будь-яких змін коду):
+
+| Команда | Каталог | Результат |
+|---|---|---|
+| `mvn compile` | `backend` | **BUILD SUCCESS** |
+| `npm ci` | `frontend` | exit 0; 229 пакетів; 12 наявних audit-вразливостей (1 moderate, 9 high, 2 critical); install-scripts попередження для `esbuild` |
+| `npm run lint` | `frontend` | exit 0; **0 errors**, 21 наявне warning |
+| `npx tsc --noEmit` | `frontend` | exit 0 |
+| `npm run build` | `frontend` | exit 0; наявне попередження про chunk > 500 kB |
+
+Секрети, робочі БД, SMTP, AD і реальні облікові записи не відкривалися. Сервери не запускалися. `npm ci` змінює лише `node_modules`, не відстежувані файли.
+
+## 4. Сумісність із фактичним HEAD
+
+### 4.1. Core-міграції
+
+- Локальний `backend/common/src/main/resources/db/changelog/core/` містить **22** SQL-файли; останній — `022-audit-handover-module.sql`.
+- Архів містить `023`–`032`; конфлікту номерів немає.
+- `db.changelog-master-core.yaml` локально закінчується включенням `022`; потрібно додати 10 include-записів.
+- **Розбіжність:** архівні `023`–`032` не мають rollback-блоків, тоді як runbook проєкту вимагає зворотного шляху. Це рішення для #522, не для цього кроку.
+
+### 4.2. Вісім спільних файлів
+
+| Файл | Локальний стан | Потрібний фрагмент з архіву | Стан/рішення | Тест/доказ |
+|---|---|---|---|---|
+| `backend/common/.../controller/UserController.java` | 57 рядків; `/me/permissions` викликає `permissionsFor(role)` | виклик `permissionsForUser(role, user.getId())` (1 рядок) | `existing`; delta `planned` | diff 1/1; перевірка `/api/users/me/permissions` після #523 |
+| `backend/common/.../repository/core/PermissionRepository.java` | 8 рядків; лише `JpaRepository` | native query `equipmentAccess(long userId)` до `users.equipment_access` | `existing`; delta `planned` | diff +3; unit-тест #523 |
+| `backend/common/.../service/PermissionCatalog.java` | 223 рядки; 36 кодів, 5 категорій | 4 `Def` з категорією «Обладнання» на початку `DEFINITIONS` | `existing`; delta `planned` | diff +4; очікувано 40 кодів / 6 категорій |
+| `backend/common/.../service/PermissionService.java` | 213 рядків; рольові права | `has` → `hasAny`; персональний рівень `WORKER`/`MANAGER`; `permissionsForUser` | `existing`; delta `planned` | diff +25/−8; unit + API #523/#525 |
+| `backend/common/.../db.changelog-master-core.yaml` | 67 рядків; ends `022` | 10 include `023`–`032` | `existing`; delta `planned` | diff +31; Liquibase update #522 |
+| `frontend/src/App.tsx` | 289 рядків; немає маршруту | import `EquipmentChecks` + route `/equipment-checks` у `Guard` | `existing`; delta `planned` | diff +2; route/E2E #527 |
+| `frontend/src/pages/AppSelectorPage.tsx` | 101 рядок; 3 картки | `showEquipment`, картка «Перевірка обладнання», `Wrench` уже імпортований | `existing`; delta `planned` | diff +11/−1; Vitest #527 |
+| `frontend/src/pages/admin/AdminPage.tsx` | 761 рядок; 4 вкладки | import `EquipmentAccess`, tab «Доступ до обладнання» для ADMINISTRATOR | `existing`; delta `planned` | diff +3; Vitest/E2E #525 |
+
+Копіювання цих файлів поверх локальних **не виконується**: потрібні лише перелічені фрагменти. Усі вісім цільових шляхів збігаються з архівом.
+
+### 4.3. Цілі `module/`
+
+Усі 32 модульні файли є **новими** для локального HEAD; жодного збігу шляхів немає:
+
+- 8 контролерів → `backend/common/src/main/java/com/superhumans/controller/`
+- 10 SQL → `backend/common/src/main/resources/db/changelog/core/`
+- 10 TSX → `frontend/src/pages/` (один із них — `admin/EquipmentAccess.tsx`)
+- 2 CSS → `frontend/src/pages/`
+- 2 PNG → `frontend/src/assets/equipment/`
+
+Перевірені залежності, на які посилається архів:
+
+| Залежність | Локальний стан |
+|---|---|
+| `spring-boot-starter-mail` | є в `backend/common/pom.xml` |
+| `dayjs` | є в `frontend/package.json` (`^1.11.21`) |
+| `lucide-react` | є (`^1.27.0`) |
+| Axios-клієнт | є `frontend/src/api/client.ts` |
+| `frontend/public/superhumans.svg` | є |
+| `JavaMailSender` / `jakarta.mail` | є (використовується наявними модулями) |
+| `AuthUsers`, `JdbcTemplate`, `coreDataSource` | є в локальному common |
+
+### 4.4. Виявлені розбіжності та ризики (вхід для наступних задач)
+
+| № | Розбіжність | Вплив | Задача/рішення |
+|---|---|---|---|
+| D1 | `023-equipment-checks.sql` містить реальний довідник: 9 приміщень і 89 позицій обладнання з реальними назвами/номерами | Епік забороняє копії реальних довідників у публічних записах; сліпе перенесення неприпустиме | #522; потрібне рішення власника: локальний seed, знеособлені тестові дані або окремий захищений шлях |
+| D2 | `023`–`032` не мають rollback-блоків | Проєктний runbook вимагає зворотного шляху для міграцій | #522; додати rollback або явно зафіксувати forward-only рішення |
+| D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; ADMINISTRATOR не входить до `CLINICAL_ROLES`, а окремих правил для `/api/equipment-checks/**` немає | Адміністратор (і частина персоналу) отримає 403 на URL-рівні до `@PreAuthorize` | #523; додати явні правила для equipment-маршрутів, не послаблюючи інші |
+| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524 |
+| D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
+| D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
+| D7 | `EquipmentCorrectionController` та `EquipmentInventoryController` створюють власний `TransactionTemplate` на `coreDataSource` | Не беруть участі в chained `transactionManager`; аудит/outbox у тій самій транзакції потрібно проєктувати окремо | #524 |
+| D8 | Архівний `EquipmentJournal.test.tsx` лежить у `frontend/src/pages/`, а не в `frontend/src/test/` | Vitest його підхоплює, але структура відрізняється від більшості тестів | #527/#538; перенести або задокументувати |
+| D9 | Локально Node 24 / PG client 18, орієнтир — Node 22 / PG 16 | Можливі відмінності build/runtime; CI та інтеграційні БД мають бути на орієнтирі | #521/#538 |
+| D10 | Тестовий лист потребує `SPRING_MAIL_USERNAME`; без нього `POST .../notifications/test` повертає 503 | Ручний тест неможливий без налаштованого SMTP; не блокує реалізацію | #537; ручний крок |
+| D11 | `023` містить `equipment_check.user_id REFERENCES users`; `users.id` — identity bigint, локально сумісно | Перевірити на чистій PG 16 | #522/#538 |
+
+### 4.5. Очікувані підсумкові метрики після інтеграції
+
+| Метрика | Зараз | Після інтеграції | Джерело |
+|---|---:|---:|---|
+| HTTP-операції в `docs/Access-Matrix.md` | 224 | **245** (+21) | матриця епіка; перегенерувати артефакт |
+| Каталог прав | 36 кодів / 5 категорій | **40 кодів / 6 категорій** | `PermissionCatalog` |
+| Core changesets | 22 | **32** | `023`–`032` |
+| Audit v2 дії | 160 | 160 + нові equipment-дії | #524 |
+| Записувальні equipment-маршрути | 0 | 8 (5 POST + 3 PUT) | #524 |
+
+## 5. План ізоляції
+
+1. Усі зміни — лише в `refs/heads/feature-equipment-checks`; перед кожним комітом повторно перевіряти `git symbolic-ref --quiet HEAD` і `git rev-parse HEAD`. Інший ref / detached HEAD / тег — зупинка без змін.
+2. ZIP і розпаковані джерела — поза робочим деревом; ZIP не комітити (вже ignored). Не копіювати реальні довідники/персональні дані в публічні файли.
+3. Для інтеграційних перевірок — окремі scratch-БД (PostgreSQL 16-сумісні), окремі порти, профіль браузера, поштовий приймач. Не підключатися до спільної core-БД, не використовувати реальні SMTP/AD.
+4. Не запускати push/PR/merge/rebase/теги/CI/деплой. Не змінювати інші гілки, hooks, GitHub rules або workflow.
+5. До реалізації #521 функція не повинна бути доступною з непідтвердженої збірки: перевірка походження — окремий механізм, не прихована кнопка. До того ж етапу модуль не вважається увімкненим.
+
+## 6. Реєстр 7 пунктів README
+
+| Пункт README-UA | Що перевіряється | Задачі | Стан |
+|---|---|---|---|
+| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | частково: #520 |
+| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | `planned` |
+| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | `planned` |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | `planned` |
+| 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
+| 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
+| 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | `planned` |
+
+## 7. Реєстр 41 файла
+
+Стани: `planned` — файл ще не перенесено; `existing` — шлях уже є в HEAD, зміна ще не внесена. Колонка «Коміт» заповнюється після відповідного локального коміту.
+
+| № | Джерело в архіві | Ціль у проєкті | Issue | Призначення | Стан | Зміна поведінки | Тест/доказ | Відхилення | Коміт |
+|---:|---|---|---|---|---|---|---|---|---|
+| 1 | `README-UA.md` | `docs/Equipment-Checks-Implementation-UA.md` | #520/#538/#539 | Інструкція інтеграції | `planned` (джерело використано для цього реєстру) | — | цей документ | — | — |
+| 2 | `module/.../EquipmentAccessController.java` | `backend/common/.../controller/EquipmentAccessController.java` | #525 | ADMIN: перегляд/зміна персонального рівня | `planned` | нові GET/PUT access | API+Audit #525 | D3, D4 | — |
+| 3 | `module/.../EquipmentCheckController.java` | `backend/common/.../controller/EquipmentCheckController.java` | #526/#528 | Каталог, збереження перевірки, журнал | `planned` | нові GET catalog, POST, GET history | #526/#528/#538 | D3, D4 | — |
+| 4 | `module/.../EquipmentCorrectionController.java` | `backend/common/.../controller/EquipmentCorrectionController.java` | #530 | Виправлення з ревізіями | `planned` | GET/POST corrections | #530/#538 | D4, D7 | — |
+| 5 | `module/.../EquipmentInventoryController.java` | `backend/common/.../controller/EquipmentInventoryController.java` | #531/#532 | Обладнання, переміщення, повернення, списання | `planned` | 5 маршрутів inventory | #531/#532/#538 | D4, D7 | — |
+| 6 | `module/.../EquipmentNotificationPreviewController.java` | `backend/common/.../controller/EquipmentNotificationPreviewController.java` | #536/#537 | Попередній перегляд і ручний тест листа | `planned` | GET preview, POST test | #536/#537 | D10 | — |
+| 7 | `module/.../EquipmentRecipientsController.java` | `backend/common/.../controller/EquipmentRecipientsController.java` | #535 | Окремі списки отримувачів | `planned` | GET/PUT recipients | #535 | D4 | — |
+| 8 | `module/.../EquipmentReportController.java` | `backend/common/.../controller/EquipmentReportController.java` | #534 | Звіт керівника та timeline | `planned` | GET report/timeline | #534 | D3 | — |
+| 9 | `module/.../EquipmentScheduleController.java` | `backend/common/.../controller/EquipmentScheduleController.java` | #533 | Графік за Києвом | `planned` | GET/PUT schedule, preview | #533 | D4 | — |
+| 10 | `module/.../023-equipment-checks.sql` | `backend/common/.../db/changelog/core/023-equipment-checks.sql` | #522/#526 | Базові таблиці перевірок | `planned / BLOCKED-OWNER` | нові таблиці | Liquibase #522 | D1 | — |
+| 11 | `module/.../024-equipment-permissions.sql` | `backend/common/.../db/changelog/core/024-equipment-permissions.sql` | #522 | Права CHECK/HISTORY | `planned` | 2 permission rows | #522 | D2 | — |
+| 12 | `module/.../025-equipment-inventory.sql` | `backend/common/.../db/changelog/core/025-equipment-inventory.sql` | #522/#531 | Sequence, історія переміщень, MANAGE | `planned` | нові об'єкти | #522/#531 | D2 | — |
+| 13 | `module/.../026-equipment-returns.sql` | `backend/common/.../db/changelog/core/026-equipment-returns.sql` | #522/#531 | Повернення/реверс | `planned` | reversal_of + index | #522/#531 | D2 | — |
+| 14 | `module/.../027-equipment-retirements.sql` | `backend/common/.../db/changelog/core/027-equipment-retirements.sql` | #522/#532 | Виведення з експлуатації | `planned` | active + retirement | #522/#532 | D2 | — |
+| 15 | `module/.../028-equipment-corrections.sql` | `backend/common/.../db/changelog/core/028-equipment-corrections.sql` | #522/#530 | Ревізії та CORRECT | `planned` | corrected_items/revision | #522/#530 | D2 | — |
+| 16 | `module/.../029-equipment-schedule.sql` | `backend/common/.../db/changelog/core/029-equipment-schedule.sql` | #522/#533 | Графік | `planned` | singleton schedule | #522/#533 | D2 | — |
+| 17 | `module/.../030-equipment-weekdays.sql` | `backend/common/.../db/changelog/core/030-equipment-weekdays.sql` | #522/#533 | Дні тижня та історія | `planned` | check/reminder days | #522/#533 | D2 | — |
+| 18 | `module/.../031-equipment-recipients.sql` | `backend/common/.../db/changelog/core/031-equipment-recipients.sql` | #522/#535 | Отримувачі | `planned` | fault/missed recipients | #522/#535 | D2 | — |
+| 19 | `module/.../032-equipment-user-access.sql` | `backend/common/.../db/changelog/core/032-equipment-user-access.sql` | #522 | Персональний доступ | `planned` | users columns + change log | #522 | D2, D11 | — |
+| 20 | `module/.../EquipmentChecks.tsx` | `frontend/src/pages/EquipmentChecks.tsx` | #527–#530 | Головна сторінка/навігація | `planned` | route UI + tabs | Vitest #527/#528 | D8 | — |
+| 21 | `module/.../EquipmentCorrection.tsx` | `frontend/src/pages/EquipmentCorrection.tsx` | #530 | Форма виправлення | `planned` | revision UI | #530 | — | — |
+| 22 | `module/.../EquipmentInventory.tsx` | `frontend/src/pages/EquipmentInventory.tsx` | #531/#532 | Обладнання та списання | `planned` | inventory UI | #531/#532 | — | — |
+| 23 | `module/.../EquipmentJournal.test.tsx` | `frontend/src/pages/EquipmentJournal.test.tsx` | #528/#529/#538 | Тест журналу/друку | `planned` | — | `npm test -- src/pages/EquipmentJournal.test.tsx` | D8 | — |
+| 24 | `module/.../EquipmentNotificationPreview.tsx` | `frontend/src/pages/EquipmentNotificationPreview.tsx` | #536/#537 | Перегляд листів/тест | `planned` | preview + manual send | #536/#537 | D10 | — |
+| 25 | `module/.../EquipmentPrintSheet.tsx` | `frontend/src/pages/EquipmentPrintSheet.tsx` | #529 | Друк ЗП-СОП-14-14/05 | `planned` | printable form | print E2E #529 | — | — |
+| 26 | `module/.../EquipmentRecipients.tsx` | `frontend/src/pages/EquipmentRecipients.tsx` | #535 | UI отримувачів | `planned` | recipients editor | #535 | — | — |
+| 27 | `module/.../EquipmentReport.tsx` | `frontend/src/pages/EquipmentReport.tsx` | #534 | Звіт/timeline | `planned` | report + dayjs | #534 | — | — |
+| 28 | `module/.../EquipmentSchedule.tsx` | `frontend/src/pages/EquipmentSchedule.tsx` | #533/#535/#536 | Графік | `planned` | schedule editor | #533/#535/#536 | — | — |
+| 29 | `module/.../EquipmentAccess.tsx` | `frontend/src/pages/admin/EquipmentAccess.tsx` | #525 | Адмін-вкладка доступу | `planned` | personal access UI | #525 | — | — |
+| 30 | `module/.../equipment-checks.css` | `frontend/src/pages/equipment-checks.css` | #527 | Стилі модуля | `planned` | scoped `.equipment` styles | build/lint | — | — |
+| 31 | `module/.../equipment-print.css` | `frontend/src/pages/equipment-print.css` | #529 | Друк | `planned` | print layout | print E2E | — | — |
+| 32 | `module/.../print-contacts.png` | `frontend/src/assets/equipment/print-contacts.png` | #529 | Контакти у бланку | `planned` | asset | image render | — | — |
+| 33 | `module/.../print-heading.png` | `frontend/src/assets/equipment/print-heading.png` | #529 | Шапка бланка | `planned` | asset | image render | — | — |
+| 34 | `shared/.../UserController.java` | same | #523 | Персональні права в `/me/permissions` | `existing; delta planned` | `permissionsForUser` | #523 | — | — |
+| 35 | `shared/.../PermissionRepository.java` | same | #523 | Запит `equipment_access` | `existing; delta planned` | +query | #523 | — | — |
+| 36 | `shared/.../PermissionCatalog.java` | same | #523 | 4 нові коди | `existing; delta planned` | 36→40 | #523 | D5, D6 | — |
+| 37 | `shared/.../PermissionService.java` | same | #523/#525 | Персональні права | `existing; delta planned` | `hasAny`/`permissionsForUser` | #523 | — | — |
+| 38 | `shared/.../db.changelog-master-core.yaml` | same | #522 | 10 include | `existing; delta planned` | +10 includes | #522 | — | — |
+| 39 | `shared/frontend/src/App.tsx` | same | #527 | Маршрут модуля | `existing; delta planned` | +route | #527 | — | — |
+| 40 | `shared/frontend/src/pages/AppSelectorPage.tsx` | same | #527 | Картка модуля | `existing; delta planned` | +card | #527 | — | — |
+| 41 | `shared/frontend/src/pages/admin/AdminPage.tsx` | same | #525 | Вкладка доступу | `existing; delta planned` | +tab | #525 | — | — |
+
+## 8. Реєстр 10 міграцій
+
+| Міграція | Об'єкти | Залежність/ризик | Issue | Стан |
+|---|---|---|---|---|
+| `023-equipment-checks.sql` | `equipment_room`, `equipment_item`, `equipment_check`, індекс; seed 9 приміщень / 89 позицій | **D1 — реальний довідник**; seed не можна публікувати без рішення | #522/#526 | `planned / BLOCKED-OWNER` |
+| `024-equipment-permissions.sql` | CHECK, HISTORY | — | #522 | `planned` |
+| `025-equipment-inventory.sql` | sequence, `equipment_inventory_change`, MANAGE | — | #522/#531 | `planned` |
+| `026-equipment-returns.sql` | `reversal_of`, history index | — | #522/#531 | `planned` |
+| `027-equipment-retirements.sql` | `equipment_item.active`, `equipment_retirement` | — | #522/#532 | `planned` |
+| `028-equipment-corrections.sql` | `corrected_items`, `revision`, `equipment_check_correction`, CORRECT | — | #522/#530 | `planned` |
+| `029-equipment-schedule.sql` | `equipment_check_schedule`, default 09:00 | — | #522/#533 | `planned` |
+| `030-equipment-weekdays.sql` | `check_day`, `reminder_day`, `equipment_check_day_history` | — | #522/#533 | `planned` |
+| `031-equipment-recipients.sql` | `fault_recipients`, `missed_recipients`, `recipients_revision` | — | #522/#535 | `planned` |
+| `032-equipment-user-access.sql` | `users.equipment_access`, `equipment_access_revision`, `equipment_access_change` | `users` identity bigint | #522 | `planned` |
+
+Усі 10 — без rollback-блоків (D2). Інтеграційна перевірка: чиста PG 16-сумісна БД, `liquibase update`, повторний запуск (idempotency), rollback/forward-fix рішення, перевірка `DATABASECHANGELOG`.
+
+## 9. Реєстр 21 операції
+
+| # | Метод і шлях | Доступ (без префікса `EQUIPMENT_`) | Контролер | Issue | Стан |
+|---:|---|---|---|---|---|
+| 1 | `GET /api/equipment-checks/access` | ADMINISTRATOR | Access | #525 | `planned` |
+| 2 | `PUT /api/equipment-checks/access/{id}` | ADMINISTRATOR | Access | #525 | `planned` |
+| 3 | `GET /api/equipment-checks/catalog` | CHECK або HISTORY | Check | #526 | `planned` |
+| 4 | `POST /api/equipment-checks` | CHECK або HISTORY | Check | #526 | `planned` |
+| 5 | `GET /api/equipment-checks` | HISTORY | Check | #528 | `planned` |
+| 6 | `GET /api/equipment-checks/{checkId}/corrections` | HISTORY | Correction | #530 | `planned` |
+| 7 | `POST /api/equipment-checks/{checkId}/corrections` | HISTORY + CORRECT | Correction | #530 | `planned` |
+| 8 | `GET /api/equipment-checks/inventory` | MANAGE | Inventory | #531 | `planned` |
+| 9 | `GET /api/equipment-checks/inventory/movements` | MANAGE | Inventory | #531 | `planned` |
+| 10 | `POST /api/equipment-checks/inventory` | MANAGE | Inventory | #531 | `planned` |
+| 11 | `GET /api/equipment-checks/inventory/retirements` | MANAGE | Inventory | #532 | `planned` |
+| 12 | `POST /api/equipment-checks/inventory/retirements` | MANAGE | Inventory | #532 | `planned` |
+| 13 | `GET /api/equipment-checks/schedule` | CHECK, HISTORY або MANAGE | Schedule | #533 | `planned` |
+| 14 | `GET /api/equipment-checks/schedule/preview` | MANAGE | Schedule | #533 | `planned` |
+| 15 | `PUT /api/equipment-checks/schedule` | MANAGE | Schedule | #533 | `planned` |
+| 16 | `GET /api/equipment-checks/report` | HISTORY | Report | #534 | `planned` |
+| 17 | `GET /api/equipment-checks/report/{item}/timeline` | HISTORY | Report | #534 | `planned` |
+| 18 | `GET /api/equipment-checks/schedule/recipients` | MANAGE | Recipients | #535 | `planned` |
+| 19 | `PUT /api/equipment-checks/schedule/recipients` | MANAGE | Recipients | #535 | `planned` |
+| 20 | `GET /api/equipment-checks/schedule/notifications` | MANAGE | NotificationPreview | #536 | `planned` |
+| 21 | `POST /api/equipment-checks/schedule/notifications/test` | MANAGE | NotificationPreview | #537 | `planned` |
+
+Розподіл: 13 GET, 5 POST, 3 PUT. Очікуваний артефакт `docs/Access-Matrix.md`: 224 → **245** операцій. Записувальних маршрутів для Audit v2: **8** (№2, 4, 7, 10, 12, 15, 19, 21).
+
+## 10. Журнал виконання #520
+
+**Змінені файли:** лише `docs/Equipment-Checks-Implementation-UA.md` (новий). Код, міграції, shared-файли, архів і БД не змінювалися.
+
+**Рішення:**
+
+- Гілка перевірена як `refs/heads/feature-equipment-checks` зі стартовим SHA `35fd4dad`; жоден інший ref не змінювався.
+- Архів звірено за SHA-256 і повним інвентарем 41/41; розпаковано поза робочим деревом.
+- Виконано лише baseline-перевірки HEAD; архівний код не компілювався й не копіювався.
+- Виявлені розбіжності D1–D11 внесені в реєстр; D1 вимагає рішення власника (#522).
+
+**Команди перевірки:** `git symbolic-ref`, `git rev-parse`, `git status --short --branch`, `git for-each-ref`, `Get-FileHash`, `Expand-Archive`, `mvn compile`, `npm ci`, `npm run lint`, `npx tsc --noEmit`, `npm run build`.
+
+**Результати:** див. розділи 1–3. Пропуски: ручні перевірки SMTP/AD, реальні тестові облікові записи, повний E2E, інтеграційні тести на PostgreSQL — не виконувалися (наступні задачі).
+
+**Відхилення:** D1–D11 у розділі 4.4. Незавершені перевірки залишаються відкритими.
+
+**Commit:** записується після локального коміту (див. наступний рядок історії).
+
+## 11. Наступні кроки
+
+1. **#521** — ізоляція збірки/API/UI/тестових даних за точним ref; механізм provenance OFF за замовчуванням.
+2. **#522** — 10 міграцій; спочатку рішення щодо реального довідника в `023` (D1) і rollback (D2).
+3. **#523** — права/ролі + правило `ClinicalSecurityRules` для `/api/equipment-checks/**` (D3), канонічні `PermissionCodes` (D5).
+4. **#524** — Audit v2 для 8 записувальних маршрутів (D4) і транзакційність (D7).
+5. Далі — #525–#539 за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
