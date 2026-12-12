@@ -72,7 +72,7 @@ public record AuditEvent(
     public static final int MAX_CHANGES = 256;
 
     private static final Set<String> SAFE_VALUE_FIELDS = Set.of(
-            "status", "role", "permissionCode", "isDeleted", "reasonCode", "category",
+            "status", "role", "permissionCode", "equipmentAccess", "isDeleted", "reasonCode", "category",
             "severity", "returnStageId", "templateVersion", "version", "branchSequence",
             "dayNumber", "recordHour", "period",
             "hospitalizationId", "departmentId", "attendingDoctorId",

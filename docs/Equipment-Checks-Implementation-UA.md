@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01 виконано; EQ-02 (provenance-гейт) виконано; EQ-03 (10 міграцій) виконано; EQ-04 (права, рівні, URL-ceiling) виконано; EQ-05 (аудит/транзакції/помилки) — інфраструктуру виконано, реальні дії додаються разом з операціями. Код Java/TSX модуля ще не перенесено; файли модуля в реєстрі мають стан `planned`, доки їх не додано окремими задачами.
+**Статус цього кроку:** EQ-01–EQ-06 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ). Решта операцій модуля додається задачами #526–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -157,7 +157,7 @@
 | D1 | `023-equipment-checks.sql` містить реальний довідник: 9 приміщень і 89 позицій обладнання з реальними назвами | Раніше епік забороняв копії реальних довідників; **рішенням власника 2026-12-12 заборону знято**, довідник дозволено використовувати як надано | #522; переносити `023` без знеособлення, не публікувати довідник окремим записом у GitHub |
 | D2 | `023`–`032` не мають rollback-блоків | Проєктний runbook вимагає зворотного шляху для міграцій | #522; додати rollback або явно зафіксувати forward-only рішення |
 | D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; **ADMINISTRATOR входить** до `CLINICAL_ROLES`, AUDITOR/GUEST — ні; окремого equipment-правила немає | URL-ceiling уже пропускає адміністратора й усі робочі ролі; AUDITOR/GUEST лишаються заблокованими | #523: перевірено; окреме правило не потрібне, персональний доступ додатково обмежений `EQUIPMENT_ROLES` |
-| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм `EquipmentCommandExecutor` + `coreJdbcTemplate` готовий; каталог/маршрут/тест додаються разом з кожною операцією #525–#537, фінальна звірка #538/#539 |
+| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм готовий; #525 додав `platform.equipment.access.change` разом з маршрутом і тестом; решта 7 дій — з операціями #526–#537, фінальна звірка #538/#539 |
 | D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
 | D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
 | D7 | `EquipmentCorrectionController` та `EquipmentInventoryController` створюють власний `TransactionTemplate` на `coreDataSource` | Не беруть участі в chained `transactionManager`; аудит/outbox у тій самій транзакції потрібно проєктувати окремо | #524 |
@@ -190,9 +190,9 @@
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
 | 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520 PASS; #521 PASS (provenance-гейт); перенесення `module/` — planned |
-| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) PASS; #525/#527 planned |
+| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) + #525 (AdminPage) PASS; #527 planned |
 | 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528/#529/#538 planned |
-| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | #523 PASS (права/рівні); #525/#527/#529/#538 planned |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #529, #538 | #523 + #525 PASS (API/UI/audit); re-login manual + #527/#529/#538 planned |
 | 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
 | 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
 | 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | `planned` |
@@ -204,7 +204,7 @@
 | № | Джерело в архіві | Ціль у проєкті | Issue | Призначення | Стан | Зміна поведінки | Тест/доказ | Відхилення | Коміт |
 |---:|---|---|---|---|---|---|---|---|---|
 | 1 | `README-UA.md` | `docs/Equipment-Checks-Implementation-UA.md` | #520/#538/#539 | Інструкція інтеграції | `planned` (джерело використано для цього реєстру) | — | цей документ | — | — |
-| 2 | `module/.../EquipmentAccessController.java` | `backend/common/.../controller/EquipmentAccessController.java` | #525 | ADMIN: перегляд/зміна персонального рівня | `planned` | нові GET/PUT access | API+Audit #525 | D3, D4 | — |
+| 2 | `module/.../EquipmentAccessController.java` | `backend/common/.../controller/EquipmentAccessController.java` | #525 | ADMIN: перегляд/зміна персонального рівня | `added` (thin adapter + service) | GET/PUT access; audit + history | `EquipmentAccessIntegrationTest` 2/2 | D3 verified, D4 action integrated | EQ-06 |
 | 3 | `module/.../EquipmentCheckController.java` | `backend/common/.../controller/EquipmentCheckController.java` | #526/#528 | Каталог, збереження перевірки, журнал | `planned` | нові GET catalog, POST, GET history | #526/#528/#538 | D3, D4 | — |
 | 4 | `module/.../EquipmentCorrectionController.java` | `backend/common/.../controller/EquipmentCorrectionController.java` | #530 | Виправлення з ревізіями | `planned` | GET/POST corrections | #530/#538 | D4, D7 | — |
 | 5 | `module/.../EquipmentInventoryController.java` | `backend/common/.../controller/EquipmentInventoryController.java` | #531/#532 | Обладнання, переміщення, повернення, списання | `planned` | 5 маршрутів inventory | #531/#532/#538 | D4, D7 | — |
@@ -231,7 +231,7 @@
 | 26 | `module/.../EquipmentRecipients.tsx` | `frontend/src/pages/EquipmentRecipients.tsx` | #535 | UI отримувачів | `planned` | recipients editor | #535 | — | — |
 | 27 | `module/.../EquipmentReport.tsx` | `frontend/src/pages/EquipmentReport.tsx` | #534 | Звіт/timeline | `planned` | report + dayjs | #534 | — | — |
 | 28 | `module/.../EquipmentSchedule.tsx` | `frontend/src/pages/EquipmentSchedule.tsx` | #533/#535/#536 | Графік | `planned` | schedule editor | #533/#535/#536 | — | — |
-| 29 | `module/.../EquipmentAccess.tsx` | `frontend/src/pages/admin/EquipmentAccess.tsx` | #525 | Адмін-вкладка доступу | `planned` | personal access UI | #525 | — | — |
+| 29 | `module/.../EquipmentAccess.tsx` | `frontend/src/pages/admin/EquipmentAccess.tsx` | #525 | Адмін-вкладка доступу | `added` | personal access UI (native select) | `EquipmentAccess.test` 4/4; AdminPage 2/2 | D8 not used | EQ-06 |
 | 30 | `module/.../equipment-checks.css` | `frontend/src/pages/equipment-checks.css` | #527 | Стилі модуля | `planned` | scoped `.equipment` styles | build/lint | — | — |
 | 31 | `module/.../equipment-print.css` | `frontend/src/pages/equipment-print.css` | #529 | Друк | `planned` | print layout | print E2E | — | — |
 | 32 | `module/.../print-contacts.png` | `frontend/src/assets/equipment/print-contacts.png` | #529 | Контакти у бланку | `planned` | asset | image render | — | — |
@@ -243,7 +243,7 @@
 | 38 | `shared/.../db.changelog-master-core.yaml` | same | #522 | 10 include | `implemented in ON root` | base master unchanged; equipment root includes 023–032 | #522 DB verification | deviation: separate ON root instead of editing base | EQ-03 |
 | 39 | `shared/frontend/src/App.tsx` | same | #527 | Маршрут модуля | `existing; delta planned` | +route | #527 | — | — |
 | 40 | `shared/frontend/src/pages/AppSelectorPage.tsx` | same | #527 | Картка модуля | `existing; delta planned` | +card | #527 | — | — |
-| 41 | `shared/frontend/src/pages/admin/AdminPage.tsx` | same | #525 | Вкладка доступу | `existing; delta planned` | +tab | #525 | — | — |
+| 41 | `shared/frontend/src/pages/admin/AdminPage.tsx` | same | #525 | Вкладка доступу | `changed` | +tab + lazy ON-only chunk | AdminPage 2/2; OFF build без chunk | — | EQ-06 |
 
 ## 8. Реєстр 10 міграцій
 
@@ -266,8 +266,8 @@
 
 | # | Метод і шлях | Доступ (без префікса `EQUIPMENT_`) | Контролер | Issue | Стан |
 |---:|---|---|---|---|---|
-| 1 | `GET /api/equipment-checks/access` | ADMINISTRATOR | Access | #525 | `planned` |
-| 2 | `PUT /api/equipment-checks/access/{id}` | ADMINISTRATOR | Access | #525 | `planned` |
+| 1 | `GET /api/equipment-checks/access` | ADMINISTRATOR | Access | #525 | `implemented` |
+| 2 | `PUT /api/equipment-checks/access/{id}` | ADMINISTRATOR | Access | #525 | `implemented` (+ Audit v2) |
 | 3 | `GET /api/equipment-checks/catalog` | CHECK або HISTORY | Check | #526 | `planned` |
 | 4 | `POST /api/equipment-checks` | CHECK або HISTORY | Check | #526 | `planned` |
 | 5 | `GET /api/equipment-checks` | HISTORY | Check | #528 | `planned` |
@@ -497,6 +497,39 @@
 
 **Commit EQ-05:** `aca43ad8` — `feat: add transactional equipment command and audit boundary` (`Refs #524`).
 
-## 15. Наступні кроки
+## 15. EQ-06 (#525) — адміністративне керування персональним доступом
 
-1. **#525–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS. API, аудит, конкурентність і UI-вкладка реалізовані; ручний AD-сценарій двох облікових записів залишається для EQ-19.
+
+### Реалізація
+
+- `EquipmentAccessController` — thin adapter, `@Conditional(EquipmentEnabledCondition.class)`, `GET`/`PUT` з `@PreAuthorize("hasRole('ADMINISTRATOR')")`.
+- `EquipmentAccessService` — `GET` повертає лише `{id,name,login,level,revision}` для активних ролей з `EQUIPMENT_ROLES`; `PUT` перевіряє ревізію/роль/видалення, умовно оновлює `users`, пише `equipment_access_change` і Audit v2 в одній core-транзакції.
+- Повтор без фактичної зміни — 204 без історії/події; застаріла ревізія або зниклий/непридатний користувач — 409; невалідний рівень/ревізія — 400.
+- Audit action `platform.equipment.access.change` доданий **умовно** (161 ON / 160 OFF, platform 21/20) разом з `audit-action-coverage-equipment.json`, `audit-route-coverage-equipment.json` і `EquipmentAccessIntegrationTest`; base-реєстри для OFF не змінені.
+- UI: `AdminPage` має `TabsTrigger`/`TabsContent` за `EQUIPMENT_ENABLED && isDiAdmin`; компонент lazy-завантажується лише ON, вкладка не запускає запит, поки не відкрита. `EquipmentAccess.tsx` — пошук нечутливий до регістру/українських літер, очищення вибору, loading/empty/error+retry, три рівні, блокування незмінного/порожнього/під час запиту, 204 → підтвердження + перезавантаження ревізії, 409 → очищення вибору + reload без автоповтору.
+
+### Докази
+
+| Перевірка | Результат |
+|---|---|
+| `EquipmentAccessIntegrationTest` (scratch PostgreSQL) | **2/2**: `NONE→WORKER→MANAGER→NONE`; два DOCTOR одночасно з різними рівнями; загальний `EQUIPMENT_HISTORY` збережений після зняття персонального; конкурентні PUT з ревізією 1 → один 204 + один 409, history 3, audit +3; HOD/NURSE 403 |
+| `AuditCoverageGateIntegrationTest` | **3/3**; catalog 161 ON, route/action registries merged only ON |
+| `ModuleBoundaryTest` | **10/10** (mutating PUT має `@PreAuthorize`) |
+| Backend common | **297/0** (17 LDAP-gated skips) |
+| Frontend | `AdminPage` + `EquipmentAccess` **17/17**; full build/lint/tsc green |
+| AccessMatrix | **226** endpoints (common 190; +2 для #525) |
+| ON/OFF bundle | ON містить `EquipmentAccess` chunk 4.8 KB; OFF-збірка без Git не містить жодного `EquipmentAccess` chunk |
+
+### Відхилення
+
+- `EquipmentAccess.tsx` використовує нативний `<select>` (доступний, стабільний у Vitest) замість Base UI Select; стилі/поведінка відповідають проєкту.
+- Повторний вхід і два AD-облікові записи — ручний крок EQ-19; автоматично перевірено `/api/users/me/permissions` після зміни рівня.
+- `GET` не повертає `auditor1`/GUEST; `MODULE_ADMIN_ACCESS` не дає доступу до access API (лише `ADMINISTRATOR`).
+- Action/route coverage для equipment зберігається в окремих ON-файлах, щоб OFF-реєстри залишалися точними.
+
+**Commit EQ-06:** записується після коміту.
+
+## 16. Наступні кроки
+
+1. **#526–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

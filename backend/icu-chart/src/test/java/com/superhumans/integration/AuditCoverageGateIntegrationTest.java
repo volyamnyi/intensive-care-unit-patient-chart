@@ -3,8 +3,11 @@ package com.superhumans.integration;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.superhumans.audit.AuditActionCatalog;
+import com.superhumans.equipment.EquipmentProvenance;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -34,9 +37,10 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void catalog_isSelfConsistent_v1_120Codes() {
+    void catalog_isSelfConsistent_v1() {
         var definitions = AuditActionCatalog.definitions();
-        assertThat(definitions).hasSize(160);
+        int expected = EquipmentProvenance.current().enabled() ? 161 : 160;
+        assertThat(definitions).hasSize(expected);
         Set<String> codes = new HashSet<>();
         for (var definition : definitions) {
             assertThat(codes.add(definition.code()))
@@ -50,17 +54,23 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
             assertThat(definition.dataClass()).isNotNull();
             assertThat(definition.criticality()).isNotNull();
         }
-        assertThat(AuditActionCatalog.byCode()).hasSize(160);
+        assertThat(AuditActionCatalog.byCode()).hasSize(expected);
     }
 
     @Test
     void everyCatalogAction_hasExactlyOneRegistryEntry_withResolvableTests() {
-        JsonNode registry = readRegistry("audit-action-coverage.json");
-        assertThat(registry.get("version").asInt()).isEqualTo(1);
+        List<JsonNode> registries = new ArrayList<>();
+        registries.add(readRegistry("audit-action-coverage.json"));
+        if (EquipmentProvenance.current().enabled()) {
+            registries.add(readRegistry("audit-action-coverage-equipment.json"));
+        }
         Map<String, JsonNode> byAction = new HashMap<>();
-        for (JsonNode entry : registry.get("actions")) {
-            String action = entry.get("action").asText();
-            assertThat(byAction.put(action, entry)).as("duplicate registry action %s", action).isNull();
+        for (JsonNode registry : registries) {
+            assertThat(registry.get("version").asInt()).isEqualTo(1);
+            for (JsonNode entry : registry.get("actions")) {
+                String action = entry.get("action").asText();
+                assertThat(byAction.put(action, entry)).as("duplicate registry action %s", action).isNull();
+            }
         }
         // Bidirectional gate (#397 item 4): a stale/renamed action left in
         // the registry must fail too, not just a catalog action without
@@ -89,19 +99,25 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void everyMutatingApiRoute_isPinnedInTheRouteRegistry() {
-        JsonNode registry = readRegistry("audit-route-coverage.json");
-        assertThat(registry.get("version").asInt()).isEqualTo(1);
+        List<JsonNode> registries = new ArrayList<>();
+        registries.add(readRegistry("audit-route-coverage.json"));
+        if (EquipmentProvenance.current().enabled()) {
+            registries.add(readRegistry("audit-route-coverage-equipment.json"));
+        }
         Map<String, JsonNode> byRoute = new HashMap<>();
-        for (JsonNode entry : registry.get("routes")) {
-            String key = entry.get("method").asText() + " " + entry.get("path").asText();
-            assertThat(byRoute.put(key, entry)).as("duplicate registry route %s", key).isNull();
-            if (entry.has("actions")) {
-                for (JsonNode action : entry.get("actions")) {
-                    assertThat(AuditActionCatalog.byCode()).as("registry action unknown: %s", action.asText())
-                            .containsKey(action.asText());
+        for (JsonNode registry : registries) {
+            assertThat(registry.get("version").asInt()).isEqualTo(1);
+            for (JsonNode entry : registry.get("routes")) {
+                String key = entry.get("method").asText() + " " + entry.get("path").asText();
+                assertThat(byRoute.put(key, entry)).as("duplicate registry route %s", key).isNull();
+                if (entry.has("actions")) {
+                    for (JsonNode action : entry.get("actions")) {
+                        assertThat(AuditActionCatalog.byCode()).as("registry action unknown: %s", action.asText())
+                                .containsKey(action.asText());
+                    }
+                } else {
+                    assertThat(entry.has("excluded") && entry.get("excluded").asText().isBlank()).isFalse();
                 }
-            } else {
-                assertThat(entry.has("excluded") && entry.get("excluded").asText().isBlank()).isFalse();
             }
         }
 

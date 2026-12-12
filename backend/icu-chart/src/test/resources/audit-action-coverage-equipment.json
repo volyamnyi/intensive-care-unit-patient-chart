@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "note": "Branch-gated equipment actions (epic #519). Loaded only when the exact-branch provenance gate is ON; the base registry stays unchanged for OFF.",
+  "actions": [
+    {
+      "action": "platform.equipment.access.change",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentAccessIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    }
+  ]
+}

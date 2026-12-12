@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
+import { Suspense, lazy, useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
 import { History, RefreshCw, ShieldCheck, Save, Loader2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,6 +43,15 @@ import AuditLogTable from '../../components/common/AuditLogTable';
 import { SEVERITY_LABELS } from '../../components/prescription/interactionSeverity';
 import AuditEventConsole from '../../components/common/AuditEventConsole';
 import { getErrorMessage } from '../../utils/errorMessage';
+import { EQUIPMENT_ENABLED } from '../../equipment/featureGate';
+
+// The equipment chunk is imported only in a verified ON build; a static import
+// would ship the admin equipment code in every OFF bundle.
+// Use the Vite-injected literal here (not the imported runtime constant) so
+// Rollup removes the dynamic import completely from an OFF build.
+const EquipmentAccess = __EQUIPMENT_ENABLED__
+  ? lazy(() => import('./EquipmentAccess'))
+  : null;
 import { useAuth } from '../../services/AuthContext';
 import { auditActionConfig, createAuditActionId } from '../../lib/auditAction';
 import type { User, AuditLog, PermissionMatrix, PermissionDef } from '../../types/core';
@@ -318,6 +327,9 @@ export default function AdminPage() {
       <Tabs value={tabValue} onValueChange={setTabValue} className="mb-3">
         <TabsList>
           <TabsTrigger value="users">Користувачі</TabsTrigger>
+          {EQUIPMENT_ENABLED && isDiAdmin && (
+            <TabsTrigger value="equipment-access">Доступ до обладнання</TabsTrigger>
+          )}
           <TabsTrigger value="permissions">Доступи та ролі</TabsTrigger>
           <TabsTrigger value="audit">Журнал аудиту</TabsTrigger>
           <TabsTrigger value="drug-interactions">База взаємодій</TabsTrigger>
@@ -392,6 +404,14 @@ export default function AdminPage() {
                 </div>
               </div>
             </TabsContent>
+
+            {EQUIPMENT_ENABLED && isDiAdmin && tabValue === 'equipment-access' && (
+              <TabsContent value="equipment-access">
+                <Suspense fallback={<Loader2 className="mx-auto mt-4 block size-6 animate-spin text-primary" />}>
+                  {EquipmentAccess && <EquipmentAccess />}
+                </Suspense>
+              </TabsContent>
+            )}
 
             <TabsContent value="permissions">
               <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">

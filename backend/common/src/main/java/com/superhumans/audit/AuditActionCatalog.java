@@ -5,18 +5,20 @@ import com.superhumans.audit.AuditActionDefinition.ActorPolicy;
 import com.superhumans.audit.AuditActionDefinition.DataClass;
 import com.superhumans.audit.AuditActionDefinition.EventClass;
 import com.superhumans.audit.AuditActionDefinition.Flag;
+import com.superhumans.equipment.EquipmentProvenance;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Versioned registry for the atomic audit actions in {@code docs/Audit-Improvement-Plan.md}. */
 public final class AuditActionCatalog {
 
     public static final int CATALOG_VERSION = 1;
 
-    private static final List<AuditActionDefinition> DEFINITIONS = List.of(
+    private static final List<AuditActionDefinition> BASE_DEFINITIONS = List.of(
             // Platform / common — P01-P18.
             a("platform.auth.session.login", "platform", "session", ActionType.AUTHENTICATE,
                     EventClass.SECURITY, ActorPolicy.USER_OR_INTEGRATION, DataClass.IDENTIFIER,
@@ -512,14 +514,30 @@ public final class AuditActionCatalog {
                     EventClass.SECURITY, ActorPolicy.USER, DataClass.IDENTIFIER,
                     false, Flag.MANDATORY, Flag.WRITE, Flag.SECURITY));
 
-    private static final Map<String, AuditActionDefinition> BY_CODE = DEFINITIONS.stream()
+    /**
+     * Branch-gated equipment actions. They are not part of the base catalog
+     * when the exact-branch provenance gate is OFF, and each is added here
+     * together with its route, registry entry and test (epic #519).
+     */
+    private static final List<AuditActionDefinition> EQUIPMENT_DEFINITIONS = List.of(
+            a("platform.equipment.access.change", "platform", "equipment", ActionType.ROLE_CHANGE,
+                    EventClass.SECURITY, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.SECURITY, Flag.WRITE));
+
+    private static final Map<String, AuditActionDefinition> BY_CODE = activeDefinitions().stream()
             .collect(Collectors.toUnmodifiableMap(AuditActionDefinition::code, Function.identity()));
 
     private AuditActionCatalog() {
     }
 
     public static List<AuditActionDefinition> definitions() {
-        return DEFINITIONS;
+        return activeDefinitions();
+    }
+
+    private static List<AuditActionDefinition> activeDefinitions() {
+        return EquipmentProvenance.current().enabled()
+                ? Stream.concat(BASE_DEFINITIONS.stream(), EQUIPMENT_DEFINITIONS.stream()).toList()
+                : BASE_DEFINITIONS;
     }
 
     public static Map<String, AuditActionDefinition> byCode() {
@@ -535,7 +553,7 @@ public final class AuditActionCatalog {
     }
 
     public static List<AuditActionDefinition> forModule(String module) {
-        return DEFINITIONS.stream().filter(definition -> definition.module().equals(module)).toList();
+        return definitions().stream().filter(definition -> module.equals(definition.module())).toList();
     }
 
     private static AuditActionDefinition a(

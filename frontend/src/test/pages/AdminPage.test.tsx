@@ -14,6 +14,9 @@ const mockImportDataset = vi.fn();
 const mockRunBackfill = vi.fn();
 const mockRunRetention = vi.fn();
 const mockUpdateRolePermission = vi.fn();
+const mockClientGet = vi.fn();
+const mockClientPut = vi.fn();
+const authRole = vi.hoisted(() => ({ value: 'ADMINISTRATOR' }));
 
 const emptyCatalog = {
   summary: { drugs: 0, interactions: 0, bySeverity: { low: 0, medium: 0, high: 0, critical: 0 }, lastImportAt: null },
@@ -25,6 +28,13 @@ vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
   return { ...actual, useNavigate: () => mockNavigate };
 });
+
+vi.mock('../../api/client', () => ({
+  default: {
+    get: (...args: unknown[]) => mockClientGet(...args),
+    put: (...args: unknown[]) => mockClientPut(...args),
+  },
+}));
 
 vi.mock('../../api/platform', () => ({
   adminApi: {
@@ -54,11 +64,11 @@ vi.mock('../../api/medication', () => ({
 
 vi.mock('../../services/AuthContext', () => ({
   useAuth: () => ({
-    user: { id: 0, login: 'admin', fullName: 'Адмін', role: 'ADMINISTRATOR', email: 'admin@test.com', app: null },
+    user: { id: 0, login: 'admin', fullName: 'Адмін', role: authRole.value, email: 'admin@test.com', app: null },
     token: 'mock-token',
     isAuthenticated: true,
     logout: mockLogout,
-    hasRole: (...roles: string[]) => roles.includes('ADMINISTRATOR'),
+    hasRole: (...roles: string[]) => roles.includes(authRole.value),
     hasPermission: () => true,
     permissions: ['AUDIT_ACCESS', 'PATIENT_VIEW'],
   }),
@@ -96,6 +106,7 @@ function renderPage() {
 describe('AdminPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authRole.value = 'ADMINISTRATOR';
     mockGetUsers.mockResolvedValue({ data: mockUsers });
     mockGetStats.mockResolvedValue({ data: { totalUsers: 2, doctors: 1, nurses: 1, headsOfDepartment: 0, administrators: 1 } });
     mockGetPermissions.mockResolvedValue({ data: mockMatrix });
@@ -126,6 +137,19 @@ describe('AdminPage', () => {
     expect(screen.getByText('Доступи та ролі')).toBeInTheDocument();
     expect(screen.getByText('Журнал аудиту')).toBeInTheDocument();
     expect(screen.getByText('Статистика')).toBeInTheDocument();
+  });
+
+  it('shows the equipment access tab for an administrator without loading its directory', async () => {
+    renderPage();
+    expect(screen.getByRole('tab', { name: 'Доступ до обладнання' })).toBeInTheDocument();
+    expect(mockClientGet).not.toHaveBeenCalledWith('/equipment-checks/access');
+  });
+
+  it('hides the equipment access tab for a non-administrator', async () => {
+    authRole.value = 'HEAD_OF_DEPARTMENT';
+    renderPage();
+    expect(screen.queryByRole('tab', { name: 'Доступ до обладнання' })).not.toBeInTheDocument();
+    expect(mockClientGet).not.toHaveBeenCalledWith('/equipment-checks/access');
   });
 
   it('renders the interaction catalog summary and pair rows for admin (#305)', async () => {
