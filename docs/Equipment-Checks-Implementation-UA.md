@@ -691,7 +691,7 @@
 - Реальні принтери/поля принтера не перевірялися; `@page` margin 0 і фізичний друк — ручна перевірка #539.
 - Корекція (`revision > 0`) тестується на даних; сам flow виправлення — #530.
 
-**Commit EQ-10:** записується після коміту.
+**Commit EQ-10:** `eff45dfd` — `feat: print the equipment checklist form on A4` (`Refs #529`); `09377c1c` — `fix: track the equipment print assets` (`Refs #529`; `.gitignore` exception після загального `*.png`).
 
 ## 20. Наступні кроки
 
