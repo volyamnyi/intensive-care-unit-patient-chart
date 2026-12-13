@@ -11,6 +11,7 @@ import {
   equipmentEnabled,
   equipmentHeaders,
   inventory,
+  mailpitAvailable,
   mailpitMessages,
   openAs,
   roomsOf,
@@ -156,6 +157,10 @@ test.describe('equipment schedule, recipients and notifications', () => {
 
   test('sends one fault and one missed test letter to exactly one recipient each', async ({ browser, request }) => {
     test.skip(!enabled, 'equipment feature is OFF outside the target branch');
+    // A real SMTP receiver (local Mailpit) is an operator-run dependency, not
+    // part of the generic CI environment. Without it the send path cannot be
+    // observed, so the delivery assertions are skipped rather than faked.
+    test.skip(!(await mailpitAvailable()), 'local mail receiver is not running');
 
     const previewResponse = await request.get(`${EQUIPMENT_API}/schedule/notifications`, {
       headers: equipmentHeaders(managerToken),
