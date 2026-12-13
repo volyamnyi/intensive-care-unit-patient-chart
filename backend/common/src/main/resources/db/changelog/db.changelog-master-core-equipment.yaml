@@ -37,3 +37,6 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: core/032-equipment-user-access.sql
+  - include:
+      relativeToChangelogFile: true
+      file: core/033-equipment-item-identity.sql
