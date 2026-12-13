@@ -26,6 +26,16 @@ vi.mock('../../services/AuthContext', () => ({
   }),
 }));
 
+const schedule = {
+  reminderTime: '09:00',
+  revision: 0,
+  checkDay: 1,
+  reminderDay: 2,
+  nextCheck: '2026-12-14',
+  reminderFor: '2026-12-14',
+  nextReminder: '2026-12-15T09:00+02:00',
+};
+
 const catalog = [
   { room: 1, location: 'Кабінет 1', id: 101, name: 'Апарат ударно-хвильової терапії' },
   { room: 1, location: 'Кабінет 1', id: 102, name: 'Кушетка медична' },
@@ -154,6 +164,18 @@ describe('EquipmentChecks', () => {
     expect(mockGet).toHaveBeenCalledWith('/equipment-checks', expect.objectContaining({
       params: expect.objectContaining({ from: expect.any(String), to: expect.any(String) }),
     }));
+  });
+
+  it('shows the schedule tab read-only for a CHECK user', async () => {
+    authState.permissions = ['EQUIPMENT_CHECK'];
+    mockGet.mockImplementation((path: string) =>
+      path === '/equipment-checks/schedule' ? response(schedule) : response(catalog));
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Графік перевірок' }));
+
+    expect(await screen.findByText('Планова перевірка — Понеділок')).toBeInTheDocument();
+    expect(screen.getByText(/Найближчий день перевірки:/)).toHaveTextContent('14.12.2026');
+    expect(screen.queryByRole('button', { name: 'Зберегти графік' })).not.toBeInTheDocument();
   });
 
   it('shows the empty catalog state without a save action', async () => {

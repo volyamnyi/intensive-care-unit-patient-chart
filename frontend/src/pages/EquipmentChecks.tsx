@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import EquipmentJournal from './EquipmentJournal';
 import EquipmentInventory from './EquipmentInventory';
+import EquipmentSchedule from './EquipmentSchedule';
 import './equipment-checks.css';
 
 type CatalogItem = { room: number; location: string; id: number; name: string };
@@ -22,7 +23,7 @@ function newCheckId(): string {
 export default function EquipmentChecks() {
   const { hasRole, hasPermission } = useAuth();
   const access = equipmentCapabilities(hasRole, hasPermission);
-  const [tab, setTab] = useState<'check' | 'history' | 'inventory'>(() => {
+  const [tab, setTab] = useState<'check' | 'history' | 'inventory' | 'schedule'>(() => {
     if (access.canCheck) return 'check';
     if (access.canHistory) return 'history';
     return access.canManage ? 'inventory' : 'check';
@@ -85,8 +86,10 @@ export default function EquipmentChecks() {
       setTab(access.canCheck ? 'check' : access.canManage ? 'inventory' : 'check');
     } else if (tab === 'inventory' && !access.canManage) {
       setTab(access.canCheck ? 'check' : access.canHistory ? 'history' : 'check');
+    } else if (tab === 'schedule' && !access.visible) {
+      setTab('check');
     }
-  }, [access.canCheck, access.canHistory, access.canManage, tab]);
+  }, [access.canCheck, access.canHistory, access.canManage, access.visible, tab]);
 
   const rooms = new Map<number, string>();
   for (const item of catalog) rooms.set(item.room, item.location);
@@ -209,6 +212,16 @@ export default function EquipmentChecks() {
                 Обладнання кабінетів
               </button>
             )}
+            <button
+              type="button"
+              aria-pressed={tab === 'schedule'}
+              onClick={() => {
+                setTab('schedule');
+                setStatus('');
+              }}
+            >
+              Графік перевірок
+            </button>
           </nav>
         )}
       </header>
@@ -217,6 +230,10 @@ export default function EquipmentChecks() {
         <Alert variant="destructive">
           <AlertDescription>Немає доступу до перевірки обладнання.</AlertDescription>
         </Alert>
+      )}
+
+      {tab === 'schedule' && access.visible && (
+        <EquipmentSchedule canEdit={access.canManage} />
       )}
 
       {tab === 'inventory' && access.canManage && (
