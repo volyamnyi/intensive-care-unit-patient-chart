@@ -734,7 +734,7 @@
 - Повний browser/E2E 360/768/1280, клавіатура і фізичний друк — #538/#539; тут unit/API/PDF-рівень.
 - Відкат перевірено тригером на `UPDATE equipment_check`; окремий мок audit-writer не додавався, бо `EquipmentCommandExecutorTest` уже доводить відкат при збої writer-а.
 
-**Commit EQ-11:** записується після коміту.
+**Commit EQ-11:** `db39a612` — `feat: append equipment checklist corrections with revisions` (`Refs #530`).
 
 ## 21. Наступні кроки
 
