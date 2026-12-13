@@ -87,6 +87,14 @@ export default defineConfig({
       workers: 1,
     },
     {
+      name: 'equipment-chromium',
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: '**/equipment/*.spec.ts',
+      fullyParallel: false,
+      workers: 1,
+    },
+    {
       name: 'responsive-mobile-chromium',
       dependencies: ['setup'],
       use: {
