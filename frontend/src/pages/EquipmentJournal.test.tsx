@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -59,8 +59,19 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+let failDecode = false;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  failDecode = false;
+  Object.defineProperty(HTMLImageElement.prototype, 'decode', {
+    configurable: true,
+    value: () => (failDecode ? Promise.reject(new Error('image failed')) : Promise.resolve()),
+  });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('EquipmentJournal', () => {
@@ -186,5 +197,69 @@ describe('EquipmentJournal', () => {
     expect(article).toHaveAttribute('data-check-id', older.id);
     expect(within(article).getByText(/Працівник B \(оновлено\)/)).toBeInTheDocument();
     expect(within(article).getByText(/Редакція 3/)).toBeInTheDocument();
+  });
+
+  it('prints the selected older sheet and then the whole period, and clears after afterprint', async () => {
+    mockGet.mockResolvedValue({ data: [newest, older, otherRoom] });
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /813 кабінет/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Перевірка' }), older.id);
+
+    const printCalls: number[] = [];
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {
+      printCalls.push(container.querySelectorAll('.equipment-paper').length);
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Друкувати цей лист' }));
+    await waitFor(() => expect(printCalls).toEqual([1]));
+    const selectedPaper = container.querySelector('.equipment-paper');
+    expect(selectedPaper).toHaveAttribute('data-check-id', older.id);
+    expect(selectedPaper).toHaveAttribute('data-revision', '0');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Друкувати за період' }));
+    await waitFor(() => expect(printCalls).toEqual([1, 3]));
+    expect(container.querySelectorAll('.equipment-paper')).toHaveLength(3);
+    expect(
+      Array.from(container.querySelectorAll('.equipment-paper')).map((paper) =>
+        paper.getAttribute('data-check-id'),
+      ),
+    ).toEqual([newest.id, older.id, otherRoom.id]);
+
+    fireEvent(window, new Event('afterprint'));
+    expect(container.querySelector('.equipment-print-set')).toBeNull();
+    print.mockRestore();
+  });
+
+  it('labels and prints a corrected sheet with its current revision', async () => {
+    const corrected = { ...older, revision: 3, inspector: 'Працівник B (оновлено)' };
+    mockGet.mockResolvedValue({ data: [newest, corrected] });
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /813 кабінет/ }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Перевірка' }), corrected.id);
+
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    await userEvent.click(screen.getByRole('button', { name: 'Друкувати виправлений лист' }));
+
+    await waitFor(() => expect(container.querySelectorAll('.equipment-paper')).toHaveLength(1));
+    const paper = container.querySelector('.equipment-paper');
+    expect(paper).toHaveAttribute('data-revision', '3');
+    expect(within(paper as HTMLElement).getByText(/Працівник B \(оновлено\)/)).toBeInTheDocument();
+  });
+
+  it('does not print and reports a failed print resource', async () => {
+    failDecode = true;
+    mockGet.mockResolvedValue({ data: [newest] });
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /813 кабінет/ }));
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Друкувати цей лист' }));
+
+    expect(
+      await screen.findByText(/Не вдалося підготувати друк: зображення або шрифти/),
+    ).toBeInTheDocument();
+    expect(print).not.toHaveBeenCalled();
+    expect(container.querySelector('.equipment-print-set')).toBeNull();
+    print.mockRestore();
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import client from '../api/client';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,9 +11,45 @@ import {
   type EquipmentCheckKind,
   type EquipmentSheet,
 } from '../equipment/checkSheet';
+import EquipmentPrintSheet from './EquipmentPrintSheet';
 import './equipment-checks.css';
 
 type Failure = '' | 'load' | 'format';
+type PrintRequest = { all: boolean; id: string | null };
+
+/**
+ * Synchronizes the print DOM before `window.print()`: the print set must be
+ * committed, both provided PNGs decoded and the fonts ready. A failed image
+ * aborts the print instead of producing a half-empty form.
+ */
+async function waitForPrintAssets(): Promise<void> {
+  if (document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+  const images = Array.from(
+    document.querySelectorAll<HTMLImageElement>('.equipment-print-set img'),
+  );
+  await Promise.all(
+    images.map(async (image) => {
+      if (typeof image.decode === 'function') {
+        await image.decode();
+        return;
+      }
+      if (image.complete) {
+        if (image.naturalWidth === 0) {
+          throw new Error('image failed');
+        }
+        return;
+      }
+      await new Promise<void>((resolve, reject) => {
+        image.addEventListener('load', () => resolve(), { once: true });
+        image.addEventListener('error', () => reject(new Error('image failed')), {
+          once: true,
+        });
+      });
+    }),
+  );
+}
 
 function todayKyiv(): string {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
@@ -36,12 +73,18 @@ export default function EquipmentJournal() {
   const [failure, setFailure] = useState<Failure>('');
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [printRequest, setPrintRequest] = useState<PrintRequest | null>(null);
+  const [printBusy, setPrintBusy] = useState(false);
+  const [printError, setPrintError] = useState('');
   const invalid = !from || !to || from > to;
 
-  // Changing the period resets the room selection, as required by #528.
+  // Changing the period resets the room selection, as required by #528, and
+  // any pending print scope so a stale set can never be printed.
   useEffect(() => {
     setExpanded(null);
     setSelectedId(null);
+    setPrintRequest(null);
+    setPrintError('');
   }, [from, to]);
 
   useEffect(() => {
@@ -58,24 +101,11 @@ export default function EquipmentJournal() {
       try {
         const response = await client.get('/equipment-checks', { params: { from, to } });
         if (!active) return;
-        try {
-          setSheets(parseHistoryResponse(response.data));
-        } catch (error) {
-          if (error instanceof EquipmentSheetError) {
-            setSheets([]);
-            setFailure('format');
-            return;
-          }
-          throw error;
-        }
+        setSheets(parseHistoryResponse(response.data));
       } catch (error) {
-        if (active && error instanceof EquipmentSheetError) {
-          setSheets([]);
-          setFailure('format');
-        } else if (active) {
-          setSheets([]);
-          setFailure('load');
-        }
+        if (!active) return;
+        setSheets([]);
+        setFailure(error instanceof EquipmentSheetError ? 'format' : 'load');
       } finally {
         if (active) setLoading(false);
       }
@@ -86,10 +116,41 @@ export default function EquipmentJournal() {
     };
   }, [from, invalid, reloadToken, to]);
 
+  useEffect(() => {
+    const clear = () => setPrintRequest(null);
+    window.addEventListener('afterprint', clear);
+    return () => window.removeEventListener('afterprint', clear);
+  }, []);
+
   const groups = useMemo(() => groupJournal(sheets), [sheets]);
+  const printableSheets = printRequest
+    ? printRequest.all
+      ? sheets
+      : sheets.filter((sheet) => sheet.id === printRequest.id)
+    : [];
+
+  async function printScope(request: PrintRequest) {
+    if (loading || invalid || printBusy) return;
+    const targets = request.all ? sheets : sheets.filter((sheet) => sheet.id === request.id);
+    if (targets.length === 0) return;
+    setPrintBusy(true);
+    setPrintError('');
+    try {
+      flushSync(() => setPrintRequest(request));
+      await waitForPrintAssets();
+      window.print();
+    } catch {
+      setPrintRequest(null);
+      setPrintError(
+        'Не вдалося підготувати друк: зображення або шрифти форми не завантажилися.',
+      );
+    } finally {
+      setPrintBusy(false);
+    }
+  }
 
   return (
-    <section aria-labelledby="equipment-journal-title">
+    <section className="equipment-journal" aria-labelledby="equipment-journal-title">
       <h2 id="equipment-journal-title">Журнал перевірок</h2>
       <div className="eq-filters">
         <label>
@@ -120,7 +181,22 @@ export default function EquipmentJournal() {
         >
           Оновити
         </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={loading || invalid || sheets.length === 0 || printBusy}
+          onClick={() => void printScope({ all: true, id: null })}
+        >
+          Друкувати за період
+        </Button>
       </div>
+
+      {printError && (
+        <Alert variant="destructive">
+          <AlertDescription>{printError}</AlertDescription>
+        </Alert>
+      )}
 
       {invalid ? (
         <p role="status">
@@ -227,12 +303,31 @@ export default function EquipmentJournal() {
                       <span>Перевірку здійснив/ла: {current.inspector}</span>
                       <span>Підпис ______________</span>
                     </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={printBusy}
+                      onClick={() => void printScope({ all: false, id: current.id })}
+                    >
+                      {current.revision > 0
+                        ? 'Друкувати виправлений лист'
+                        : 'Друкувати цей лист'}
+                    </Button>
                   </article>
                 </div>
               )}
             </section>
           );
         })
+      )}
+
+      {printableSheets.length > 0 && (
+        <div className="equipment-print-set">
+          {printableSheets.map((sheet) => (
+            <EquipmentPrintSheet key={sheet.id} sheet={sheet} />
+          ))}
+        </div>
       )}
     </section>
   );

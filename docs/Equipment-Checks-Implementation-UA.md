@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01–EQ-09 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма, журнал за київською добою). Решта операцій модуля додається задачами #529–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
+**Статус цього кроку:** EQ-01–EQ-10 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма, журнал за київською добою, друк ЗП-СОП-14-14/05). Решта операцій модуля додається задачами #530–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -190,14 +190,14 @@
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
 | 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520/#521 PASS; frontend/backend інтеграція #525–#528 PASS; інші операції planned |
-| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) + #525 (AdminPage) PASS; #527 planned |
-| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528/#529/#538 planned |
-| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #528, #529, #538 | #523/#525/#527/#528 PASS (API/UI/form/check/journal); browser 360/768/1280 + re-login manual → #538 |
+| 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) + #525 (AdminPage) + #527 (App/selector/route) PASS |
+| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528 PASS (journal); #529 PASS (A4 print PDF, 9 pages); #538 planned |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #528, #529, #538 | #523/#525/#527/#528/#529 PASS (API/UI/form/check/journal/print); browser 360/768/1280 + re-login manual → #538 |
 | 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
 | 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
 | 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | `planned` |
 
-## 7. Реєстр 41 файла
+## 7. Реєстр 45 файлів
 
 Стани: `planned` — файл ще не перенесено; `existing` — шлях уже є в HEAD, зміна ще не внесена. Колонка «Коміт» заповнюється після відповідного локального коміту.
 
@@ -225,17 +225,17 @@
 | 20 | `module/.../EquipmentChecks.tsx` | `frontend/src/pages/EquipmentChecks.tsx` | #527–#530 | Головна сторінка/навігація | `added` (check form + journal tab; корекції #530) | route UI + check form + capability tabs | `EquipmentChecks.test` 6/6 | D8 avoided | EQ-08, EQ-09 |
 | 21 | `module/.../EquipmentCorrection.tsx` | `frontend/src/pages/EquipmentCorrection.tsx` | #530 | Форма виправлення | `planned` | revision UI | #530 | — | — |
 | 22 | `module/.../EquipmentInventory.tsx` | `frontend/src/pages/EquipmentInventory.tsx` | #531/#532 | Обладнання та списання | `planned` | inventory UI | #531/#532 | — | — |
-| 23 | `module/.../EquipmentJournal.test.tsx` | `frontend/src/pages/EquipmentJournal.test.tsx` | #528/#529/#538 | Тест журналу/друку | `added` (журнал; друк #529) | groups, selection, stale, retry, revision | `EquipmentJournal.test` 4/4 | D8 | EQ-09 |
+| 23 | `module/.../EquipmentJournal.test.tsx` | `frontend/src/pages/EquipmentJournal.test.tsx` | #528/#529/#538 | Тест журналу/друку | `added` (журнал + друк) | groups, selection, stale, retry, revision, selected/period print, afterprint, resource failure | `EquipmentJournal.test` 7/7 | D8 | EQ-09, EQ-10 |
 | 24 | `module/.../EquipmentNotificationPreview.tsx` | `frontend/src/pages/EquipmentNotificationPreview.tsx` | #536/#537 | Перегляд листів/тест | `planned` | preview + manual send | #536/#537 | D10 | — |
-| 25 | `module/.../EquipmentPrintSheet.tsx` | `frontend/src/pages/EquipmentPrintSheet.tsx` | #529 | Друк ЗП-СОП-14-14/05 | `planned` | printable form | print E2E #529 | — | — |
+| 25 | `module/.../EquipmentPrintSheet.tsx` | `frontend/src/pages/EquipmentPrintSheet.tsx` | #529 | Друк ЗП-СОП-14-14/05 | `added` | provided PNGs, spare rows, compact `paper-long`, signature | `EquipmentPrintSheet.test` 10/10; PDF 9 pages | — | EQ-10 |
 | 26 | `module/.../EquipmentRecipients.tsx` | `frontend/src/pages/EquipmentRecipients.tsx` | #535 | UI отримувачів | `planned` | recipients editor | #535 | — | — |
 | 27 | `module/.../EquipmentReport.tsx` | `frontend/src/pages/EquipmentReport.tsx` | #534 | Звіт/timeline | `planned` | report + dayjs | #534 | — | — |
 | 28 | `module/.../EquipmentSchedule.tsx` | `frontend/src/pages/EquipmentSchedule.tsx` | #533/#535/#536 | Графік | `planned` | schedule editor | #533/#535/#536 | — | — |
 | 29 | `module/.../EquipmentAccess.tsx` | `frontend/src/pages/admin/EquipmentAccess.tsx` | #525 | Адмін-вкладка доступу | `added` | personal access UI (native select) | `EquipmentAccess.test` 4/4; AdminPage 2/2 | D8 not used | EQ-06 |
 | 30 | `module/.../equipment-checks.css` | `frontend/src/pages/equipment-checks.css` | #527/#528 | Стилі модуля | `added` | scoped `.equipment` styles, journal room/signature, 44px touch, 700px breakpoint | build/lint; responsive E2E #538 | — | EQ-08, EQ-09 |
-| 31 | `module/.../equipment-print.css` | `frontend/src/pages/equipment-print.css` | #529 | Друк | `planned` | print layout | print E2E | — | — |
-| 32 | `module/.../print-contacts.png` | `frontend/src/assets/equipment/print-contacts.png` | #529 | Контакти у бланку | `planned` | asset | image render | — | — |
-| 33 | `module/.../print-heading.png` | `frontend/src/assets/equipment/print-heading.png` | #529 | Шапка бланка | `planned` | asset | image render | — | — |
+| 31 | `module/.../equipment-print.css` | `frontend/src/pages/equipment-print.css` | #529 | Друк | `added` | named A4 page, print-set isolation, paper/signature, compact mode | CSS contract test; PDF 9 pages | — | EQ-10 |
+| 32 | `module/.../print-contacts.png` | `frontend/src/assets/equipment/print-contacts.png` | #529 | Контакти у бланку | `added` | 334x83 PNG як надано | image render (PDF) | — | EQ-10 |
+| 33 | `module/.../print-heading.png` | `frontend/src/assets/equipment/print-heading.png` | #529 | Шапка бланка | `added` | 279x56 PNG як надано | image render (PDF) | — | EQ-10 |
 | 34 | `shared/.../UserController.java` | same | #523 | Персональні права в `/me/permissions` | `changed` | `permissionsForUser(role,id)` | #523 unit + integration | — | EQ-04 |
 | 35 | `shared/.../PermissionRepository.java` | same | #523 | Запит `equipment_access` | `changed` | Optional query for active user | #523 unit + integration | — | EQ-04 |
 | 36 | `shared/.../PermissionCatalog.java` | same | #523 | 4 нові коди | `changed` | 36→40, 6 категорій; без default grants | #523 unit + integration | D5 resolved (`PermissionCodes`); D6 preserved order | EQ-04 |
@@ -244,8 +244,10 @@
 | 39 | `shared/frontend/src/App.tsx` | same | #527 | Маршрут модуля | `changed` | ON-only lazy route + Guard; OFF redirect | direct URL/E2E #538 | — | EQ-08 |
 | 40 | `shared/frontend/src/pages/AppSelectorPage.tsx` | same | #527 | Картка модуля | `changed` | capability card + `hasNoModules` | AppSelectorPage tests | — | EQ-08 |
 | 41 | `shared/frontend/src/pages/admin/AdminPage.tsx` | same | #525 | Вкладка доступу | `changed` | +tab + lazy ON-only chunk | AdminPage 2/2; OFF build без chunk | — | EQ-06 |
-| 42 | new: журнал (не було окремим файлом в архіві) | `frontend/src/pages/EquipmentJournal.tsx` | #528 | Журнал перевірок | `added` | Kyiv-day filters, grouped rooms, one open room, selector by UUID, loading/error/empty | `EquipmentJournal.test` 4/4 | — | EQ-09 |
+| 42 | new: журнал (не було окремим файлом в архіві) | `frontend/src/pages/EquipmentJournal.tsx` | #528/#529 | Журнал перевірок | `added` | Kyiv-day filters, grouped rooms, selector by UUID, print set and print scope | `EquipmentJournal.test` 7/7 | — | EQ-09, EQ-10 |
 | 43 | new: типізована межа листів | `frontend/src/equipment/checkSheet.ts` | #528–#530 | Парсер листа | `added` | `items` JSON→typed, UUID/time/revision validation, grouping, selection by UUID | `checkSheet.test` 18/18 | — | EQ-09 |
+| 44 | new: правила паперового бланка | `frontend/src/equipment/printSheet.ts` | #529 | Резервні рядки | `added` | 4/6 numbered, 6/7 unnumbered, extra/other zero, 20+ compact | `EquipmentPrintSheet.test` 10/10 | — | EQ-10 |
+| 45 | new: тест бланка | `frontend/src/pages/EquipmentPrintSheet.test.tsx` | #529 | Тест ЗП-СОП-14-14/05 | `added` | rows, checks, signature, 19/20/22/60, CSS contract | `EquipmentPrintSheet.test` 10/10 | — | EQ-10 |
 
 ## 8. Реєстр 10 міграцій
 
@@ -633,13 +635,64 @@
 
 ### Відхилення
 
-- Кнопки друку та виправлення не додані: це #529/#530. Вибір і ревізія вже доступні через `data-check-id`/`data-revision`.
+- Кнопка виправлення не додана: це #530 (вибір і ревізія вже доступні через `data-check-id`/`data-revision`).
 - Додано кнопку «Оновити» для повторного читання того самого періоду — вона потрібна для збереження вибору після майбутньої корекції; у архіві її не було.
 - `items` на дроті лишається JSON-рядком (як в архіві); конверсія — лише в `checkSheet.ts`.
-- E2E 360/768/1280, клавіатура, touch-зони й друк — #538/#529; ручні перевірки не виконувалися.
+- E2E 360/768/1280 і клавіатура — #538; ручні перевірки не виконувалися.
 
 **Commit EQ-09:** `32910a43` — `feat: add the equipment journal with Kyiv-day history` (`Refs #528`).
 
-## 19. Наступні кроки
+## 19. EQ-10 (#529) — друк форми ЗП-СОП-14-14/05
 
-1. **#529–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS (unit + локальний A4 PDF). Browser-прохід 360/768/1280 — #538; виправлення — #530.
+
+### Джерела й компоненти
+
+- Заголовок і контакти — **обидва надані PNG без перемальовування**: `print-heading.png` (279x56) і `print-contacts.png` (334x83), скопійовані з архіву `module/frontend/src/assets/equipment/` у `frontend/src/assets/equipment/`. У репозиторій додано лише ці два файли; PDF і тимчасовий harness не комітяться.
+- `EquipmentPrintSheet.tsx` — паперовий лист: шапка, назва, форма, дата/час, таблиця з обома галочками, ПІП виконавця, порожня лінія для ручного підпису, контакти. Описи несправностей у друк **не** потрапляють (лишаються в журналі).
+- `printSheet.ts` — правила резервних рядків: `612` 4 нумеровані, `712` 6 нумеровані, `717` 6 без нумерації, `617` 7 без нумерації; лише `weekly` і лише ці кімнати; `max(0, minimum - actual)`. `extra` та інші кімнати — 0. `20+` позицій → `paper-long` (компактний шрифт).
+- `equipment-print.css` — іменована сторінка `@page equipment-check {size:A4 portrait;margin:0}`, прихований на екрані `.equipment-print-set`, ізоляція через `:has(.equipment-print-set)`; екранний журнал/шапка/кнопки не друкуються. Кожен наступний лист — `break-before:page`; рядки й підпис — `break-inside:avoid`.
+
+### Потік друку
+
+- «Друкувати цей лист» фіксує **рівно один UUID**, навіть якщо вибрано старіший лист; для `revision > 0` підпис «Друкувати виправлений лист» і друкуються актуальні (виправлені) відповіді.
+- «Друкувати за період» бере **всі** листи поточного періоду незалежно від відкритої групи.
+- Перед `window.print()`: `flushSync` синхронізує DOM, потім очікуються `document.fonts.ready` і `decode()` обох PNG. Помилка ресурсу → повідомлення, `window.print()` не викликається, print set прибирається.
+- `afterprint` очищає print set; listener знімається при демонтуванні. Під час завантаження/некоректного періоду/порожнього набору кнопки заблоковані, старий print set скидається при зміні періоду.
+
+### PDF-перевірка (локально, ізольований Chromium)
+
+- Harness: тимчасова Vite-сторінка з реальним `EquipmentPrintSheet` у реальній структурі `.equipment > .equipment-journal > .equipment-print-set`, синтетичні дані, viewport 1280x900.
+- Друк: Playwright Chromium headless, `page.emulateMedia({ media: 'print' })`, `page.pdf({ printBackground: true, preferCSSPageSize: true })`.
+- Результат: **8 листів → 9 фізичних сторінок**, усі **A4 594.96x841.92 pt**:
+  1. `612` weekly, 2 позиції + 2 нумеровані резервні → 1 стор.
+  2. `712` weekly, 0 позицій + 6 нумерованих → 1 стор.
+  3. `813` weekly, 19 позицій → 1 стор.
+  4. `813` extra, 22 позиції (compact) → 1 стор.
+  5. `813` extra, 60 позицій, revision 3 → 2 стор. (1–36, потім 37–60 + підпис).
+  6. `717` weekly, 0 позицій + 6 без нумерації → 1 стор.
+  7. `617` weekly, 0 позицій + 7 без нумерації → 1 стор.
+  8. `812` extra, 20 позицій (compact) → 1 стор.
+- Перевірено: жодної сторінки лише з шапкою/підписом; жодного порожнього останнього аркуша; екранні «Screen … must not print» не з'явилися в PDF (screen_leak=false на всіх 9 сторінках); повторна шапка таблиці на сторінці 6; підпис лише на останній сторінці 60-позиційного листа.
+- **Знайдений і виправлений дефект архіву:** у 717/617 резервні рядки мали звичайний пробіл у першій клітинці й у Chromium print стискалися до нульової висоти (таблиця виглядала як одна чорна смуга). Замінено на non-breaking space (`\u00A0`); після цього 6/7 рядків видно. Це відхилення від архіву, зафіксоване тестом.
+- PDF збережено поза git у тимчасовому каталозі сесії (`eq-print-check-4.pdf`); у репозиторій бінарники не додаються.
+
+### Докази
+
+- `EquipmentPrintSheet.test` **10/10**: чотири варіанти резервних рядків, extra/інша кімната, нумерація після фактичних позицій, обидві галочки, ПІП/порожній підпис, 19/20/22/60, CSS-контракт (A4, ізоляція, `break-before`, відсутність глобального `@page`).
+- `EquipmentJournal.test` **7/7**: журнал + `[1,3]` (вибраний → період), зворотний вибір старішого, `afterprint`, виправлений лист/ревізія, помилка ресурсу.
+- Повний frontend **151 файл / 1320 тестів green**, lint 0 errors (21 baseline warning), `tsc` clean; ON build містить lazy equipment chunk, OFF build — жодного `Equipment*` chunk.
+- Backend/API у #529 не змінювалися; #528-контракт журналу використано без змін.
+
+### Відхилення
+
+- Візуальна A4-перевірка виконана локальним ізольованим Chromium, не через повний застосунок/логін; це той самий компонент і CSS, але не E2E-прохід #538.
+- PDF не комітиться (бінарний артефакт); у документі зафіксовано кількість сторінок і параметри.
+- Реальні принтери/поля принтера не перевірялися; `@page` margin 0 і фізичний друк — ручна перевірка #539.
+- Корекція (`revision > 0`) тестується на даних; сам flow виправлення — #530.
+
+**Commit EQ-10:** записується після коміту.
+
+## 20. Наступні кроки
+
+1. **#530–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

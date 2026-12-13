@@ -1,0 +1,33 @@
+.equipment-print-set {display:none}
+@page equipment-check {size:A4 portrait;margin:0}
+@media print {
+  html:has(.equipment-print-set) {page:equipment-check}
+  body:has(.equipment-print-set)>:not(#root),
+  #root:has(.equipment-print-set)>:not(.equipment) {display:none!important}
+  body:has(.equipment-print-set),body:has(.equipment-print-set) #root {margin:0!important;padding:0!important;background:white!important}
+  .equipment:has(.equipment-print-set) {margin:0;padding:0;max-width:none}
+  .equipment:has(.equipment-print-set)>:not(.equipment-print-set):not(.equipment-journal) {display:none!important}
+  .equipment-journal:has(.equipment-print-set)>:not(.equipment-print-set) {display:none!important}
+  .equipment-print-set {display:block}
+}
+.equipment-paper {position:relative;box-sizing:border-box;width:210mm;min-height:295mm;padding:23mm 15mm 27mm 25mm;background:white;color:black;font:13pt/1.15 'Times New Roman',Times,serif}
+.equipment-paper + .equipment-paper {break-before:page}
+.equipment-paper .paper-heading {position:absolute;right:0;top:6.5mm;width:91mm;height:auto}
+.equipment-paper .paper-contacts {position:absolute;left:0;bottom:0;width:88.4mm;height:auto}
+.equipment .equipment-paper h2 {margin:0;font:inherit;font-weight:bold;text-align:center}
+.equipment-paper p {margin:0}
+.equipment-paper .paper-code {font-style:italic;text-align:right}
+.equipment .equipment-paper table {width:162.5mm;margin:0;table-layout:fixed;border-collapse:collapse;font:inherit}
+.equipment-paper .paper-number {width:5.2%}.equipment-paper .paper-yes {width:9.9%}.equipment-paper .paper-no {width:8.2%}
+.equipment .equipment-paper :is(th,td) {border:.5pt solid black;padding:0 2mm;color:black;background:white;vertical-align:middle;text-align:center;overflow-wrap:anywhere}
+.equipment .equipment-paper th {font-weight:bold}
+.equipment .equipment-paper td:nth-child(2) {text-align:left}
+.equipment-paper tr,.paper-sign {break-inside:avoid}
+.equipment-paper .paper-sign {margin-top:6mm}
+.equipment-paper .paper-sign>div {display:flex;align-items:baseline;gap:1mm;margin-top:6mm}
+.paper-sign span {min-width:80mm;border-bottom:.5pt solid black}
+.paper-sign label {margin-left:8mm;white-space:nowrap}
+.paper-sign i {display:inline-block;width:35mm;border-bottom:.5pt solid black}
+
+.equipment .paper-long table {font-size:12pt;line-height:1.07}
+.equipment .paper-long :is(td,th) {padding-inline:1.5mm}
