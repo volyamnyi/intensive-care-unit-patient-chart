@@ -964,7 +964,7 @@
 - SMTP-викликів немає; збереження адрес не вмикає автоматичну розсилку й не визначає адресата ручного тесту.
 - Повний browser/E2E 360/768/1280 — #538; фізичний друк/AD/SMTP — #539/pending manual; PG 16 — окремо.
 
-**Commit EQ-16:** записується після коміту.
+**Commit EQ-16:** `a80ffb46` — `feat: manage separate equipment notification recipients` (`Refs #535`).
 
 ## 26. Наступні кроки
 
