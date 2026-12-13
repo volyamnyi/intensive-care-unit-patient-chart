@@ -31,6 +31,11 @@
       "method": "PUT",
       "path": "/api/equipment-checks/schedule",
       "actions": ["platform.equipment.schedule.change"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/equipment-checks/schedule/recipients",
+      "actions": ["platform.equipment.recipients.change"]
     }
   ]
 }

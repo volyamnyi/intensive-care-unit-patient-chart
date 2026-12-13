@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import client from '../api/client';
+import EquipmentRecipients from './EquipmentRecipients';
 import {
   WEEKDAYS,
   formatKyivReminder,
@@ -252,6 +253,7 @@ export default function EquipmentSchedule({ canEdit }: { canEdit: boolean }) {
           ) : (
             <p>Редагування графіка доступне з правом керування.</p>
           )}
+          {canEdit && <EquipmentRecipients />}
         </>
       )}
     </section>

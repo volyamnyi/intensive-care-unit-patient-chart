@@ -39,19 +39,23 @@ function renderSchedule(canEdit = true) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGet.mockImplementation((path: string) =>
-    path.endsWith('/preview')
-      ? Promise.resolve({
-          data: {
-            ...schedule,
-            checkDay: 3,
-            nextCheck: '2026-12-16',
-            reminderFor: '2026-12-15',
-            nextReminder: '2026-12-17T09:00+02:00',
-          },
-        })
-      : Promise.resolve({ data: schedule }),
-  );
+  mockGet.mockImplementation((path: string) => {
+    if (path.endsWith('/recipients')) {
+      return Promise.resolve({ data: { faults: '', missed: '', revision: 0 } });
+    }
+    if (path.endsWith('/preview')) {
+      return Promise.resolve({
+        data: {
+          ...schedule,
+          checkDay: 3,
+          nextCheck: '2026-12-16',
+          reminderFor: '2026-12-15',
+          nextReminder: '2026-12-17T09:00+02:00',
+        },
+      });
+    }
+    return Promise.resolve({ data: schedule });
+  });
   mockPut.mockResolvedValue({
     data: {
       ...schedule,
@@ -80,11 +84,13 @@ describe('EquipmentSchedule', () => {
     expect(screen.queryByRole('button', { name: 'Зберегти графік' })).not.toBeInTheDocument();
     expect(screen.getByText(/Редагування графіка доступне з правом керування/))
       .toBeInTheDocument();
+    expect(screen.queryByText('Отримувачі сповіщень')).not.toBeInTheDocument();
   });
 
   it('previews the draft separately and saves the current revision', async () => {
     renderSchedule(true);
     await screen.findByText('Планова перевірка — Понеділок');
+    expect(await screen.findByText('Отримувачі сповіщень')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText('День планової перевірки'), '3');
     await waitFor(() =>
@@ -122,7 +128,10 @@ describe('EquipmentSchedule', () => {
     expect(
       await screen.findByText('Графік уже змінено. Перегляньте актуальні налаштування.'),
     ).toBeInTheDocument();
-    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(3));
+    await waitFor(() =>
+      expect(mockGet.mock.calls.filter(([path]) => path === '/equipment-checks/schedule').length)
+        .toBeGreaterThanOrEqual(2),
+    );
     expect(screen.getByText('Планова перевірка — Понеділок')).toBeInTheDocument();
   });
 
@@ -131,6 +140,9 @@ describe('EquipmentSchedule', () => {
     const second = deferred<{ data: typeof schedule }>();
     let previewCalls = 0;
     mockGet.mockImplementation((path: string) => {
+      if (path.endsWith('/recipients')) {
+        return Promise.resolve({ data: { faults: '', missed: '', revision: 0 } });
+      }
       if (path.endsWith('/preview')) {
         previewCalls += 1;
         return previewCalls === 1 ? first.promise : second.promise;
