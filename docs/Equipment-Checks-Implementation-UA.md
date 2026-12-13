@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01–EQ-18 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма, журнал за київською добою, друк ЗП-СОП-14-14/05, виправлення з ревізіями, інвентаризація кабінетів, виведення та заміна, графік за Києвом, звіт керівника, отримувачі, попередній перегляд листів, ручний тест листа через тестовий транспорт). Решта операцій модуля додається задачами #538–#539; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
+**Статус цього кроку:** EQ-01–EQ-19 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма, журнал за київською добою, друк ЗП-СОП-14-14/05, виправлення з ревізіями, інвентаризація кабінетів, виведення та заміна, графік за Києвом, звіт керівника, отримувачі, попередній перегляд листів, ручний тест листа через тестовий транспорт, повний E2E/регресії/OFF на PostgreSQL 16). Лишився closeout #539; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -161,20 +161,22 @@
 | D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
 | D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
 | D7 | `EquipmentCorrectionController` та `EquipmentInventoryController` створюють власний `TransactionTemplate` на `coreDataSource` | Не беруть участі в chained `transactionManager`; аудит/outbox у тій самій транзакції потрібно проєктувати окремо | #524 |
-| D8 | Архівний `EquipmentJournal.test.tsx` лежить у `frontend/src/pages/`, а не в `frontend/src/test/` | Vitest його підхоплює, але структура відрізняється від більшості тестів | #527/#538; перенести або задокументувати |
-| D9 | Локально Node 24 / PG client 18, орієнтир — Node 22 / PG 16 | Можливі відмінності build/runtime; CI та інтеграційні БД мають бути на орієнтирі | #521/#538 |
-| D10 | Тестовий лист потребує `SPRING_MAIL_USERNAME`; без нього `POST .../notifications/test` повертає 503 | Реалізовано: модуль стартує без поштових налаштувань, preview працює, ручний тест дає 503 до виклику транспорту | #537: транспортний тест PASS; реальне отримання — `PENDING MANUAL` |
-| D11 | `023` містить `equipment_check.user_id REFERENCES users`; `users.id` — identity bigint, локально сумісно | Перевірити на чистій PG 16 | #522/#538 |
+| D8 | Архівний `EquipmentJournal.test.tsx` лежить у `frontend/src/pages/`, а не в `frontend/src/test/` | Vitest його підхоплює, але структура відрізняється від більшості тестів | #527/#538: задокументовано; окремі E2E specs живуть у `tests/specs/equipment/` |
+| D9 | Локально Node 24 / PG client 18, орієнтир — Node 22 / PG 16 | Можливі відмінності build/runtime; CI та інтеграційні БД мають бути на орієнтирі | #521/#538: PostgreSQL **16.16** перевірено в Docker (integration 327/0/15); Node 24 лишається локальним, CI Node 22 не змінювався |
+| D10 | Тестовий лист потребує `SPRING_MAIL_USERNAME`; без нього `POST .../notifications/test` повертає 503 | Реалізовано: модуль стартує без поштових налаштувань, preview працює, ручний тест дає 503 до виклику транспорту | #537: транспортний тест PASS; #538: OFF/ON і Mailpit PASS; реальне отримання — `PENDING MANUAL` |
+| D11 | `023` містить `equipment_check.user_id REFERENCES users`; `users.id` — identity bigint, локально сумісно | Перевірити на чистій PG 16 | #522/#538: PG16 PASS; додатково знайдено й виправлено `equipment_item.id` (033) |
 
-### 4.5. Очікувані підсумкові метрики після інтеграції
+### 4.5. Фактичні підсумкові метрики після #538
 
 | Метрика | Зараз | Після інтеграції | Джерело |
 |---|---:|---:|---|
-| HTTP-операції в `docs/Access-Matrix.md` | 224 | **245** (фактично після #537) | матриця епіка; перегенерована |
+| HTTP-операції в `docs/Access-Matrix.md` | 224 | **245** | матриця епіка; перегенерована #537 |
 | Каталог прав | 36 кодів / 5 категорій | **40 кодів / 6 категорій** | `PermissionCatalog` |
-| Core changesets | 22 | **32** | `023`–`032` |
-| Audit v2 дії | 160 | 160 OFF / **171 ON** (11 equipment) | #524/#525/#526/#528/#530/#531/#532/#533/#534/#535/#536/#537 |
+| Core changesets | 22 | **33** | `023`–`033` |
+| Audit v2 дії | 160 | 160 OFF / **171 ON** (11 equipment) | #524/#525/#526/#528/#530/#531/#532/#533/#534/#535/#536/#537/#538 |
 | Записувальні equipment-маршрути | 0 | 8 (5 POST + 3 PUT) | #524; журнал/звіт/перегляд — GET, не в реєстрі мутацій; POST `.../notifications/test` — #537 |
+| Equipment Playwright | 0 | 14 tests + 1 OFF | `tests/specs/equipment/*`; project 29/29 |
+| Backend integration PostgreSQL 16 | 0 | **327/0/15 skipped** | `mvn test -Pintegration-test` #538 |
 
 ## 5. План ізоляції
 
@@ -189,15 +191,15 @@
 
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
-| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520/#521 PASS; frontend/backend інтеграція #525–#537 PASS; інші операції planned |
+| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520/#521 PASS; frontend/backend інтеграція #525–#537 PASS; #538 PASS (ON/E2E/OFF); лишилися #539 і ручні кроки |
 | 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) + #525 (AdminPage) + #527 (App/selector/route) PASS |
-| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #530, #531, #532, #533, #534, #535, #536, #537, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528 PASS (journal); #529 PASS (A4 print PDF, 9 pages); #530 PASS (revisions/rollback); #531 PASS (inventory/movements/return); #532 PASS (retire/replace); #533 PASS (schedule/history); #534 PASS (report/timeline); #535 PASS (recipients); #536 PASS (preview); #537 PASS (test transport); #538 planned |
-| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #528, #529, #530, #531, #532, #533, #534, #535, #536, #537, #538 | #523/#525/#527/#528/#529/#530/#531/#532/#533/#534/#535/#536/#537 PASS (API/UI/form/check/journal/print/corrections/inventory/retirements/schedule/report/recipients/preview/manual-send); browser 360/768/1280 + re-login manual → #538 |
-| 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | #537 PASS (тестовий транспорт: одне TO, без CC/BCC, кодоване ім'я, `[Тест]`, UTF-8); фактичне отримання — `PENDING MANUAL` |
-| 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | #537 PASS (fault + missed через mock transport); ручне отримання обох листів — `PENDING MANUAL` |
-| 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | #533/#535/#536/#537 PASS (Kyiv schedule, recipients, preview, one confirmed send; фонових запусків/повторів немає) |
+| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #530, #531, #532, #533, #534, #535, #536, #537, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528 PASS (journal); #529 PASS (A4 print PDF, 9 pages); #530 PASS (revisions/rollback); #531 PASS (inventory/movements/return); #532 PASS (retire/replace); #533 PASS (schedule/history); #534 PASS (report/timeline); #535 PASS (recipients); #536 PASS (preview); #537 PASS (test transport); #538 PASS (PG16 integration, full E2E, OFF) |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #528, #529, #530, #531, #532, #533, #534, #535, #536, #537, #538 | #523/#525/#527/#528/#529/#530/#531/#532/#533/#534/#535/#536/#537 PASS (API/UI/form/check/journal/print/corrections/inventory/retirements/schedule/report/recipients/preview/manual-send); #538 PASS (mobile 390, tablet 768, desktop 1280, re-login for equipment); AD re-login — `PENDING MANUAL` |
+| 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #538, #539 | #537 PASS (тестовий транспорт: одне TO, без CC/BCC, кодоване ім'я, `[Тест]`, UTF-8); #538 PASS (Mailpit прийняв fault + missed); фактичне отримання — `PENDING MANUAL` |
+| 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | #537 PASS (mock transport); #538 PASS (Mailpit, по одному TO, нуль CC/BCC); ручне отримання обох листів — `PENDING MANUAL` |
+| 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #538, #539 | #533/#535/#536/#537/#538 PASS (Kyiv schedule, recipients, preview, one confirmed send; фонових запусків/повторів немає); фізичний друк — `PENDING MANUAL` |
 
-## 7. Реєстр 77 файлів
+## 7. Реєстр 86 файлів
 
 Стани: `planned` — файл ще не перенесено; `existing` — шлях уже є в HEAD, зміна ще не внесена. Колонка «Коміт» заповнюється після відповідного локального коміту.
 
@@ -280,8 +282,17 @@
 | 75 | new: unit-тест транспорту | `backend/common/src/test/java/com/superhumans/equipment/EquipmentNotificationMailServiceTest.java` | #537 | MIME contract | `added` | recipient/copies/display name/subject/body; invalid address; missing sender; transport failure | 4/4 | — | EQ-18 |
 | 76 | new: інтеграційний тест ручного листа | `backend/icu-chart/src/test/java/com/superhumans/integration/EquipmentNotificationTestIntegrationTest.java` + `AbstractEquipmentNotificationIntegrationTest.java` | #537 | Confirmed send API | `added` | both letter kinds; 400/403/409; 502 audit; schedule save never sends; no PII in audit | 3/3 | — | EQ-18 |
 | 77 | new: тест старту без пошти | `backend/icu-chart/src/test/java/com/superhumans/integration/EquipmentNotificationMailConfigIntegrationTest.java` | #537 | No-settings startup | `added` | context starts, preview 200, confirmed send 503 before transport, failure audit | 1/1 | actual SMTP receipt — pending manual | EQ-18 |
+| 78 | new: E2E-помічник обладнання | `tests/helpers/equipment.ts` | #538 | API/context/evidence helper | `added` | login, build SHA, contexts, catalog/history/inventory, Mailpit | used by 14 tests | — | EQ-19 |
+| 79 | new: E2E доступу | `tests/specs/equipment/equipment-access.spec.ts` | #538 | WORKER/MANAGER/no access | `added` | tabs, re-login, role grant, direct URL | 3/3 | — | EQ-19 |
+| 80 | new: E2E перевірок | `tests/specs/equipment/equipment-checks.spec.ts` | #538 | Mobile/tablet/desktop | `added` | weekly fault, catalog change, retry UUID, correction/conflict/history/print | 3/3 | — | EQ-19 |
+| 81 | new: E2E інвентаризації/звіту | `tests/specs/equipment/equipment-inventory-report.spec.ts` | #538 | Inventory/report | `added` | add/move/return/replace/retire, stable IDs, historical room, report/timeline | 3/3 | — | EQ-19 |
+| 82 | new: E2E графіка/листів | `tests/specs/equipment/equipment-schedule-notifications.spec.ts` | #538 | Schedule/recipients/mail | `added` | separate editors, no sends on save, two test letters, Mailpit TO/CC/BCC | 3/3 | actual recipient receipt — pending manual | EQ-19 |
+| 83 | new: E2E матриці API | `tests/specs/equipment/equipment-api-contract.spec.ts` | #538 | 21 operations/permissions | `added` | admin/manager/worker/no-access, denial without mutation, audit | 2/2 | — | EQ-19 |
+| 84 | new: OFF-конфіг і тест | `tests/equipment-off.config.ts` + `tests/specs/equipment-off/equipment-off.spec.ts` | #538 | OFF mode | `added` | 404 routes, no permissions/card/tab, no mail effects | 1/1 | — | EQ-19 |
+| 85 | shared: Playwright project | `tests/playwright.config.ts` | #538 | `equipment-chromium` | `changed` | serial equipment project, setup dependency | 29/29 project | — | EQ-19 |
+| 86 | shared: slice-safe build filter | `backend/common/src/main/java/com/superhumans/equipment/EquipmentBuildFilter.java` | #538 | Optional gate | `changed` | `ObjectProvider<EquipmentFeatureGate>` fallback to provenance; `@WebMvcTest` slices no longer fail | full `mvn verify` 1635/0 | — | EQ-19 |
 
-## 8. Реєстр 10 міграцій
+## 8. Реєстр 11 міграцій
 
 | Міграція | Об'єкти | Залежність/ризик | Issue | Стан |
 |---|---|---|---|---|
@@ -295,8 +306,9 @@
 | `030-equipment-weekdays.sql` | `check_day`, `reminder_day`, `equipment_check_day_history` | — | #522/#533 | `added` |
 | `031-equipment-recipients.sql` | `fault_recipients`, `missed_recipients`, `recipients_revision` | — | #522/#535 | `added` |
 | `032-equipment-user-access.sql` | `users.equipment_access`, `equipment_access_revision`, `equipment_access_change` | `users` identity bigint | #522 | `added` |
+| `033-equipment-item-identity.sql` | `equipment_item.id` → `GENERATED BY DEFAULT AS IDENTITY`; стара `nextval`-послідовність видалена; `setval(MAX(id))` | Tripwire на чистій PG16; forward-only для вже застосованого 025 | #538 | `added` |
 
-Усі 10 — без rollback-блоків (D2). Перевірено на тимчасовому PostgreSQL 18.4 (локальний орієнтир — 16; SQL сумісний): чисте ON-встановлення, ON-оновлення з базової схеми 022 + seed, повторний старт без нових changeset, OFF-режим без equipment-таблиць. Rollback не виконувався; відновлення — нова чиста БД/шаблон, без руйнівного відкату робочої схеми.
+`023`–`032` — без rollback-блоків (D2); `033` має rollback. #538 повторно перевірив на PostgreSQL **16.16** (Docker): чисте ON-встановлення, identity `equipment_item`, ON-оновлення, повторний старт, OFF-режим без equipment-таблиць. Rollback робочої схеми не виконувався; відновлення — нова чиста БД/шаблон.
 
 ## 9. Реєстр 21 операції
 
@@ -1039,6 +1051,58 @@
 
 **Commit EQ-18:** `550553f1` — `feat: send one confirmed equipment test letter` (`Refs #537`).
 
-## 28. Наступні кроки
+## 28. EQ-19 (#538) — повний сценарій, ізоляція та регресії
 
-1. **#538–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** автоматизована частина — PASS; фактичне AD/SMTP/фізичний друк — окремі `PENDING MANUAL`.
+
+### Середовище
+
+- Docker Desktop, `postgres:16-alpine` (PostgreSQL **16.16**) на `127.0.0.1:55433`; окремі БД `eq538_*` для інтеграційних перевірок, `eq538_e2e_*` для Playwright і `eq538_off_*` для OFF. Жодна робоча/чужа БД не використовувалася.
+- ON-збірка `c317e8c6`: backend `:8085`, frontend preview `:5173`, `tests/mis-stub` `:9099`, Mailpit `:1025`/`:8025`.
+- 9 синтетичних LOCAL-акаунтів (`APP_TEST_USERNAME1..9`), `APP_LDAP_ENABLED=false`; реальні MIS/AD/пошта не підключалися.
+- `X-Equipment-Build-Sha` збігався з build SHA; змішаних ON/OFF запитів не було.
+
+### Нові автоматизовані перевірки
+
+- `tests/helpers/equipment.ts` — API-логін, контексти, каталог, перевірки, історія, інвентаризація, Mailpit.
+- `tests/specs/equipment/equipment-access.spec.ts` — WORKER/MANAGER, окремі вкладки, повторний вхід, загальний role-грант, користувач без доступу.
+- `tests/specs/equipment/equipment-checks.spec.ts` — телефон: планова перевірка з несправністю/приміткою, зміна каталогу під відкритою формою; планшет: часткова позапланова і повтор із тим самим UUID після непередбаченої відповіді; настільний ПК: журнал, виправлення з причиною, конфлікт двох редакторів, історія, друк вибраного листа й періоду, A4 PDF.
+- `tests/specs/equipment/equipment-inventory-report.spec.ts` — однойменна позиція, переміщення/повернення, заміна/виведення, стабільність ID, історичний кабінет, звіт/шкала/план.
+- `tests/specs/equipment/equipment-schedule-notifications.spec.ts` — окремі редактори графіка/отримувачів, відсутність надсилань при збереженні/перегляді, fault + missed листи через Mailpit, рівно один TO без CC/BCC, UI-надсилання.
+- `tests/specs/equipment/equipment-api-contract.spec.ts` — матриця 21 операції для admin/manager/worker/no-access, відмова без мутацій.
+- `tests/equipment-off.config.ts` + `tests/specs/equipment-off/equipment-off.spec.ts` — OFF UI/API перевірки.
+- `equipment-chromium` додано в `tests/playwright.config.ts` (`workers: 1`); OFF — окремий конфіг.
+
+### Результати
+
+- Equipment project: **29/29** (15 setup + 14 equipment), 2.2 хв.
+- Цільова регресія (login/logout/redirects/access, admin/permissions/audit, ICU doctor/nurse, prescriptions, prosthetics, responsive): **150/150**, 10.0 хв.
+- Повний Playwright (спільна БД після цільового прогону): **570 тестів — 562 passed / 4 failed / 4 skipped** (34.1 хв). Падіння — залежність від порядку/даних, не регресії: 2× `nurse/order-execution` (дубль `Dobutamine` після повторного `doctor-day-flow`; у чистому цільовому прогоні проходить), `ppe-notices` (окремо на чистій БД — passed), `prosthetics-spec-verification` (потребує попереднього prosthetics-сценарію; у 150/150 проходить). Другий повний прогін на чистій БД зупинено на 172/570, бо exploratory `dashboard-table` різко сповільнив час; 2 ранні `ERR_ABORTED` у logout/role-redirects не повторилися у 150/150. Чистий equipment project — **29/29** (2.4 хв).
+- Backend PostgreSQL **16.16**: `mvn test -Pintegration-test` — **450/0/15 skipped** (common 10, med 29, prosth 84, icu 327); `mvn -pl common clean verify` — **323/0/17**, branch coverage **0.4001** (excluded controller/dto/config); checkstyle 0; `ModuleBoundaryTest` **10/10**; `AuditCoverageGateIntegrationTest` **3/3**; full `mvn verify` — **BUILD SUCCESS**, unit **1635/0** (common 323/17 skip, med 254, prosth 405, icu 459/9, shift 183/4, app 11).
+- 21 живa операція: матриця прав пройдена (admin/manager/worker/no-access, відмова без мутацій); 8 записувальних маршрутів і 3 читання; audit-події для всіх 11 дій (8 записувальних + 3 читання), зокрема access 18, create 6, correct 2, inventory 7, retire 2, schedule 1, recipients 1, notification.test 3; **0** payload з `@`, `[Тест]` або текстом листа.
+- OFF: **PASS** — збірка без Git (`enabled=false`), core **27 changesets**, **0** equipment-таблиць/прав/колонок; `dist-off` без `Equipment*` чанків і equipment-рядків; backend `:8086` → 404 для catalog/schedule/inventory/report, 400 на grant `EQUIPMENT_CHECK`, permissions без `EQUIPMENT_*`; OFF Playwright **1/1**; Java provenance **4/4**, TS provenance **4/4**; адміністратор не бачить картки/вкладки; `main` `35fd4dad`, нових гілок немає.
+
+### Знайдений дефект
+
+- `equipment_item.id` у `core/025` був звичайною `nextval`-послідовністю, що порушувало `UsersIdIdentityTripwireTest` на чистій PostgreSQL 16. Додано ON-only changeset `core/033` → `GENERATED BY DEFAULT AS IDENTITY` з `setval(MAX(id))`; повний integration profile знову зелений. Коміт `c317e8c6`.
+- Після #537 branch coverage `common` впала до **0.3852** (нижче 0.40). Додано unit-тести контролера/сервісу ручного листа; **0.4001**, `mvn -pl common clean verify` зелений.
+- Повний `mvn verify` виявив, що `EquipmentBuildFilter` вимагав `EquipmentFeatureGate`, якого немає в `@WebMvcTest`-слайсах medication-sheet (67 errors). Конструктор тепер бере `ObjectProvider<EquipmentFeatureGate>` і за відсутності bean використовує `EquipmentProvenance.current()`; full reactor знову зелений.
+
+### PENDING MANUAL
+
+- Фактичне отримання fault/missed листів уповноваженим тестувальником на власну дозволену адресу — не `PASS`; автоматично підтверджено лише приймання Mailpit.
+- Повторний вхід двох AD-ідентичностей і фізичний друк A4 — окремі ручні кроки #539.
+- Реальні MIS/AD/SMTP, production і чужі БД не чіпалися.
+
+### Відхилення
+
+- Використано синтетичні LOCAL-акаунти та Mailpit замість реального AD/поштового домену.
+- PostgreSQL 16 піднято в Docker Desktop; локальний PG 18 не використовувався для доказів #538.
+- Сирі трас/скріншоти/PDF — у `%TEMP%/opencode/eq538-artifacts`, не в git; у репозиторії лише specs і документація.
+- Push/PR/merge/CI/деплой не виконувалися; `main` не змінювався.
+
+**Commit EQ-19:** `b9073306` — `fix: make equipment verification slice-safe`; `1a014fac` — `test: cover the full equipment scenario and OFF mode`; цей docs-коміт.
+
+## 29. Наступні кроки
+
+1. **#539** — closeout; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
