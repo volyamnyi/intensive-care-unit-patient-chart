@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -21,7 +23,17 @@ public class EquipmentBuildFilter extends OncePerRequestFilter {
 
     private final EquipmentFeatureGate gate;
 
-    public EquipmentBuildFilter(EquipmentFeatureGate gate) {
+    /**
+     * Controller slices that scan this filter do not necessarily import the
+     * gate component; fall back to the same process-wide provenance decision.
+     */
+    @Autowired
+    public EquipmentBuildFilter(ObjectProvider<EquipmentFeatureGate> gateProvider) {
+        this(gateProvider.getIfAvailable(
+                () -> new EquipmentFeatureGate(EquipmentProvenance.current())));
+    }
+
+    EquipmentBuildFilter(EquipmentFeatureGate gate) {
         this.gate = gate;
     }
 

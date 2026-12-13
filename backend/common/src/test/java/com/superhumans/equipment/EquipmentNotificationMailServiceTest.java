@@ -113,6 +113,38 @@ class EquipmentNotificationMailServiceTest {
     }
 
     @Test
+    void reportsAMissingTransportBeanAsNotConfigured() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<JavaMailSender> empty = mock(ObjectProvider.class);
+        when(empty.getIfAvailable()).thenReturn(null);
+        EquipmentNotificationMailService service =
+                new EquipmentNotificationMailService(empty, FROM);
+
+        assertThatThrownBy(() -> service.send(LETTER, "recipient@example.org"))
+                .isInstanceOf(MailNotConfiguredException.class);
+    }
+
+    @Test
+    void reportsANullSenderAsNotConfigured() {
+        EquipmentNotificationMailService service =
+                new EquipmentNotificationMailService(provider, null);
+
+        assertThatThrownBy(() -> service.send(LETTER, "recipient@example.org"))
+                .isInstanceOf(MailNotConfiguredException.class);
+        verify(sender, never()).send(any(MimeMessagePreparator.class));
+    }
+
+    @Test
+    void reportsAMalformedSenderAddressAsNotConfigured() {
+        EquipmentNotificationMailService service =
+                new EquipmentNotificationMailService(provider, "not-an-address");
+
+        assertThatThrownBy(() -> service.send(LETTER, "recipient@example.org"))
+                .isInstanceOf(MailNotConfiguredException.class);
+        verify(sender, never()).send(any(MimeMessagePreparator.class));
+    }
+
+    @Test
     void reportsATransportFailureWithoutRetrying() {
         doThrow(new MailSendException("smtp down"))
                 .when(sender).send(any(MimeMessagePreparator.class));

@@ -110,6 +110,30 @@ class EquipmentNotificationTestServiceTest {
     }
 
     @Test
+    void matchesTheCurrentFaultWhenThereIsNoMissedLetter() {
+        Preview withoutMissed = new Preview(DAY, "06.12.2026 10:00", DAY,
+                "", "", List.of(FAULT), null, true);
+        when(previewService.preview(DAY)).thenReturn(withoutMissed);
+
+        service.send(DAY, "r@example.org", FAULT, 7L);
+
+        verify(mailService).send(FAULT, "r@example.org");
+        assertThat(capturedEvent().outcome()).isEqualTo(AuditEvent.AuditOutcome.SUCCESS);
+    }
+
+    @Test
+    void rejectsAnUnknownLetterWhenThereIsNoMissedLetter() {
+        Preview withoutMissed = new Preview(DAY, "06.12.2026 10:00", DAY,
+                "", "", List.of(FAULT), null, true);
+        when(previewService.preview(DAY)).thenReturn(withoutMissed);
+
+        assertThatThrownBy(() -> service.send(DAY, "r@example.org",
+                new Letter("Other", "other"), 7L))
+                .isInstanceOf(VersionConflictException.class);
+        verifyNoInteractions(mailService, auditEmitter);
+    }
+
+    @Test
     void auditsAMissingSenderAndRethrows() {
         doThrow(new MailNotConfiguredException()).when(mailService).send(FAULT, "r@example.org");
 
