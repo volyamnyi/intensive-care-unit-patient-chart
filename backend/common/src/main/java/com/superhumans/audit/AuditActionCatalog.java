@@ -528,7 +528,10 @@ public final class AuditActionCatalog {
                     false, Flag.MANDATORY, Flag.WRITE),
             a("platform.equipment.check.history.view", "platform", "equipment", ActionType.VIEW,
                     EventClass.USER_ACTIVITY, ActorPolicy.USER, DataClass.IDENTIFIER,
-                    false, Flag.RECOMMENDED, Flag.READ));
+                    false, Flag.RECOMMENDED, Flag.READ),
+            a("platform.equipment.check.correct", "platform", "equipment", ActionType.UPDATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE));
 
     private static final Map<String, AuditActionDefinition> BY_CODE = activeDefinitions().stream()
             .collect(Collectors.toUnmodifiableMap(AuditActionDefinition::code, Function.identity()));

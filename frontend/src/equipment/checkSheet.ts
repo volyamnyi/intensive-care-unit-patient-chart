@@ -32,6 +32,20 @@ export interface EquipmentJournalGroup {
   sheets: EquipmentSheet[];
 }
 
+/** One append-only correction row returned by the corrections endpoint. */
+export interface EquipmentCorrectionEntry {
+  revision: number;
+  name: string;
+  item: number;
+  wasOk: boolean;
+  wasNote: string | null;
+  ok: boolean;
+  note: string | null;
+  reason: string;
+  actor: string;
+  time: string;
+}
+
 export class EquipmentSheetError extends Error {
   constructor(message: string) {
     super(message);
@@ -130,6 +144,57 @@ export function parseHistoryResponse(data: unknown): EquipmentSheet[] {
 }
 
 /** Groups by the historical room name and sorts rooms in Ukrainian order. */
+export function parseCorrectionHistory(data: unknown): EquipmentCorrectionEntry[] {
+  if (!Array.isArray(data)) {
+    throw new EquipmentSheetError('Історія виправлень не є масивом');
+  }
+  const revisions = new Set<number>();
+  return data.map((entry) => {
+    if (!entry || typeof entry !== 'object') {
+      throw new EquipmentSheetError('Запис історії не є об’єктом');
+    }
+    const row = entry as Record<string, unknown>;
+    if (!Number.isInteger(row.revision) || (row.revision as number) < 1) {
+      throw new EquipmentSheetError('Запис історії без коректної ревізії');
+    }
+    const revision = row.revision as number;
+    if (revisions.has(revision)) {
+      throw new EquipmentSheetError('Повторна ревізія в історії');
+    }
+    revisions.add(revision);
+    if (!Number.isInteger(row.item) || (row.item as number) < 0) {
+      throw new EquipmentSheetError('Запис історії без коректного номера позиції');
+    }
+    if (typeof row.wasOk !== 'boolean' || typeof row.ok !== 'boolean') {
+      throw new EquipmentSheetError('Запис історії без коректних відповідей');
+    }
+    const wasNote = row.wasNote;
+    const note = row.note;
+    if (wasNote !== null && wasNote !== undefined && typeof wasNote !== 'string') {
+      throw new EquipmentSheetError('Попередній опис не є текстом');
+    }
+    if (note !== null && note !== undefined && typeof note !== 'string') {
+      throw new EquipmentSheetError('Поточний опис не є текстом');
+    }
+    const time = requiredText(row.time, 'time');
+    if (!TIME.test(time)) {
+      throw new EquipmentSheetError('Запис історії без коректного часу');
+    }
+    return {
+      revision,
+      name: requiredText(row.name, 'name'),
+      item: row.item as number,
+      wasOk: row.wasOk,
+      wasNote: typeof wasNote === 'string' ? wasNote : null,
+      ok: row.ok,
+      note: typeof note === 'string' ? note : null,
+      reason: requiredText(row.reason, 'reason'),
+      actor: requiredText(row.actor, 'actor'),
+      time,
+    };
+  });
+}
+
 export function groupJournal(sheets: EquipmentSheet[]): EquipmentJournalGroup[] {
   const grouped = new Map<string, EquipmentSheet[]>();
   for (const sheet of sheets) {

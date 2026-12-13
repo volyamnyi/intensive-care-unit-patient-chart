@@ -11,6 +11,11 @@
       "method": "POST",
       "path": "/api/equipment-checks",
       "actions": ["platform.equipment.check.create"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/{checkId}/corrections",
+      "actions": ["platform.equipment.check.correct"]
     }
   ]
 }

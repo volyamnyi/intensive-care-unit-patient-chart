@@ -6,10 +6,12 @@ import EquipmentJournal from './EquipmentJournal';
 import type { EquipmentSheet } from '../equipment/checkSheet';
 
 const mockGet = vi.fn();
+const mockPost = vi.fn();
 
 vi.mock('../api/client', () => ({
   default: {
     get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
   },
 }));
 
@@ -244,6 +246,44 @@ describe('EquipmentJournal', () => {
     const paper = container.querySelector('.equipment-paper');
     expect(paper).toHaveAttribute('data-revision', '3');
     expect(within(paper as HTMLElement).getByText(/Працівник B \(оновлено\)/)).toBeInTheDocument();
+  });
+
+  it('prints the corrected checkbox after a correction reloads the same sheet', async () => {
+    const initial = sheet({ items: [{ id: 101, name: 'Апарат', ok: true, note: null }] });
+    const corrected = {
+      ...initial,
+      revision: 1,
+      items: [{ id: 101, name: 'Апарат', ok: false, note: 'Не тримає' }],
+    };
+    mockGet
+      .mockResolvedValueOnce({ data: [initial] })
+      .mockResolvedValueOnce({ data: [corrected] });
+    mockPost.mockResolvedValueOnce({ status: 204 });
+    const { container } = render(
+      <MemoryRouter>
+        <EquipmentJournal canCorrect />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: /813 кабінет/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Виправити запис' }));
+    await userEvent.selectOptions(screen.getByLabelText('Обладнання'), '101');
+    await userEvent.selectOptions(screen.getByLabelText('Справність'), 'false');
+    await userEvent.type(screen.getByLabelText('Причина виправлення'), 'Після ремонту');
+    await userEvent.click(screen.getByRole('button', { name: 'Зберегти виправлення' }));
+
+    expect(await screen.findByText('Виправлення збережено.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Друкувати виправлений лист' }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('article')).toHaveAttribute('data-check-id', initial.id);
+    expect(screen.getByRole('article')).toHaveAttribute('data-revision', '1');
+
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    await userEvent.click(screen.getByRole('button', { name: 'Друкувати виправлений лист' }));
+    await waitFor(() => expect(container.querySelectorAll('.equipment-paper')).toHaveLength(1));
+    const cells = container.querySelectorAll('.equipment-paper tbody tr td');
+    expect(cells[2].textContent).toBe('');
+    expect(cells[3].textContent).toBe('✓');
   });
 
   it('does not print and reports a failed print resource', async () => {

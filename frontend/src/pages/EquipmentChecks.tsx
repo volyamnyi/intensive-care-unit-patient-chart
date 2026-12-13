@@ -205,7 +205,9 @@ export default function EquipmentChecks() {
         </Alert>
       )}
 
-      {tab === 'history' && access.canHistory && <EquipmentJournal />}
+      {tab === 'history' && access.canHistory && (
+        <EquipmentJournal canCorrect={access.canCorrect} />
+      )}
 
       {tab === 'check' && access.canCheck && (
         <section aria-labelledby="equipment-check-title">

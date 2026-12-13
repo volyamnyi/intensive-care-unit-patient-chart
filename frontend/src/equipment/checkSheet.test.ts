@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EquipmentSheetError,
   groupJournal,
+  parseCorrectionHistory,
   parseHistoryResponse,
   parseSheetItems,
   selectedSheet,
@@ -85,6 +86,43 @@ describe('groupJournal', () => {
       'Кабінет 10',
     ]);
     expect(groups[0].sheets).toHaveLength(2);
+  });
+});
+
+describe('parseCorrectionHistory', () => {
+  const entry = {
+    revision: 2,
+    name: 'Апарат',
+    item: 101,
+    wasOk: true,
+    wasNote: null,
+    ok: false,
+    note: 'Не тримає',
+    reason: 'Після ремонту',
+    actor: 'Адміністратор',
+    time: '10.12.2026 09:00',
+  };
+
+  it('parses a valid descending history', () => {
+    const rows = parseCorrectionHistory([
+      entry,
+      { ...entry, revision: 1, ok: true, note: null, reason: 'Перша' },
+    ]);
+    expect(rows.map((row) => row.revision)).toEqual([2, 1]);
+    expect(rows[0].note).toBe('Не тримає');
+    expect(rows[1].note).toBeNull();
+  });
+
+  it.each([
+    ['not an array', {}],
+    ['zero revision', [{ ...entry, revision: 0 }]],
+    ['duplicate revision', [entry, { ...entry }]],
+    ['bad time', [{ ...entry, time: '2026-12-10' }]],
+    ['missing actor', [{ ...entry, actor: ' ' }]],
+    ['bad answer', [{ ...entry, ok: 'yes' }]],
+    ['bad note', [{ ...entry, note: 5 }]],
+  ])('rejects %s', (_label, raw) => {
+    expect(() => parseCorrectionHistory(raw)).toThrow(EquipmentSheetError);
   });
 });
 

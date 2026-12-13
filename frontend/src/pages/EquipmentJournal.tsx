@@ -12,6 +12,7 @@ import {
   type EquipmentSheet,
 } from '../equipment/checkSheet';
 import EquipmentPrintSheet from './EquipmentPrintSheet';
+import EquipmentCorrection from './EquipmentCorrection';
 import './equipment-checks.css';
 
 type Failure = '' | 'load' | 'format';
@@ -64,7 +65,7 @@ function kindLabel(kind: EquipmentCheckKind): string {
  * exposed in the DOM (`data-check-id`, `data-revision`) so the print (#529) and
  * correction (#530) flows can reuse the same selection without re-parsing.
  */
-export default function EquipmentJournal() {
+export default function EquipmentJournal({ canCorrect = false }: { canCorrect?: boolean }) {
   const [from, setFrom] = useState(todayKyiv);
   const [to, setTo] = useState(todayKyiv);
   const [reloadToken, setReloadToken] = useState(0);
@@ -76,6 +77,7 @@ export default function EquipmentJournal() {
   const [printRequest, setPrintRequest] = useState<PrintRequest | null>(null);
   const [printBusy, setPrintBusy] = useState(false);
   const [printError, setPrintError] = useState('');
+  const [notice, setNotice] = useState('');
   const invalid = !from || !to || from > to;
 
   // Changing the period resets the room selection, as required by #528, and
@@ -85,6 +87,7 @@ export default function EquipmentJournal() {
     setSelectedId(null);
     setPrintRequest(null);
     setPrintError('');
+    setNotice('');
   }, [from, to]);
 
   useEffect(() => {
@@ -128,6 +131,11 @@ export default function EquipmentJournal() {
       ? sheets
       : sheets.filter((sheet) => sheet.id === printRequest.id)
     : [];
+
+  function reload(message?: string) {
+    setNotice(message ?? '');
+    setReloadToken((value) => value + 1);
+  }
 
   async function printScope(request: PrintRequest) {
     if (loading || invalid || printBusy) return;
@@ -177,7 +185,7 @@ export default function EquipmentJournal() {
           size="sm"
           variant="outline"
           disabled={loading || invalid}
-          onClick={() => setReloadToken((value) => value + 1)}
+          onClick={() => reload()}
         >
           Оновити
         </Button>
@@ -198,6 +206,8 @@ export default function EquipmentJournal() {
         </Alert>
       )}
 
+      {notice && <p role="status">{notice}</p>}
+
       {invalid ? (
         <p role="status">
           Перевірте період: обидві дати обов’язкові, дата «Від» не може бути пізніше дати «До».
@@ -214,7 +224,7 @@ export default function EquipmentJournal() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setReloadToken((value) => value + 1)}
+              onClick={() => reload()}
             >
               Спробувати ще раз
             </Button>
@@ -314,6 +324,11 @@ export default function EquipmentJournal() {
                         ? 'Друкувати виправлений лист'
                         : 'Друкувати цей лист'}
                     </Button>
+                    <EquipmentCorrection
+                      sheet={current}
+                      canEdit={canCorrect}
+                      onReload={reload}
+                    />
                   </article>
                 </div>
               )}
