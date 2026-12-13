@@ -928,7 +928,7 @@
 - Timeline використовує dayjs timezone з явним `Europe/Kyiv`; браузерний пояс не впливає.
 - Повний browser/E2E 360/768/1280 — #538; фізичний друк/AD/SMTP — #539/pending manual; PG 16 — окремо.
 
-**Commit EQ-15:** записується після коміту.
+**Commit EQ-15:** `309d9516` — `feat: add the manager equipment report and state timeline` (`Refs #534`).
 
 ## 25. Наступні кроки
 
