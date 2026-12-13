@@ -998,7 +998,7 @@
 - Після зміни графіка/отримувачів перегляд лише позначається застарілим; автоматичного перезавантаження немає.
 - Повний browser/E2E — #538; фізичний друк/AD/SMTP — #539/pending manual; PG 16 — окремо.
 
-**Commit EQ-17:** записується після коміту.
+**Commit EQ-17:** `1e3b9761` — `feat: preview equipment notification letters without sending` (`Refs #536`).
 
 ## 27. Наступні кроки
 
