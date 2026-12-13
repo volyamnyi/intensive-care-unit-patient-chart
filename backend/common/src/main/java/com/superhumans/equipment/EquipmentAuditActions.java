@@ -12,6 +12,7 @@ public final class EquipmentAuditActions {
     public static final String CHECK_CREATE = "platform.equipment.check.create";
     public static final String CHECK_HISTORY = "platform.equipment.check.history.view";
     public static final String REPORT_VIEW = "platform.equipment.report.view";
+    public static final String NOTIFICATION_PREVIEW = "platform.equipment.notifications.preview";
     public static final String CHECK_CORRECT = "platform.equipment.check.correct";
     public static final String INVENTORY_CHANGE = "platform.equipment.inventory.change";
     public static final String INVENTORY_RETIRE = "platform.equipment.inventory.retire";

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import client from '../api/client';
 import EquipmentRecipients from './EquipmentRecipients';
+import EquipmentNotificationPreview from './EquipmentNotificationPreview';
 import {
   WEEKDAYS,
   formatKyivReminder,
@@ -34,6 +35,7 @@ export default function EquipmentSchedule({ canEdit }: { canEdit: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [settingsVersion, setSettingsVersion] = useState(0);
   const savingRef = useRef(false);
   const previewSequence = useRef(0);
 
@@ -121,6 +123,7 @@ export default function EquipmentSchedule({ canEdit }: { canEdit: boolean }) {
       setReminderDay(data.reminderDay);
       setPreview(null);
       setPreviewStatus('idle');
+      setSettingsVersion((value) => value + 1);
       setNotice('Графік збережено.');
     } catch (failure) {
       if (isAxiosError(failure) && failure.response?.status === 409) {
@@ -253,7 +256,12 @@ export default function EquipmentSchedule({ canEdit }: { canEdit: boolean }) {
           ) : (
             <p>Редагування графіка доступне з правом керування.</p>
           )}
-          {canEdit && <EquipmentRecipients />}
+          {canEdit && (
+            <>
+              <EquipmentRecipients onChanged={() => setSettingsVersion((value) => value + 1)} />
+              <EquipmentNotificationPreview refreshKey={settingsVersion} />
+            </>
+          )}
         </>
       )}
     </section>
