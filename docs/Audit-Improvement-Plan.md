@@ -599,4 +599,40 @@ GET-перегляди handover та історичний backfill у 33 дії 
 | F5 | #335 | [Audit v2] Phase F5 — Medication coverage |
 | F6 | #336 | [Audit v2] Phase F6 — Prosthetics coverage |
 | F7 | #337 | [Audit v2] Phase F7 — Read audit + frontend + консоль |
-| F8 | #338 | [Audit v2] Phase F8 — Migration + integrity + retention + monitoring + gate |
+| F8 | #338 | [Audit v2] Phase F8 - Migration + integrity + retention + monitoring + gate |
+
+---
+
+## K. Equipment checks - локальний експеримент (branch-only)
+
+> **Статус:** локальний експеримент у `refs/heads/feature-equipment-checks`. Це не заява про production-доступність і не зміна загальної Audit v2-моделі. Повні докази та команди - `docs/Equipment-Checks-Implementation-UA.md` (#538/#539).
+
+### K.1. Події
+
+11 умовних `platform.equipment.*` дій додаються до каталогу лише за ON:
+
+| Група | Дії | Тип |
+|---|---|---|
+| Запис | `access.change`, `check.create`, `check.correct`, `inventory.change`, `inventory.retire`, `schedule.change`, `recipients.change`, `notification.test` | BUSINESS, MANDATORY/WRITE |
+| Читання | `check.history.view`, `notifications.preview`, `report.view` | USER_ACTIVITY, RECOMMENDED/READ |
+
+OFF: 160 дій; ON: **171** (160 + 11). Route coverage - 8 записувальних маршрутів; action coverage - усі 11; `AuditCoverageGateIntegrationTest` 3/3.
+
+### K.2. Гарантії транзакцій
+
+- 8 команд виконуються через `EquipmentCommandExecutor`: бізнес-зміна і canonical event в одній `coreTransactionManager`-транзакції. Помилка writer відкочує команду; replay (`null` event) не дублює подію.
+- Читання журналу/звіту/перегляду емітять рекомендовану подію на межі контролера; read-only транзакції не пишуть outbox.
+- Тестовий лист: SMTP-виклик **поза** бізнес-транзакцією; після нього fail-safe `DomainAuditEmitter` пише `notification.test` з днем і outcome. Помилка аудиту не змінює факт приймання листа; адреса й текст листа в подію не потрапляють.
+- `MAIL_NOT_CONFIGURED` і `MAIL_DELIVERY_FAILED` - дозволені sanitized error-коди; `204` означає приймання сервером, не доставку адресату.
+
+### K.3. Дозволені метадані та налаштування
+
+- Metadata allowlist не розширювався; дозволені лише наявні `deliveryKind`/`recipientCount`/`outcomeCode`/`attempt`, якщо застосовно.
+- Пошта: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE`. Значення - лише env, не в репозиторії/логах.
+- Автоматичної розсилки, scheduled листів або повторів немає; збереження графіка/отримувачів нічого не надсилає.
+
+### K.4. Відновлення ізольованої БД
+
+- ON-only Liquibase root: `db.changelog-master-core-equipment.yaml` (023-033); OFF - базовий master до 022 (`27` changesets, 0 equipment-таблиць).
+- `033` - forward-only fix для `equipment_item.id` (identity + `setval(MAX(id))`); applied `023`-`032` не редагуються. Відновлення - нова чиста БД/шаблон; rollback робочої схеми не виконувався.
+- Ізольовані PG16 `eq538_*`/`eq538_off_*` після перевірки видалені; production/спільні БД не чіпалися.
