@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import EquipmentJournal from './EquipmentJournal';
 import EquipmentInventory from './EquipmentInventory';
 import EquipmentSchedule from './EquipmentSchedule';
+import EquipmentReport from './EquipmentReport';
 import './equipment-checks.css';
 
 type CatalogItem = { room: number; location: string; id: number; name: string };
@@ -23,7 +24,7 @@ function newCheckId(): string {
 export default function EquipmentChecks() {
   const { hasRole, hasPermission } = useAuth();
   const access = equipmentCapabilities(hasRole, hasPermission);
-  const [tab, setTab] = useState<'check' | 'history' | 'inventory' | 'schedule'>(() => {
+  const [tab, setTab] = useState<'check' | 'history' | 'inventory' | 'schedule' | 'report'>(() => {
     if (access.canCheck) return 'check';
     if (access.canHistory) return 'history';
     return access.canManage ? 'inventory' : 'check';
@@ -88,6 +89,8 @@ export default function EquipmentChecks() {
       setTab(access.canCheck ? 'check' : access.canHistory ? 'history' : 'check');
     } else if (tab === 'schedule' && !access.visible) {
       setTab('check');
+    } else if (tab === 'report' && !access.canHistory) {
+      setTab(access.canCheck ? 'check' : access.canManage ? 'inventory' : 'check');
     }
   }, [access.canCheck, access.canHistory, access.canManage, access.visible, tab]);
 
@@ -222,6 +225,18 @@ export default function EquipmentChecks() {
             >
               Графік перевірок
             </button>
+            {access.canHistory && (
+              <button
+                type="button"
+                aria-pressed={tab === 'report'}
+                onClick={() => {
+                  setTab('report');
+                  setStatus('');
+                }}
+              >
+                Звіт керівника
+              </button>
+            )}
           </nav>
         )}
       </header>
@@ -235,6 +250,8 @@ export default function EquipmentChecks() {
       {tab === 'schedule' && access.visible && (
         <EquipmentSchedule canEdit={access.canManage} />
       )}
+
+      {tab === 'report' && access.canHistory && <EquipmentReport />}
 
       {tab === 'inventory' && access.canManage && (
         <EquipmentInventory onChanged={inventoryChanged} />

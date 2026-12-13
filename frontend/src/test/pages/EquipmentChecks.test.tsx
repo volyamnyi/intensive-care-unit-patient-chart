@@ -36,6 +36,21 @@ const schedule = {
   nextReminder: '2026-12-15T09:00+02:00',
 };
 
+const report = {
+  items: [{
+    id: 101,
+    name: 'Апарат',
+    active: true,
+    room: 'Кабінет 1',
+    ok: false,
+    note: null,
+    checked: '10.12.2026 09:00',
+    since: '10.12.2026 09:00',
+    faults: 2,
+  }],
+  mondays: [],
+};
+
 const catalog = [
   { room: 1, location: 'Кабінет 1', id: 101, name: 'Апарат ударно-хвильової терапії' },
   { room: 1, location: 'Кабінет 1', id: 102, name: 'Кушетка медична' },
@@ -176,6 +191,25 @@ describe('EquipmentChecks', () => {
     expect(await screen.findByText('Планова перевірка — Понеділок')).toBeInTheDocument();
     expect(screen.getByText(/Найближчий день перевірки:/)).toHaveTextContent('14.12.2026');
     expect(screen.queryByRole('button', { name: 'Зберегти графік' })).not.toBeInTheDocument();
+  });
+
+  it('shows the manager report only with HISTORY', async () => {
+    authState.permissions = ['EQUIPMENT_CHECK'];
+    const checkOnly = renderPage();
+    await screen.findByRole('button', { name: 'Графік перевірок' });
+    expect(screen.queryByRole('button', { name: 'Звіт керівника' })).not.toBeInTheDocument();
+    checkOnly.unmount();
+
+    authState.permissions = ['EQUIPMENT_CHECK', 'EQUIPMENT_HISTORY'];
+    mockGet.mockImplementation((path: string) =>
+      path === '/equipment-checks/report' ? response(report) : response(catalog));
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Звіт керівника' }));
+
+    expect(await screen.findByRole('heading', { name: 'Звіт керівника' })).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-metric="broken"] strong')?.textContent,
+    ).toBe('1');
   });
 
   it('shows the empty catalog state without a save action', async () => {
