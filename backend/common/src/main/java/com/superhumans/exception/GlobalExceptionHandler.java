@@ -253,6 +253,33 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Equipment test mail without a configured sender component/address. The
+     * rest of the module keeps working; the raw cause is not echoed.
+     */
+    @ExceptionHandler(com.superhumans.equipment.MailNotConfiguredException.class)
+    public ResponseEntity<ErrorResponse> handleMailNotConfigured(
+            com.superhumans.equipment.MailNotConfiguredException ex) {
+        log.warn("Equipment test mail is not configured");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(
+                new ErrorResponse(ErrorCode.MAIL_NOT_CONFIGURED,
+                        "Mail sender is not configured.", correlationId()));
+    }
+
+    /**
+     * The SMTP server failed the one manual test send. The response must not
+     * claim the recipient did not receive anything, and no retry is attempted
+     * automatically.
+     */
+    @ExceptionHandler(com.superhumans.equipment.MailDeliveryException.class)
+    public ResponseEntity<ErrorResponse> handleMailDelivery(
+            com.superhumans.equipment.MailDeliveryException ex) {
+        log.warn("Equipment test mail delivery failed");
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(
+                new ErrorResponse(ErrorCode.MAIL_DELIVERY_FAILED,
+                        "Mail delivery failed.", correlationId()));
+    }
+
+    /**
      * Fixed template (#410 item 1): the old message echoed the raw value plus
      * converter internals with java.* class names.
      */

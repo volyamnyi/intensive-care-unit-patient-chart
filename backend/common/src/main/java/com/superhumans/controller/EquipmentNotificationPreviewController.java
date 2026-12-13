@@ -8,31 +8,46 @@ import com.superhumans.audit.DomainAuditEmitter;
 import com.superhumans.equipment.EquipmentAuditActions;
 import com.superhumans.equipment.EquipmentEnabledCondition;
 import com.superhumans.equipment.EquipmentNotificationService;
+import com.superhumans.equipment.EquipmentNotificationService.Letter;
 import com.superhumans.equipment.EquipmentNotificationService.Preview;
+import com.superhumans.equipment.EquipmentNotificationTestService;
+import com.superhumans.exception.BadRequestException;
+import com.superhumans.util.AuthUsers;
 import java.time.LocalDate;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Read-only notification preview. The service owns the schedule/fault/missed
- * calculation; the controller emits one recommended view fact. No mail sender
- * is injected here; manual test sending is a separate operation (#537).
+ * Notification preview and the one confirmed manual test send. The preview
+ * service owns the schedule/fault/missed calculation; the test service
+ * recalculates it and refuses a stale client letter. The controller emits the
+ * recommended view fact only; the send service audits its own outcome.
  */
 @RestController
 @RequestMapping("/api/equipment-checks/schedule/notifications")
 @Conditional(EquipmentEnabledCondition.class)
 public class EquipmentNotificationPreviewController {
 
+    public record TestRequest(LocalDate day, String recipient, Letter letter) {
+    }
+
     private final EquipmentNotificationService service;
+    private final EquipmentNotificationTestService testService;
     private final DomainAuditEmitter auditEmitter;
 
     public EquipmentNotificationPreviewController(EquipmentNotificationService service,
+                                                  EquipmentNotificationTestService testService,
                                                   DomainAuditEmitter auditEmitter) {
         this.service = service;
+        this.testService = testService;
         this.auditEmitter = auditEmitter;
     }
 
@@ -54,5 +69,26 @@ public class EquipmentNotificationPreviewController {
                 .source(AuditEvent.AuditSource.API)
                 .build());
         return preview;
+    }
+
+    /**
+     * One explicitly confirmed manual test letter. A client-supplied subject or
+     * body is only a reference: the service recalculates the preview for the
+     * selected day and sends the exact server letter, or answers 409.
+     */
+    @PostMapping("/test")
+    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')")
+    public ResponseEntity<Void> sendTest(@RequestBody(required = false) TestRequest request,
+                                         Authentication authentication) {
+        Long actorId = AuthUsers.idOrNull(authentication);
+        if (actorId == null) {
+            throw new BadRequestException("Не вдалося визначити поточного користувача");
+        }
+        testService.send(
+                request == null ? null : request.day(),
+                request == null ? null : request.recipient(),
+                request == null ? null : request.letter(),
+                actorId);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isAxiosError } from 'axios';
 import client from '../api/client';
 
 type Letter = { subject: string; body: string };
@@ -12,6 +13,7 @@ type Preview = {
   missed: Letter | null;
   applicable: boolean;
 };
+type SendTarget = { key: string; letter: Letter };
 
 const endpoint = '/equipment-checks/schedule/notifications';
 
@@ -20,10 +22,11 @@ function displayDate(iso: string): string {
 }
 
 /**
- * Read-only notification preview (#536). It never sends mail and has no test
- * recipient field yet (#537); changing the date clears the previous letters so
- * no address or letter carries over. A schedule/recipient change marks an open
- * preview stale and offers an explicit reload.
+ * Notification preview with one explicitly confirmed manual test send (#537).
+ * The server recalculates the letter before sending, so the preview is never
+ * trusted as text. Opening the form, changing the date or cancelling never
+ * sends; the saved recipient lists are display-only and the entered test
+ * address is never stored in them.
  */
 export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refreshKey?: number }) {
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -32,14 +35,27 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [stale, setStale] = useState(false);
+  const [sendTarget, setSendTarget] = useState<SendTarget | null>(null);
+  const [recipient, setRecipient] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
+  const [sendNotice, setSendNotice] = useState('');
   const sequence = useRef(0);
   const lastRefreshKey = useRef(refreshKey);
+  const sendingRef = useRef(false);
+
+  function resetSend() {
+    setSendTarget(null);
+    setRecipient('');
+    setSendError('');
+  }
 
   useEffect(() => {
     if (refreshKey !== lastRefreshKey.current) {
       lastRefreshKey.current = refreshKey;
       if (opened) {
         setStale(true);
+        resetSend();
       }
     }
   }, [opened, refreshKey]);
@@ -50,6 +66,8 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
     setError(false);
     setPreview(null);
     setStale(false);
+    setSendNotice('');
+    resetSend();
     try {
       const { data } = await client.get<Preview>(endpoint, {
         params: selected ? { day: selected } : undefined,
@@ -65,10 +83,98 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
     }
   }
 
+  function openSend(key: string, letter: Letter) {
+    if (sendingRef.current || stale) return;
+    setSendTarget({ key, letter });
+    setRecipient('');
+    setSendError('');
+    setSendNotice('');
+  }
+
+  function cancelSend() {
+    if (sendingRef.current) return;
+    resetSend();
+  }
+
+  async function send() {
+    if (!sendTarget || sendingRef.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    setSendError('');
+    setSendNotice('');
+    try {
+      await client.post(`${endpoint}/test`, {
+        day,
+        recipient,
+        letter: sendTarget.letter,
+      });
+      setSendNotice(
+        'Поштовий сервер прийняв тестовий лист. Отримання адресатом перевіряється окремо.',
+      );
+      setSendTarget(null);
+      setRecipient('');
+    } catch (failure) {
+      const status = isAxiosError(failure) ? failure.response?.status : undefined;
+      if (status === 400) {
+        setSendError('Потрібна одна електронна адреса.');
+      } else if (status === 409) {
+        setSendTarget(null);
+        setRecipient('');
+        setSendError(
+          'Лист уже не актуальний. Оновіть перегляд і підтвердьте надсилання знову.',
+        );
+        setStale(true);
+      } else if (status === 503) {
+        setSendError('Відправника не налаштовано. Інші можливості працюють.');
+      } else if (status === 502) {
+        setSendError(
+          'Поштовий сервер повернув помилку. Адресат міг не отримати лист; автоматичного повтору немає.',
+        );
+      } else {
+        setSendError('Не вдалося надіслати тестовий лист. Спробуйте пізніше.');
+      }
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
+  }
+
+  function letterActions(key: string, letter: Letter) {
+    if (sendTarget?.key !== key) {
+      return (
+        <button
+          type="button"
+          disabled={sending || stale}
+          onClick={() => openSend(key, letter)}
+        >
+          Надіслати тестовий лист
+        </button>
+      );
+    }
+    return (
+      <div>
+        <label htmlFor="eq-notification-test-recipient">Тестова електронна адреса</label>
+        <input
+          id="eq-notification-test-recipient"
+          type="email"
+          value={recipient}
+          disabled={sending}
+          onChange={(event) => setRecipient(event.target.value)}
+        />
+        <button type="button" disabled={sending} onClick={() => void send()}>
+          Підтвердити надсилання
+        </button>
+        <button type="button" disabled={sending} onClick={cancelSend}>
+          Скасувати
+        </button>
+      </div>
+    );
+  }
+
   return (
     <section className="eq-notification-preview">
       <h3>Попередній перегляд сповіщень</h3>
-      <button type="button" disabled={busy} onClick={() => void load(day)}>
+      <button type="button" disabled={busy || sending} onClick={() => void load(day)}>
         Переглянути сповіщення
       </button>
       {opened && (
@@ -77,7 +183,7 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
           <input
             type="date"
             value={day}
-            disabled={busy}
+            disabled={busy || sending}
             onChange={(event) => {
               if (event.target.value) {
                 setDay(event.target.value);
@@ -104,6 +210,8 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
           </button>
         </p>
       )}
+      {sendNotice && <p role="status">{sendNotice}</p>}
+      {sendError && <p role="alert">{sendError}</p>}
       {preview && (
         <>
           <p>
@@ -115,6 +223,11 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
             Час нагадування за графіком — {preview.reminderAt} (Київ). Планова
             перевірка за {displayDate(preview.checkFor)}.
           </p>
+          <p>
+            Збережені списки отримувачів використовуються лише для відображення.
+            Тестовий лист надсилається на введену адресу після окремого
+            підтвердження.
+          </p>
 
           <h4>Нові несправності за обраний день</h4>
           <p>Кому: {preview.faultRecipients || 'отримувачів не вказано'}</p>
@@ -125,6 +238,7 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
               <article key={`${letter.subject}-${index}`}>
                 <strong>{letter.subject}</strong>
                 <p style={{ whiteSpace: 'pre-line' }}>{letter.body}</p>
+                {letterActions(`fault-${index}`, letter)}
               </article>
             ))
           )}
@@ -137,6 +251,7 @@ export default function EquipmentNotificationPreview({ refreshKey = 0 }: { refre
             <article>
               <strong>{preview.missed.subject}</strong>
               <p style={{ whiteSpace: 'pre-line' }}>{preview.missed.body}</p>
+              {letterActions('missed', preview.missed)}
             </article>
           ) : (
             <p>Усі кабінети перевірено. Нагадування не потрібне.</p>

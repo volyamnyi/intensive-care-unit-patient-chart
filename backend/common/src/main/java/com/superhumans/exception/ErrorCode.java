@@ -22,4 +22,6 @@ public final class ErrorCode {
     public static String PAST_HOUR_ORDER = "PAST_HOUR_ORDER";
     public static String MIS_TIMEOUT = "MIS_TIMEOUT";
     public static String MIS_UPSTREAM_ERROR = "MIS_UPSTREAM_ERROR";
+    public static String MAIL_NOT_CONFIGURED = "MAIL_NOT_CONFIGURED";
+    public static String MAIL_DELIVERY_FAILED = "MAIL_DELIVERY_FAILED";
 }
