@@ -16,6 +16,11 @@
       "method": "POST",
       "path": "/api/equipment-checks/{checkId}/corrections",
       "actions": ["platform.equipment.check.correct"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/inventory",
+      "actions": ["platform.equipment.inventory.change"]
     }
   ]
 }

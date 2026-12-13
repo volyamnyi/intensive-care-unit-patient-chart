@@ -41,6 +41,16 @@
         }
       ],
       "level": "emission"
+    },
+    {
+      "action": "platform.equipment.inventory.change",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentInventoryIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
     }
   ]
 }

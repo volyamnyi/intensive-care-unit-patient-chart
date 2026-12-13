@@ -120,11 +120,21 @@ describe('EquipmentChecks', () => {
     expect(await screen.findByRole('option', { name: 'Кабінет 1' })).toBeInTheDocument();
   });
 
-  it('does not request the catalog for a MANAGE-only user', async () => {
+  it('opens the inventory for a MANAGE-only user without fetching the checklist catalogue', async () => {
     authState.permissions = ['EQUIPMENT_MANAGE'];
+    mockGet.mockImplementation((path: string) =>
+      path === '/equipment-checks/inventory'
+        ? response([{ room: 1, location: 'Кабінет 1', id: null, name: null }])
+        : response(catalog));
     renderPage();
-    expect(screen.getByText(/Ваш доступ не включає перевірку чи журнал/)).toBeInTheDocument();
-    expect(mockGet).not.toHaveBeenCalled();
+
+    expect(screen.getByRole('button', { name: 'Обладнання кабінетів' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(await screen.findByRole('option', { name: 'Кабінет 1' })).toBeInTheDocument();
+    expect(mockGet).toHaveBeenCalledWith('/equipment-checks/inventory');
+    expect(mockGet).not.toHaveBeenCalledWith('/equipment-checks/catalog');
   });
 
   it('opens the journal only when HISTORY is granted, not for CHECK alone', async () => {

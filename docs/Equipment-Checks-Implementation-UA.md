@@ -4,7 +4,7 @@
 **Епік:** #519
 **Гілка:** `feature-equipment-checks` (`refs/heads/feature-equipment-checks`)
 **Стартовий SHA:** `35fd4dad87497c797a23db610672ef8510696924`
-**Статус цього кроку:** EQ-01–EQ-11 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма, журнал за київською добою, друк ЗП-СОП-14-14/05, виправлення з ревізіями). Решта операцій модуля додається задачами #531–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
+**Статус цього кроку:** EQ-01–EQ-12 виконано (перевірка, provenance, міграції, права, аудит/транзакції, адмін-доступ, створення перевірок, картка/маршрут/форма, журнал за київською добою, друк ЗП-СОП-14-14/05, виправлення з ревізіями, інвентаризація кабінетів). Решта операцій модуля додається задачами #532–#537; файли в реєстрі мають відповідний стан (`planned`/`added`/`changed`).
 **Дата:** 2026-12-12
 
 > Це локальний документ гілки. Push, PR, merge, rebase, теги, CI, публікація збірки та розгортання не виконувалися. Архів і робочі дані не додаються в git.
@@ -157,7 +157,7 @@
 | D1 | `023-equipment-checks.sql` містить реальний довідник: 9 приміщень і 89 позицій обладнання з реальними назвами | Раніше епік забороняв копії реальних довідників; **рішенням власника 2026-12-12 заборону знято**, довідник дозволено використовувати як надано | #522; переносити `023` без знеособлення, не публікувати довідник окремим записом у GitHub |
 | D2 | `023`–`032` не мають rollback-блоків | Проєктний runbook вимагає зворотного шляху для міграцій | #522; додати rollback або явно зафіксувати forward-only рішення |
 | D3 | `ClinicalSecurityRules` завершується `/api/**` → `hasAnyRole(CLINICAL_ROLES)`; **ADMINISTRATOR входить** до `CLINICAL_ROLES`, AUDITOR/GUEST — ні; окремого equipment-правила немає | URL-ceiling уже пропускає адміністратора й усі робочі ролі; AUDITOR/GUEST лишаються заблокованими | #523: перевірено; окреме правило не потрібне, персональний доступ додатково обмежений `EQUIPMENT_ROLES` |
-| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм готовий; #525 додав `platform.equipment.access.change`; #526 — `platform.equipment.check.create`; #528 — `platform.equipment.check.history.view` (читання); #530 — `platform.equipment.check.correct`; решта 4 дії — з операціями #531–#537, фінальна звірка #538/#539 |
+| D4 | Архівні контролери не емітять канонічні Audit v2 події для 8 записувальних маршрутів | `AuditCoverageGateIntegrationTest` не пройде; немає аудиту змін | #524: механізм готовий; #525 додав `platform.equipment.access.change`; #526 — `platform.equipment.check.create`; #528 — `platform.equipment.check.history.view` (читання); #530 — `platform.equipment.check.correct`; #531 — `platform.equipment.inventory.change`; решта 4 дії — з операціями #532–#537, фінальна звірка #538/#539 |
 | D5 | `PermissionCatalog` додає `EQUIPMENT_*` рядками, а не через `PermissionCodes` | Порушує канонічне джерело кодів (#427) | #523; вирішити, чи додавати коди в `PermissionCodes` |
 | D6 | Категорія «Обладнання» вставлена на початок `DEFINITIONS` | Змінює порядок категорій у матриці адміністратора | #523; підтвердити бажаний порядок |
 | D7 | `EquipmentCorrectionController` та `EquipmentInventoryController` створюють власний `TransactionTemplate` на `coreDataSource` | Не беруть участі в chained `transactionManager`; аудит/outbox у тій самій транзакції потрібно проєктувати окремо | #524 |
@@ -170,10 +170,10 @@
 
 | Метрика | Зараз | Після інтеграції | Джерело |
 |---|---:|---:|---|
-| HTTP-операції в `docs/Access-Matrix.md` | 224 | **231** (фактично після #530) | матриця епіка; перегенерована |
+| HTTP-операції в `docs/Access-Matrix.md` | 224 | **234** (фактично після #531) | матриця епіка; перегенерована |
 | Каталог прав | 36 кодів / 5 категорій | **40 кодів / 6 категорій** | `PermissionCatalog` |
 | Core changesets | 22 | **32** | `023`–`032` |
-| Audit v2 дії | 160 | 160 OFF / **164 ON** (4 equipment) | #524/#525/#526/#528/#530 |
+| Audit v2 дії | 160 | 160 OFF / **165 ON** (5 equipment) | #524/#525/#526/#528/#530/#531 |
 | Записувальні equipment-маршрути | 0 | 8 (5 POST + 3 PUT) | #524; журнал — GET, не в реєстрі мутацій |
 
 ## 5. План ізоляції
@@ -189,15 +189,15 @@
 
 | Пункт README-UA | Що перевіряється | Задачі | Стан |
 |---|---|---|---|
-| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520/#521 PASS; frontend/backend інтеграція #525–#530 PASS; інші операції planned |
+| 1. Сумісна гілка та перенесення `module/` | Відкрита локальна гілка, структура, відсутність конфліктів | #520, #521 + функціональні | #520/#521 PASS; frontend/backend інтеграція #525–#531 PASS; інші операції planned |
 | 2. Вісім спільних файлів | Точкові фрагменти, без перезапису | #522, #523, #525, #527 | #522 (ON root) + #523 (4 Java) + #525 (AdminPage) + #527 (App/selector/route) PASS |
-| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #530, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528 PASS (journal); #529 PASS (A4 print PDF, 9 pages); #530 PASS (revisions/rollback); #538 planned |
-| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #528, #529, #530, #538 | #523/#525/#527/#528/#529/#530 PASS (API/UI/form/check/journal/print/corrections); browser 360/768/1280 + re-login manual → #538 |
+| 3. Пакування, міграції, локальний запуск, тест журналу | `mvn package`, `npm ci/build/test`, Liquibase | #522, #528, #529, #530, #531, #538 | #522 PASS (fresh/upgrade/restart/OFF на scratch PG); #528 PASS (journal); #529 PASS (A4 print PDF, 9 pages); #530 PASS (revisions/rollback); #531 PASS (inventory/movements/return); #538 planned |
+| 4. Персональні права, повторний вхід, телефон/планшет/робоче місце | ADMIN access, re-login, responsive | #523, #525, #527, #528, #529, #530, #531, #538 | #523/#525/#527/#528/#529/#530/#531 PASS (API/UI/form/check/journal/print/corrections/inventory); browser 360/768/1280 + re-login manual → #538 |
 | 5. Транспорт і відправник | `SPRING_MAIL_*`, `Superhumans · Обладнання` | #537, #539 | `planned` |
 | 6. Несправність і пропуск, два тестові листи | Два типи листів, `[Тест]` | #536, #537, #538 | `planned`; ручне отримання — pending manual |
 | 7. Графік за Києвом, ручний режим, межі наступного етапу | Europe/Kyiv, лише ручний тест | #533, #535, #536, #537, #539 | `planned` |
 
-## 7. Реєстр 48 файлів
+## 7. Реєстр 54 файлів
 
 Стани: `planned` — файл ще не перенесено; `existing` — шлях уже є в HEAD, зміна ще не внесена. Колонка «Коміт» заповнюється після відповідного локального коміту.
 
@@ -207,7 +207,7 @@
 | 2 | `module/.../EquipmentAccessController.java` | `backend/common/.../controller/EquipmentAccessController.java` | #525 | ADMIN: перегляд/зміна персонального рівня | `added` (thin adapter + service) | GET/PUT access; audit + history | `EquipmentAccessIntegrationTest` 2/2 | D3 verified, D4 action integrated | EQ-06 |
 | 3 | `module/.../EquipmentCheckController.java` | `backend/common/.../controller/EquipmentCheckController.java` | #526/#528 | Каталог, створення перевірки, журнал | `added` | GET catalog/journal, POST snapshot+audit | `EquipmentCheckIntegrationTest` 7/7 | D3 verified, D4 action integrated | EQ-07, EQ-09 |
 | 4 | `module/.../EquipmentCorrectionController.java` | `backend/common/.../controller/EquipmentCorrectionController.java` | #530 | Виправлення з ревізіями | `added` | GET/POST corrections; same-tx audit | `EquipmentCorrectionIntegrationTest` 3/3 | D4 integrated, D7 resolved as append-only | EQ-11 |
-| 5 | `module/.../EquipmentInventoryController.java` | `backend/common/.../controller/EquipmentInventoryController.java` | #531/#532 | Обладнання, переміщення, повернення, списання | `planned` | 5 маршрутів inventory | #531/#532/#538 | D4, D7 | — |
+| 5 | `module/.../EquipmentInventoryController.java` | `backend/common/.../controller/EquipmentInventoryController.java` | #531/#532 | Обладнання, переміщення, повернення, списання | `added` (inventory/movements/change; retirements у #532) | GET inventory, GET movements, POST change | `EquipmentInventoryIntegrationTest` 4/4 | D4 integrated, D7 resolved by append-only history | EQ-12 |
 | 6 | `module/.../EquipmentNotificationPreviewController.java` | `backend/common/.../controller/EquipmentNotificationPreviewController.java` | #536/#537 | Попередній перегляд і ручний тест листа | `planned` | GET preview, POST test | #536/#537 | D10 | — |
 | 7 | `module/.../EquipmentRecipientsController.java` | `backend/common/.../controller/EquipmentRecipientsController.java` | #535 | Окремі списки отримувачів | `planned` | GET/PUT recipients | #535 | D4 | — |
 | 8 | `module/.../EquipmentReportController.java` | `backend/common/.../controller/EquipmentReportController.java` | #534 | Звіт керівника та timeline | `planned` | GET report/timeline | #534 | D3 | — |
@@ -224,7 +224,7 @@
 | 19 | `module/.../032-equipment-user-access.sql` | `backend/common/.../db/changelog/core/032-equipment-user-access.sql` | #522 | Персональний доступ | `added` | users columns + change log | #522 | D2, D11 | EQ-03 |
 | 20 | `module/.../EquipmentChecks.tsx` | `frontend/src/pages/EquipmentChecks.tsx` | #527–#530 | Головна сторінка/навігація | `added` (check form + journal tab; корекції #530) | route UI + check form + capability tabs | `EquipmentChecks.test` 6/6 | D8 avoided | EQ-08, EQ-09 |
 | 21 | `module/.../EquipmentCorrection.tsx` | `frontend/src/pages/EquipmentCorrection.tsx` | #530 | Форма виправлення | `added` | history for readers, editor with reason, 409 refresh | `EquipmentCorrection.test` 7/7 | — | EQ-11 |
-| 22 | `module/.../EquipmentInventory.tsx` | `frontend/src/pages/EquipmentInventory.tsx` | #531/#532 | Обладнання та списання | `planned` | inventory UI | #531/#532 | — | — |
+| 22 | `module/.../EquipmentInventory.tsx` | `frontend/src/pages/EquipmentInventory.tsx` | #531/#532 | Обладнання та списання | `added` (add/move/return; retire/replace у #532) | room list, add/move forms, movements search, latest-only return, 409 reload | `EquipmentInventory.test` 6/6 | — | EQ-12 |
 | 23 | `module/.../EquipmentJournal.test.tsx` | `frontend/src/pages/EquipmentJournal.test.tsx` | #528/#529/#538 | Тест журналу/друку | `added` (журнал + друк) | groups, selection, stale, retry, revision, selected/period print, afterprint, resource failure | `EquipmentJournal.test` 7/7 | D8 | EQ-09, EQ-10 |
 | 24 | `module/.../EquipmentNotificationPreview.tsx` | `frontend/src/pages/EquipmentNotificationPreview.tsx` | #536/#537 | Перегляд листів/тест | `planned` | preview + manual send | #536/#537 | D10 | — |
 | 25 | `module/.../EquipmentPrintSheet.tsx` | `frontend/src/pages/EquipmentPrintSheet.tsx` | #529 | Друк ЗП-СОП-14-14/05 | `added` | provided PNGs, spare rows, compact `paper-long`, signature | `EquipmentPrintSheet.test` 10/10; PDF 9 pages | — | EQ-10 |
@@ -251,6 +251,12 @@
 | 46 | new: сервіс виправлень (не було окремим файлом в архіві) | `backend/common/src/main/java/com/superhumans/equipment/EquipmentCorrectionService.java` | #530 | Append-only корекції | `added` | row lock, replay, revision, one item, same-tx audit | `EquipmentCorrectionIntegrationTest` 3/3 | — | EQ-11 |
 | 47 | new: інтеграційний тест корекцій | `backend/icu-chart/src/test/java/com/superhumans/integration/EquipmentCorrectionIntegrationTest.java` | #530 | Тест ревізій/відкату | `added` | accumulate, replay, 409 race, validation, trigger rollback | 3/3 | — | EQ-11 |
 | 48 | new: тест редактора корекцій | `frontend/src/pages/EquipmentCorrection.test.tsx` | #530 | Тест UI корекцій | `added` | payload, unchanged, double submit, 409, history, malformed | 7/7 | — | EQ-11 |
+| 49 | new: сервіс інвентаризації (не було окремим файлом в архіві) | `backend/common/src/main/java/com/superhumans/equipment/EquipmentInventoryService.java` | #531 | Add/move/return | `added` | advisory lock, replay, item lock, latest return, same-tx audit | `EquipmentInventoryIntegrationTest` 4/4 | — | EQ-12 |
+| 50 | new: інтеграційний тест інвентаризації | `backend/icu-chart/src/test/java/com/superhumans/integration/EquipmentInventoryIntegrationTest.java` | #531 | Тест ланцюжка/відкату | `added` | empty room, same names, A→B→C, replay, 409 race, trigger rollback | 4/4 | — | EQ-12 |
+| 51 | new: тест UI інвентаризації | `frontend/src/pages/EquipmentInventory.test.tsx` | #531 | Тест add/move/return | `added` | forms, payloads, search, canReturn, 409, double submit | 6/6 | — | EQ-12 |
+| 52 | new: типізована межа інвентаризації | `frontend/src/equipment/inventory.ts` | #531 | Парсер рядків/історії | `added` | inventory/movements validation, room/item views, search | `inventory.test` 17/17 | — | EQ-12 |
+| 53 | new: тест типізованої межі | `frontend/src/equipment/inventory.test.ts` | #531 | Тест парсера/пошуку | `added` | empty rooms, same IDs, malformed, filter | 17/17 | — | EQ-12 |
+| 54 | shared audit allowlist | `backend/common/src/main/java/com/superhumans/audit/AuditEvent.java` | #531 | `roomId` у safe values | `changed` | numeric room transition is auditable | `EquipmentInventoryIntegrationTest` audit counts | — | EQ-12 |
 
 ## 8. Реєстр 10 міграцій
 
@@ -736,6 +742,46 @@
 
 **Commit EQ-11:** `db39a612` — `feat: append equipment checklist corrections with revisions` (`Refs #530`).
 
-## 21. Наступні кроки
+## 21. EQ-12 (#531) — інвентаризація, переміщення та повернення
 
-1. **#531–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.
+**Статус:** PASS (API + UI + транзакційний відкат). Виведення/заміна — #532; browser 360/768/1280 — #538.
+
+### Контракт
+
+- `GET /api/equipment-checks/inventory` — `MANAGE` або `ADMINISTRATOR`; ліве з'єднання всіх приміщень з активними позиціями; порожнє приміщення повертається з `{id:null,name:null}`.
+- `GET /api/equipment-checks/inventory/movements` — лише переміщення/повернення (додавання без джерела не входить); поля `{id,item,name,source,destination,sourceId,destinationId,canReturn,actor,reason,time}`; порядок `changed_at DESC, request_id DESC`; `canReturn` істинний лише для останньої події позиції, якщо вона активна й досі в `destination`.
+- `POST /api/equipment-checks/inventory` — 204; спільні `requestId`, `toRoom`, `reason` (trim 1–1000). Додавання: без `item/fromRoom/reversalOf`, нова назва 1–250, новий ID навіть при збігу назви. Переміщення: `item`, актуальний `fromRoom`, інший наявний `toRoom`, назва з БД. Повернення: `reversalOf` = останнє переміщення, той самий апарат, кабінети у зворотному порядку, нова причина й UUID.
+- `equipment_inventory_change` — append-only: `request_id`, `item_id`, `name`, `from_room`, `to_room`, `actor_id`, `reason`, `reversal_of`, `changed_at`; `reversal_of` UNIQUE, тому одну подію не можна повернути двічі.
+
+### Транзакція й узгодженість
+
+- `EquipmentInventoryService` + `EquipmentCommandExecutor`: одна core-транзакція на команду; advisory lock за повним UUID (`hashtextextended`) серіалізує повтор/першу спробу; для move/return — `SELECT ... FOR UPDATE` позиції, перевірка `active`, актуального `from_room` і (для повернення) останньої події у тому самому порядку, що й `canReturn`.
+- Точний повтор UUID: звірка актора, операції, `reason`, `reversal_of`, `from_room`, `to_room`, назви (додавання) або `item_id` (переміщення/повернення) → 204 без нового рядка/події. Той самий UUID з іншими полями → 409. Стара подія, неактивний апарат, застаріле джерело, повторне посилання → 409. Відсутня ціль/некоректний набір полів → 400.
+- Аудит `platform.equipment.inventory.change` (UPDATE, BUSINESS, MANDATORY+WRITE) пише target `EquipmentItem` і перехід `roomId` у тій самій транзакції; `roomId` додано до safe-value allowlist. Каталог: **165 ON / 160 OFF** (platform 25/20). Route registry: `POST /api/equipment-checks/inventory`.
+- Одночасне створення перевірки й переміщення узгоджене блокуваннями: перевірка бере `FOR SHARE` на кімнату/позиції, переміщення — `FOR UPDATE` на позицію; знімок перевірки не буває частковим, історичний чек-лист зберігає кімнату на час створення.
+
+### Інтерфейс
+
+- Вкладка «Обладнання кабінетів» з'являється лише з `MANAGE` (MANAGE-only відкриває її одразу; CHECK-only її не бачить). Компонент `EquipmentInventory` показує всі приміщення, номер `№` поруч із назвою, порожній стан, додавання/переміщення, історію з пошуком за назвою, номером і обома кімнатами.
+- «Повернути назад» — лише за `canReturn`; форма показує напрямок `destination → source`, обов'язкову причину, підтвердження/скасування. На 409 список та історія перечитуються, форма закривається; після успіху каталог перевірки оновлюється (`onChanged`), застарілі відповіді форми прибираються.
+- Подвійний клік блокується `pending` + `savingRef`; завантаження/помилка/порожній стан розділені; пошук нечутливий до регістру українських літер.
+
+### Докази
+
+- Backend `EquipmentInventoryIntegrationTest` **4/4**: додавання в порожню кімнату, два однаково названі апарати з різними ID, A→B→C, відмова поверненню першої події (409), C→B (204), точний replay без нового рядка/audit, конкурентні різні повернення (204 + 409), trigger-відкат (500; апарат лишився в A, 0 рядків історії, audit без змін), історичний чек-лист A проти поточної інвентаризації B, audit 4/4.
+- Combined equipment suite **17/17** (inventory 4 + gate 3 + check 7 + correction 3); common **297/0** (17 LDAP-gated skips); `ModuleBoundaryTest` **10/10**; checkstyle 0; `docs/Access-Matrix.md` — **234** endpoint (ownership 41).
+- Frontend `inventory.test` **17/17**, `EquipmentInventory.test` **6/6**, `EquipmentChecks.test` **6/6**; повний Vitest **154 файли / 1359 тестів green**, lint 0 errors (21 baseline warning), `tsc` clean, `npm run build` green; ON-чанк `EquipmentChecks` ~35.7 KB, OFF — жодного `Equipment*` чанка.
+
+### Відхилення
+
+- Виведення з експлуатації та заміна не додані: це #532; у UI немає вкладки «Історія замін», лише рухи.
+- Повернення дозволене лише для останнього руху; якщо останнім був попередній return, його можна повернути назад (це теж останній рух), але те саме посилання повторно використати не можна.
+- `roomId` додано до shared audit allowlist; тексти причин/описів в аудит не потрапляють.
+- Advisory lock використовує повний UUID-хеш, а не лише молодші біти архіву — це зменшує зайві серіалізації, не змінюючи контракт.
+- Повний browser/E2E, клавіатура й фізичний друк — #538/#539; перевірка на PG 16 — окремо від локального PG 18.4.
+
+**Commit EQ-12:** записується після коміту.
+
+## 22. Наступні кроки
+
+1. **#532–#539** за чергою; ручні SMTP/AD/приймання листів — окремі `PENDING MANUAL`, не `PASS`.

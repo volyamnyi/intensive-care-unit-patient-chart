@@ -8,6 +8,7 @@ import { equipmentCapabilities } from '../equipment/access';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import EquipmentJournal from './EquipmentJournal';
+import EquipmentInventory from './EquipmentInventory';
 import './equipment-checks.css';
 
 type CatalogItem = { room: number; location: string; id: number; name: string };
@@ -21,7 +22,11 @@ function newCheckId(): string {
 export default function EquipmentChecks() {
   const { hasRole, hasPermission } = useAuth();
   const access = equipmentCapabilities(hasRole, hasPermission);
-  const [tab, setTab] = useState<'check' | 'history'>(() => (access.canCheck ? 'check' : 'history'));
+  const [tab, setTab] = useState<'check' | 'history' | 'inventory'>(() => {
+    if (access.canCheck) return 'check';
+    if (access.canHistory) return 'history';
+    return access.canManage ? 'inventory' : 'check';
+  });
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(access.canCheck);
   const [error, setError] = useState('');
@@ -74,14 +79,14 @@ export default function EquipmentChecks() {
   // A runtime permission change (user switch in AuthContext) removes the tab
   // that is no longer allowed and keeps the remaining one usable.
   useEffect(() => {
-    if (!access.canCheck && access.canHistory) {
-      setTab('history');
-    } else if (access.canCheck && !access.canHistory) {
-      setTab('check');
-    } else if (!access.canCheck && !access.canHistory) {
-      setTab('check');
+    if (tab === 'check' && !access.canCheck) {
+      setTab(access.canHistory ? 'history' : access.canManage ? 'inventory' : 'check');
+    } else if (tab === 'history' && !access.canHistory) {
+      setTab(access.canCheck ? 'check' : access.canManage ? 'inventory' : 'check');
+    } else if (tab === 'inventory' && !access.canManage) {
+      setTab(access.canCheck ? 'check' : access.canHistory ? 'history' : 'check');
     }
-  }, [access.canCheck, access.canHistory]);
+  }, [access.canCheck, access.canHistory, access.canManage, tab]);
 
   const rooms = new Map<number, string>();
   for (const item of catalog) rooms.set(item.room, item.location);
@@ -90,6 +95,12 @@ export default function EquipmentChecks() {
   const weeklyComplete = kind === 'weekly' && answered === selected.length && selected.length > 0;
   const extraValid = kind === 'extra' && answered > 0;
   const canSave = !busy && !loading && room > 0 && (weeklyComplete || extraValid);
+
+  function inventoryChanged() {
+    if (access.canCheck) {
+      void loadCatalog(true);
+    }
+  }
 
   function resetForSelection(nextRoom: number, nextKind: Kind) {
     setRoom(nextRoom);
@@ -160,7 +171,7 @@ export default function EquipmentChecks() {
           <Link to="/select">← До вибору додатка</Link>
         </div>
         <h1>Перевірка обладнання</h1>
-        {access.visible && (access.canCheck || access.canHistory) && (
+        {access.visible && (access.canCheck || access.canHistory || access.canManage) && (
           <nav aria-label="Розділи обладнання">
             {access.canCheck && (
               <button
@@ -186,6 +197,18 @@ export default function EquipmentChecks() {
                 Журнал перевірок
               </button>
             )}
+            {access.canManage && (
+              <button
+                type="button"
+                aria-pressed={tab === 'inventory'}
+                onClick={() => {
+                  setTab('inventory');
+                  setStatus('');
+                }}
+              >
+                Обладнання кабінетів
+              </button>
+            )}
           </nav>
         )}
       </header>
@@ -196,13 +219,8 @@ export default function EquipmentChecks() {
         </Alert>
       )}
 
-      {access.visible && !access.canCheck && !access.canHistory && (
-        <Alert variant="warning">
-          <AlertDescription>
-            Ваш доступ не включає перевірку чи журнал. Керування обладнанням, звіт і
-            графік підключаються окремими оновленнями модуля.
-          </AlertDescription>
-        </Alert>
+      {tab === 'inventory' && access.canManage && (
+        <EquipmentInventory onChanged={inventoryChanged} />
       )}
 
       {tab === 'history' && access.canHistory && (

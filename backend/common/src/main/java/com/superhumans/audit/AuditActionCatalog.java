@@ -531,6 +531,9 @@ public final class AuditActionCatalog {
                     false, Flag.RECOMMENDED, Flag.READ),
             a("platform.equipment.check.correct", "platform", "equipment", ActionType.UPDATE,
                     EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
+                    false, Flag.MANDATORY, Flag.WRITE),
+            a("platform.equipment.inventory.change", "platform", "equipment", ActionType.UPDATE,
+                    EventClass.BUSINESS, ActorPolicy.USER, DataClass.IDENTIFIER,
                     false, Flag.MANDATORY, Flag.WRITE));
 
     private static final Map<String, AuditActionDefinition> BY_CODE = activeDefinitions().stream()
