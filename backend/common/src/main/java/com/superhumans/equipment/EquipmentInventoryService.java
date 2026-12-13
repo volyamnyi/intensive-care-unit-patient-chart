@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -45,6 +46,19 @@ public class EquipmentInventoryService {
 
     public record ChangeResult(boolean created, UUID requestId, int itemId, Integer fromRoom,
                                int toRoom, long actorId) {
+    }
+
+    public record RetirementRequest(UUID requestId, Integer item, Integer room, String reason,
+                                    String replacementName) {
+    }
+
+    public record RetirementView(UUID id, int item, String name, String source,
+                                 Integer replacementId, String replacementName, String actor,
+                                 String reason, String time) {
+    }
+
+    public record RetirementResult(boolean created, UUID requestId, int itemId,
+                                   Integer replacementId, long actorId) {
     }
 
     private record ItemState(int roomId, String name, boolean active) {
@@ -101,6 +115,38 @@ public class EquipmentInventoryService {
                 row.getString("actor"),
                 row.getString("reason"),
                 row.getString("time")));
+    }
+
+    public List<RetirementView> retirements() {
+        return coreJdbc.query("""
+                SELECT t.request_id AS id, e.id AS item, e.name, r.name AS source,
+                    n.id AS replacement_id, n.name AS replacement_name, u.full_name AS actor,
+                    t.reason,
+                    to_char(t.changed_at AT TIME ZONE 'Europe/Kyiv',
+                        'DD.MM.YYYY HH24:MI') AS time
+                FROM equipment_retirement t
+                JOIN equipment_item e ON e.id = t.item_id
+                JOIN equipment_room r ON r.id = t.room_id
+                JOIN users u ON u.id = t.actor_id
+                LEFT JOIN equipment_item n ON n.id = t.replacement_id
+                ORDER BY t.changed_at DESC, t.request_id DESC
+                """, (row, number) -> new RetirementView(
+                row.getObject("id", UUID.class),
+                row.getInt("item"),
+                row.getString("name"),
+                row.getString("source"),
+                row.getObject("replacement_id", Integer.class),
+                row.getString("replacement_name"),
+                row.getString("actor"),
+                row.getString("reason"),
+                row.getString("time")));
+    }
+
+    public void retire(RetirementRequest request, Long actorId) {
+        RetirementRequest normalized = validateRetirement(request, actorId);
+        executor.execute(
+                () -> applyRetirement(normalized, actorId),
+                result -> result.created() ? retireEvent(result) : null);
     }
 
     public void change(ChangeRequest request, Long actorId) {
@@ -227,6 +273,125 @@ public class EquipmentInventoryService {
         }
         return new ChangeResult(true, request.requestId(), itemId, fromRoom,
                 validated.toRoom(), actorId);
+    }
+
+    private RetirementRequest validateRetirement(RetirementRequest request, Long actorId) {
+        if (request == null || actorId == null || actorId <= 0 || request.requestId() == null
+                || request.item() == null || request.item() <= 0
+                || request.room() == null || request.room() <= 0) {
+            throw new BadRequestException("Некоректні дані виведення обладнання");
+        }
+        String reason = request.reason() == null ? "" : request.reason().strip();
+        if (reason.isEmpty() || reason.length() > 1000) {
+            throw new BadRequestException("Причина має містити 1–1000 символів");
+        }
+        String replacement = request.replacementName() == null
+                ? null : request.replacementName().strip();
+        if (replacement != null && (replacement.isEmpty() || replacement.length() > 250)) {
+            throw new BadRequestException("Назва заміни має містити 1–250 символів");
+        }
+        return new RetirementRequest(request.requestId(), request.item(), request.room(),
+                reason, replacement);
+    }
+
+    private RetirementResult applyRetirement(RetirementRequest request, long actorId) {
+        coreJdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                request.requestId().toString());
+        List<Map<String, Object>> previous = coreJdbc.queryForList("""
+                SELECT t.item_id, t.room_id, t.actor_id, t.reason, t.replacement_id,
+                    n.name AS replacement_name
+                FROM equipment_retirement t
+                LEFT JOIN equipment_item n ON n.id = t.replacement_id
+                WHERE t.request_id = ?
+                """, request.requestId());
+        if (!previous.isEmpty()) {
+            Map<String, Object> row = previous.get(0);
+            boolean same = Objects.equals(actorId, ((Number) row.get("actor_id")).longValue())
+                    && request.item().equals(((Number) row.get("item_id")).intValue())
+                    && request.room().equals(((Number) row.get("room_id")).intValue())
+                    && request.reason().equals(row.get("reason"))
+                    && Objects.equals(request.replacementName(), row.get("replacement_name"));
+            if (!same) {
+                throw new VersionConflictException(
+                        "Запит з таким ID уже оброблено з іншими даними");
+            }
+            Integer replacementId = row.get("replacement_id") == null ? null
+                    : ((Number) row.get("replacement_id")).intValue();
+            return new RetirementResult(false, request.requestId(), request.item(),
+                    replacementId, actorId);
+        }
+
+        List<ItemState> states = coreJdbc.query("""
+                SELECT room_id, name, active FROM equipment_item WHERE id = ? FOR UPDATE
+                """, (row, number) -> new ItemState(
+                row.getInt("room_id"), row.getString("name"), row.getBoolean("active")),
+                request.item());
+        if (states.isEmpty() || !states.get(0).active()
+                || states.get(0).roomId() != request.room()) {
+            throw new VersionConflictException("Обладнання вже переміщено або виведено");
+        }
+        if (retirementExists(request.item())) {
+            throw new VersionConflictException("Обладнання вже виведено");
+        }
+
+        int deactivated = coreJdbc.update("""
+                UPDATE equipment_item SET active = FALSE
+                WHERE id = ? AND room_id = ? AND active
+                """, request.item(), request.room());
+        if (deactivated != 1) {
+            throw new VersionConflictException("Обладнання вже переміщено або виведено");
+        }
+        Integer replacementId = null;
+        if (request.replacementName() != null) {
+            replacementId = coreJdbc.queryForObject("""
+                    INSERT INTO equipment_item(room_id, name) VALUES (?, ?) RETURNING id
+                    """, Integer.class, request.room(), request.replacementName());
+            if (replacementId == null) {
+                throw new IllegalStateException("Не вдалося створити заміну");
+            }
+        }
+        try {
+            int inserted = coreJdbc.update("""
+                    INSERT INTO equipment_retirement(item_id, replacement_id, room_id, actor_id,
+                        reason, request_id)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, request.item(), replacementId, request.room(), actorId, request.reason(),
+                    request.requestId());
+            if (inserted != 1) {
+                throw new IllegalStateException("Не вдалося зберегти виведення");
+            }
+        } catch (DuplicateKeyException failure) {
+            throw new VersionConflictException("Обладнання вже виведено");
+        }
+        return new RetirementResult(true, request.requestId(), request.item(), replacementId,
+                actorId);
+    }
+
+    private boolean retirementExists(int item) {
+        return Boolean.TRUE.equals(coreJdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM equipment_retirement WHERE item_id = ?)",
+                Boolean.class, item));
+    }
+
+    private AuditEvent retireEvent(RetirementResult result) {
+        return AuditEvent.builder()
+                .actor(new AuditEvent.AuditActor(
+                        AuditEvent.ActorType.USER, Long.toString(result.actorId()), null, null,
+                        Set.of(), null, null))
+                .eventClass(EventClass.BUSINESS)
+                .module("platform")
+                .functionalArea("equipment")
+                .action(EquipmentAuditActions.INVENTORY_RETIRE)
+                .actionType(ActionType.DISABLE)
+                .target(new AuditEvent.AuditTarget(
+                        "EquipmentItem", Integer.toString(result.itemId()), null))
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .affectedRecords(1)
+                .changes(List.of(new AuditEvent.AuditChange(
+                        "status", ChangeType.TRANSITION, DataClass.IDENTIFIER,
+                        "ACTIVE", "RETIRED")))
+                .source(AuditEvent.AuditSource.API)
+                .build();
     }
 
     private boolean sameCommand(Validated validated, Map<String, Object> row, long actorId) {

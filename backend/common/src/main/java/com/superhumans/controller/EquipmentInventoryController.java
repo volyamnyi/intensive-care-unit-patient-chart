@@ -5,6 +5,8 @@ import com.superhumans.equipment.EquipmentInventoryService;
 import com.superhumans.equipment.EquipmentInventoryService.ChangeRequest;
 import com.superhumans.equipment.EquipmentInventoryService.InventoryRow;
 import com.superhumans.equipment.EquipmentInventoryService.MovementView;
+import com.superhumans.equipment.EquipmentInventoryService.RetirementRequest;
+import com.superhumans.equipment.EquipmentInventoryService.RetirementView;
 import com.superhumans.exception.BadRequestException;
 import com.superhumans.util.AuthUsers;
 import java.util.List;
@@ -47,6 +49,12 @@ public class EquipmentInventoryController {
         return service.movements();
     }
 
+    @GetMapping("/retirements")
+    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')")
+    public List<RetirementView> retirements() {
+        return service.retirements();
+    }
+
     @PostMapping
     @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')")
     public ResponseEntity<Void> change(@RequestBody ChangeRequest request,
@@ -56,6 +64,18 @@ public class EquipmentInventoryController {
             throw new BadRequestException("Не визначено виконавця зміни");
         }
         service.change(request, actorId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/retirements")
+    @PreAuthorize("hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')")
+    public ResponseEntity<Void> retire(@RequestBody RetirementRequest request,
+                                       Authentication authentication) {
+        Long actorId = AuthUsers.idOrNull(authentication);
+        if (actorId == null) {
+            throw new BadRequestException("Не визначено виконавця виведення");
+        }
+        service.retire(request, actorId);
         return ResponseEntity.noContent().build();
     }
 }

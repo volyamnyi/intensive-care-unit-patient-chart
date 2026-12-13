@@ -15,6 +15,18 @@ export interface InventoryItemRow extends InventoryRow {
   name: string;
 }
 
+export interface InventoryRetirement {
+  id: string;
+  item: number;
+  name: string;
+  source: string;
+  replacementId: number | null;
+  replacementName: string | null;
+  actor: string;
+  reason: string;
+  time: string;
+}
+
 export interface InventoryMovement {
   id: string;
   item: number;
@@ -125,6 +137,70 @@ export function parseMovements(data: unknown): InventoryMovement[] {
       time,
     };
   });
+}
+
+export function parseRetirements(data: unknown): InventoryRetirement[] {
+  if (!Array.isArray(data)) {
+    throw new InventoryParseError('Історія замін не є масивом');
+  }
+  const ids = new Set<string>();
+  return data.map((entry) => {
+    const row = object(entry);
+    const id = text(row.id, 'id');
+    if (!UUID.test(id)) {
+      throw new InventoryParseError('Виведення без коректного UUID');
+    }
+    if (ids.has(id)) {
+      throw new InventoryParseError('Повторне виведення в історії');
+    }
+    ids.add(id);
+    if (!Number.isInteger(row.item) || (row.item as number) < 0) {
+      throw new InventoryParseError('Виведення без коректного номера');
+    }
+    const replacementId = row.replacementId;
+    const replacementName = row.replacementName;
+    if (replacementId !== null
+        && (!Number.isInteger(replacementId) || (replacementId as number) < 0)) {
+      throw new InventoryParseError('Заміна без коректного ID');
+    }
+    if (replacementName !== null
+        && (typeof replacementName !== 'string' || replacementName.trim() === '')) {
+      throw new InventoryParseError('Заміна без коректної назви');
+    }
+    if ((replacementId === null) !== (replacementName === null)) {
+      throw new InventoryParseError('Заміна має містити і ID, і назву');
+    }
+    const time = text(row.time, 'time');
+    if (!TIME.test(time)) {
+      throw new InventoryParseError('Виведення без коректного часу');
+    }
+    return {
+      id,
+      item: row.item as number,
+      name: text(row.name, 'name'),
+      source: text(row.source, 'source'),
+      replacementId: replacementId as number | null,
+      replacementName: replacementName as string | null,
+      actor: text(row.actor, 'actor'),
+      reason: text(row.reason, 'reason'),
+      time,
+    };
+  });
+}
+
+export function filterRetirements(
+  rows: InventoryRetirement[],
+  search: string,
+): InventoryRetirement[] {
+  const term = search.trim().toLocaleLowerCase('uk');
+  if (term === '') {
+    return rows;
+  }
+  return rows.filter((row) =>
+    [row.name, String(row.item), row.source, row.replacementName ?? '',
+      row.replacementId === null ? '' : String(row.replacementId)]
+      .some((value) => value.toLocaleLowerCase('uk').includes(term)),
+  );
 }
 
 export function inventoryRooms(

@@ -4,18 +4,43 @@ import client from '../api/client';
 import {
   InventoryParseError,
   filterMovements,
+  filterRetirements,
   inventoryItems,
   inventoryRooms,
   parseInventory,
   parseMovements,
+  parseRetirements,
   type InventoryItemRow,
   type InventoryMovement,
+  type InventoryRetirement,
   type InventoryRow,
 } from '../equipment/inventory';
 
 const endpoint = '/equipment-checks/inventory';
-type Mode = 'add' | 'move' | null;
+type Mode = 'add' | 'move' | 'replace' | 'retire' | null;
 type HistoryError = '' | 'load' | 'format';
+type HistoryType = 'movements' | 'retirements';
+
+const titles: Record<Exclude<Mode, null>, string> = {
+  add: 'Додати обладнання',
+  move: 'Перемістити обладнання',
+  replace: 'Замінити обладнання',
+  retire: 'Вивести з експлуатації',
+};
+
+const reasons: Record<Exclude<Mode, null>, string> = {
+  add: 'додавання',
+  move: 'переміщення',
+  replace: 'заміни',
+  retire: 'виведення з експлуатації',
+};
+
+const success: Record<Exclude<Mode, null>, string> = {
+  add: 'Обладнання додано.',
+  move: 'Обладнання переміщено.',
+  replace: 'Обладнання замінено.',
+  retire: 'Обладнання виведено з експлуатації.',
+};
 
 /**
  * Room inventory for #531: add an item, move it, and return the latest movement
@@ -37,7 +62,9 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const [historyType, setHistoryType] = useState<HistoryType>('movements');
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
+  const [retirements, setRetirements] = useState<InventoryRetirement[]>([]);
   const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [historyError, setHistoryError] = useState<HistoryError>('');
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -68,11 +95,15 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
     setHistoryStatus('loading');
     setHistoryError('');
     client
-      .get(`${endpoint}/movements`)
+      .get(`${endpoint}/${historyType}`)
       .then((response) => {
         if (!active) return;
         try {
-          setMovements(parseMovements(response.data));
+          if (historyType === 'movements') {
+            setMovements(parseMovements(response.data));
+          } else {
+            setRetirements(parseRetirements(response.data));
+          }
           setHistoryStatus('ready');
         } catch (failure) {
           setHistoryError(failure instanceof InventoryParseError ? 'format' : 'load');
@@ -88,11 +119,12 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
     return () => {
       active = false;
     };
-  }, [historyVersion, showHistory]);
+  }, [historyType, historyVersion, showHistory]);
 
   const rooms = inventoryRooms(rows);
   const items = inventoryItems(rows, room);
   const visibleMovements = filterMovements(movements, search);
+  const visibleRetirements = filterRetirements(retirements, search);
 
   function clearForm() {
     setMode(null);
@@ -116,8 +148,8 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
     setReturning(null);
   }
 
-  function openMove(row: InventoryItemRow) {
-    setMode('move');
+  function openItemMode(next: 'move' | 'replace' | 'retire', row: InventoryItemRow) {
+    setMode(next);
     setItem(row);
     setDestination(0);
     setName('');
@@ -134,6 +166,9 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
     setReturning(null);
     setNotice('');
     setError('');
+    setSearch('');
+    setHistoryType('movements');
+    setRetirements([]);
     setShowHistory(true);
     setHistoryStatus('loading');
     setHistoryVersion((value) => value + 1);
@@ -141,6 +176,7 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
 
   function closeHistory() {
     setShowHistory(false);
+    setHistoryType('movements');
     setReturning(null);
     setSearch('');
     setNotice('');
@@ -151,13 +187,22 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
   async function save() {
     if (!mode || pending || savingRef.current) return;
     if (reason.trim() === '') return;
-    if (mode === 'add' && name.trim() === '') return;
+    if ((mode === 'add' || mode === 'replace') && name.trim() === '') return;
     if (mode === 'move' && (!item || destination === 0)) return;
+    if (mode !== 'add' && !item) return;
     savingRef.current = true;
     setPending(true);
     setError('');
-    const payload =
-      mode === 'add'
+    const retirement = mode === 'replace' || mode === 'retire';
+    const payload = retirement
+      ? {
+          requestId,
+          item: item!.id,
+          room: item!.room,
+          reason: reason.trim(),
+          replacementName: mode === 'replace' ? name.trim() : null,
+        }
+      : mode === 'add'
         ? { requestId, toRoom: room, name: name.trim(), reason: reason.trim() }
         : {
             requestId,
@@ -167,8 +212,8 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
             reason: reason.trim(),
           };
     try {
-      await client.post(endpoint, payload);
-      setNotice(mode === 'add' ? 'Обладнання додано.' : 'Обладнання переміщено.');
+      await client.post(retirement ? `${endpoint}/retirements` : endpoint, payload);
+      setNotice(success[mode]);
       clearForm();
       setHistoryVersion((value) => value + 1);
       await refresh();
@@ -179,7 +224,7 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
         setReturning(null);
         setHistoryVersion((value) => value + 1);
         await refresh();
-        setError('Дані змінилися. Перевірте розташування обладнання.');
+        setError('Дані змінилися. Перевірте розташування та історію.');
       } else {
         setError('Не вдалося підтвердити збереження. Повторіть запит з тим самим ID.');
       }
@@ -246,11 +291,28 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
     <section className="eq-inventory">
       <h2>Обладнання кабінетів</h2>
       <button type="button" aria-expanded={showHistory} disabled={pending} onClick={toggleHistory}>
-        {showHistory ? 'До обладнання кабінетів' : 'Історія переміщень'}
+        {showHistory ? 'До обладнання кабінетів' : 'Історія обладнання'}
       </button>
 
       {showHistory ? (
         <section className="eq-movements">
+          <label>
+            Вид історії
+            <select
+              value={historyType}
+              disabled={pending}
+              onChange={(event) => {
+                setReturning(null);
+                setError('');
+                setNotice('');
+                setHistoryStatus('loading');
+                setHistoryType(event.target.value as HistoryType);
+              }}
+            >
+              <option value="movements">Історія переміщень</option>
+              <option value="retirements">Заміни та виведення з експлуатації</option>
+            </select>
+          </label>
           <label>
             Пошук за апаратом, номером або кабінетом
             <input
@@ -264,8 +326,8 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
           {historyStatus === 'error' && (
             <p role="alert">
               {historyError === 'format'
-                ? 'Отримано некоректну історію переміщень.'
-                : 'Не вдалося завантажити історію переміщень.'}{' '}
+                ? 'Отримано некоректну історію.'
+                : 'Не вдалося завантажити історію.'}{' '}
               <button type="button" onClick={() => setHistoryVersion((value) => value + 1)}>
                 Оновити
               </button>
@@ -318,7 +380,7 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
               </div>
             </form>
           )}
-          {historyStatus === 'ready' &&
+          {historyStatus === 'ready' && historyType === 'movements' &&
             (visibleMovements.length > 0 ? (
               <ol>
                 {visibleMovements.map((movement) => (
@@ -346,6 +408,40 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
                 {search.trim()
                   ? 'За цим запитом переміщень не знайдено.'
                   : 'Переміщень ще немає.'}
+              </p>
+            ))}
+          {historyStatus === 'ready' && historyType === 'retirements' &&
+            (visibleRetirements.length > 0 ? (
+              <ol>
+                {visibleRetirements.map((retirement) => (
+                  <li key={retirement.id}>
+                    <strong>
+                      {retirement.replacementId
+                        ? 'Заміна'
+                        : 'Виведення з експлуатації'}{' '}
+                      · {retirement.source}
+                    </strong>
+                    <p>
+                      {retirement.name} · № {retirement.item}
+                    </p>
+                    {retirement.replacementId !== null && (
+                      <p>
+                        Новий апарат: {retirement.replacementName} · №{' '}
+                        {retirement.replacementId}
+                      </p>
+                    )}
+                    <p>
+                      {retirement.time} · {retirement.actor}
+                    </p>
+                    <p>Причина: {retirement.reason}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p>
+                {search.trim()
+                  ? 'За цим запитом записів не знайдено.'
+                  : 'Замін і виведень ще немає.'}
               </p>
             ))}
           {error && <p role="alert">{error}</p>}
@@ -400,17 +496,17 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
                         void save();
                       }}
                     >
-                      <h3>
-                        {mode === 'add' ? 'Додати обладнання' : 'Перемістити обладнання'}
-                      </h3>
+                      <h3>{titles[mode]}</h3>
                       {item && (
                         <p>
                           {item.name} · № {item.id} · {item.location}
                         </p>
                       )}
-                      {mode === 'add' && (
+                      {(mode === 'add' || mode === 'replace') && (
                         <label>
-                          Назва та позначення апарата
+                          {mode === 'replace'
+                            ? 'Назва та позначення нового апарата'
+                            : 'Назва та позначення апарата'}
                           <input
                             autoFocus
                             required
@@ -440,7 +536,7 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
                         </label>
                       )}
                       <label>
-                        Причина {mode === 'add' ? 'додавання' : 'переміщення'}
+                        Причина {reasons[mode]}
                         <textarea
                           required
                           rows={2}
@@ -456,11 +552,13 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
                           disabled={
                             pending ||
                             reason.trim() === '' ||
-                            (mode === 'add' && name.trim() === '') ||
+                            ((mode === 'add' || mode === 'replace') && name.trim() === '') ||
                             (mode === 'move' && destination === 0)
                           }
                         >
-                          Зберегти
+                          {mode === 'replace' || mode === 'retire'
+                            ? titles[mode]
+                            : 'Зберегти'}
                         </button>
                         <button type="button" disabled={pending} onClick={clearForm}>
                           Скасувати
@@ -480,8 +578,14 @@ export default function EquipmentInventory({ onChanged }: { onChanged: () => voi
                         </span>
                         {!mode && !returning && (
                           <div className="eq-inventory-actions">
-                            <button type="button" onClick={() => openMove(row)}>
+                            <button type="button" onClick={() => openItemMode('move', row)}>
                               Перемістити
+                            </button>
+                            <button type="button" onClick={() => openItemMode('replace', row)}>
+                              Замінити
+                            </button>
+                            <button type="button" onClick={() => openItemMode('retire', row)}>
+                              Вивести з експлуатації
                             </button>
                           </div>
                         )}

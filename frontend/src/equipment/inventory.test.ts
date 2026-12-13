@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   InventoryParseError,
   filterMovements,
+  filterRetirements,
   inventoryItems,
   inventoryRooms,
   parseInventory,
   parseMovements,
+  parseRetirements,
   type InventoryMovement,
+  type InventoryRetirement,
 } from './inventory';
 
 const ID = '53100000-0000-4000-8000-000000000001';
@@ -66,6 +69,58 @@ describe('parseMovements', () => {
     ['blank actor', [{ ...movement(), actor: ' ' }]],
   ])('rejects %s', (_label, raw) => {
     expect(() => parseMovements(raw)).toThrow(InventoryParseError);
+  });
+});
+
+describe('parseRetirements', () => {
+  const retirement: InventoryRetirement = {
+    id: ID,
+    item: 101,
+    name: 'Старий апарат',
+    source: 'Кабінет A',
+    replacementId: 202,
+    replacementName: 'Новий апарат',
+    actor: 'Керівник',
+    reason: 'Замінено',
+    time: '10.12.2026 09:00',
+  };
+
+  it('parses replacement and retirement-without-replacement rows', () => {
+    const rows = parseRetirements([
+      retirement,
+      { ...retirement, id: '53100000-0000-4000-8000-000000000002',
+        replacementId: null, replacementName: null },
+    ]);
+    expect(rows[0].replacementId).toBe(202);
+    expect(rows[1].replacementId).toBeNull();
+  });
+
+  it.each([
+    ['not an array', {}],
+    ['bad UUID', [{ ...retirement, id: 'not-a-uuid' }]],
+    ['duplicate UUID', [retirement, retirement]],
+    ['id without name', [{ ...retirement, replacementName: null }]],
+    ['name without id', [{ ...retirement, replacementId: null }]],
+    ['blank actor', [{ ...retirement, actor: ' ' }]],
+    ['bad time', [{ ...retirement, time: '2026-12-10' }]],
+  ])('rejects %s', (_label, raw) => {
+    expect(() => parseRetirements(raw)).toThrow(InventoryParseError);
+  });
+
+  it('filters by old/new name, both ids and the room', () => {
+    const rows = parseRetirements([
+      retirement,
+      { ...retirement, id: '53100000-0000-4000-8000-000000000002',
+        item: 303, name: 'Інший', replacementId: null, replacementName: null,
+        source: 'Кабінет B' },
+    ]);
+    expect(filterRetirements(rows, 'старий')).toEqual([rows[0]]);
+    expect(filterRetirements(rows, 'новий')).toEqual([rows[0]]);
+    expect(filterRetirements(rows, '101')).toEqual([rows[0]]);
+    expect(filterRetirements(rows, '202')).toEqual([rows[0]]);
+    expect(filterRetirements(rows, 'кабінет b')).toEqual([rows[1]]);
+    expect(filterRetirements(rows, '')).toEqual(rows);
+    expect(filterRetirements(rows, 'невідомо')).toEqual([]);
   });
 });
 

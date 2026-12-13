@@ -21,6 +21,11 @@
       "method": "POST",
       "path": "/api/equipment-checks/inventory",
       "actions": ["platform.equipment.inventory.change"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/inventory/retirements",
+      "actions": ["platform.equipment.inventory.retire"]
     }
   ]
 }

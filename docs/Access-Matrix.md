@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **234**
+Endpoint count (code): **236**
 
 ## URL rules (first match wins)
 
@@ -62,7 +62,7 @@ Endpoint count (code): **234**
 
 | Module | Java sources | Endpoints |
 |---|---|---|
-| `common` | 196 | 34 |
+| `common` | 196 | 36 |
 | `icu-chart` | 88 | 54 |
 | `medication-sheet` | 73 | 32 |
 | `prosthesis-manufacturing` | 120 | 52 |
@@ -138,6 +138,8 @@ Endpoint count (code): **234**
 | `common` | `EquipmentInventoryController` | GET | `/api/equipment-checks/inventory` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')` | - |
 | `common` | `EquipmentInventoryController` | POST | `/api/equipment-checks/inventory` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')` | - |
 | `common` | `EquipmentInventoryController` | GET | `/api/equipment-checks/inventory/movements` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')` | - |
+| `common` | `EquipmentInventoryController` | GET | `/api/equipment-checks/inventory/retirements` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')` | - |
+| `common` | `EquipmentInventoryController` | POST | `/api/equipment-checks/inventory/retirements` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_MANAGE')` | - |
 | `common` | `EquipmentCorrectionController` | GET | `/api/equipment-checks/{checkId}/corrections` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or @permissionService.has('EQUIPMENT_HISTORY')` | - |
 | `common` | `EquipmentCorrectionController` | POST | `/api/equipment-checks/{checkId}/corrections` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('ADMINISTRATOR') or (@permissionService.has('EQUIPMENT_CORRECT') and @permissionService.has('EQUIPMENT_HISTORY'))` | - |
 | `icu-chart` | `OrderExecutionController` | PATCH | `/api/executions/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_EXECUTE')` | - |
@@ -309,4 +311,4 @@ Endpoint count (code): **234**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **234** (with an ownership check: **41**).
+Endpoints: **236** (with an ownership check: **41**).

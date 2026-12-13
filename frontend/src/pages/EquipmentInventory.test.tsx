@@ -33,6 +33,18 @@ const movement = {
   time: '10.12.2026 09:00',
 };
 
+const retirement = {
+  id: '53200000-0000-4000-8000-000000000001',
+  item: 101,
+  name: 'Апарат',
+  source: '813 кабінет',
+  replacementId: 202,
+  replacementName: 'Новий апарат',
+  actor: 'Керівник',
+  reason: 'Замінено',
+  time: '10.12.2026 10:00',
+};
+
 function renderInventory(onChanged = vi.fn()) {
   const rendered = render(<EquipmentInventory onChanged={onChanged} />);
   return { onChanged, ...rendered };
@@ -46,11 +58,15 @@ async function selectRoom(room = '813') {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('crypto', { randomUUID: () => 'inventory-request' });
-  mockGet.mockImplementation((path: string) =>
-    path.endsWith('/movements')
-      ? Promise.resolve({ data: [movement] })
-      : Promise.resolve({ data: inventoryRows }),
-  );
+  mockGet.mockImplementation((path: string) => {
+    if (path.endsWith('/movements')) {
+      return Promise.resolve({ data: [movement] });
+    }
+    if (path.endsWith('/retirements')) {
+      return Promise.resolve({ data: [retirement] });
+    }
+    return Promise.resolve({ data: inventoryRows });
+  });
   mockPost.mockResolvedValue({ status: 204 });
 });
 
@@ -111,7 +127,7 @@ describe('EquipmentInventory', () => {
 
   it('filters movement history and returns only the latest movement', async () => {
     const { onChanged } = renderInventory();
-    await userEvent.click(screen.getByRole('button', { name: 'Історія переміщень' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Історія обладнання' }));
     expect(await screen.findByText('Апарат · № 101')).toBeInTheDocument();
 
     const search = screen.getByLabelText('Пошук за апаратом, номером або кабінетом');
@@ -139,7 +155,7 @@ describe('EquipmentInventory', () => {
 
   it('cancels a return without a request', async () => {
     renderInventory();
-    await userEvent.click(screen.getByRole('button', { name: 'Історія переміщень' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Історія обладнання' }));
     await screen.findByText('Апарат · № 101');
     await userEvent.click(screen.getByRole('button', { name: 'Повернути назад' }));
     await userEvent.click(screen.getByRole('button', { name: 'Скасувати' }));
@@ -157,7 +173,7 @@ describe('EquipmentInventory', () => {
         }),
     );
     renderInventory();
-    await userEvent.click(screen.getByRole('button', { name: 'Історія переміщень' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Історія обладнання' }));
     await screen.findByText('Апарат · № 101');
     await userEvent.click(screen.getByRole('button', { name: 'Повернути назад' }));
     await userEvent.type(screen.getByLabelText('Причина повернення'), 'Конфлікт');
@@ -176,6 +192,74 @@ describe('EquipmentInventory', () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(mockGet.mock.calls.length).toBeGreaterThan(callsBefore));
     expect(screen.queryByLabelText('Причина повернення')).not.toBeInTheDocument();
+  });
+
+  it('replaces an item with a new name through the retire endpoint', async () => {
+    const { onChanged } = renderInventory();
+    await selectRoom('813');
+    const itemRow = screen.getByText(/Апарат/).closest('.eq-item');
+    await userEvent.click(within(itemRow as HTMLElement).getByRole('button', { name: 'Замінити' }));
+
+    expect(screen.getByRole('button', { name: 'Замінити обладнання' })).toBeDisabled();
+    await userEvent.type(
+      screen.getByLabelText('Назва та позначення нового апарата'),
+      'Новий апарат',
+    );
+    await userEvent.type(screen.getByLabelText('Причина заміни'), 'Замінено');
+    await userEvent.click(screen.getByRole('button', { name: 'Замінити обладнання' }));
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
+    expect(mockPost).toHaveBeenCalledWith('/equipment-checks/inventory/retirements', {
+      requestId: 'inventory-request',
+      item: 101,
+      room: 813,
+      reason: 'Замінено',
+      replacementName: 'Новий апарат',
+    });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Обладнання замінено.')).toBeInTheDocument();
+  });
+
+  it('retires an item without a replacement name', async () => {
+    const { onChanged } = renderInventory();
+    await selectRoom('813');
+    const itemRow = screen.getByText(/Апарат/).closest('.eq-item');
+    await userEvent.click(within(itemRow as HTMLElement).getByRole('button', {
+      name: 'Вивести з експлуатації',
+    }));
+
+    expect(screen.queryByLabelText('Назва та позначення нового апарата')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Причина виведення з експлуатації'), 'Списано');
+    await userEvent.click(screen.getByRole('button', { name: 'Вивести з експлуатації' }));
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
+    expect(mockPost).toHaveBeenCalledWith('/equipment-checks/inventory/retirements', {
+      requestId: 'inventory-request',
+      item: 101,
+      room: 813,
+      reason: 'Списано',
+      replacementName: null,
+    });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Обладнання виведено з експлуатації.')).toBeInTheDocument();
+  });
+
+  it('shows and searches replacement/retirement history with old and new identities', async () => {
+    renderInventory();
+    await userEvent.click(screen.getByRole('button', { name: 'Історія обладнання' }));
+    await userEvent.selectOptions(screen.getByLabelText('Вид історії'), 'retirements');
+
+    expect(await screen.findByText(/Заміна · 813 кабінет/)).toBeInTheDocument();
+    expect(screen.getByText('Апарат · № 101')).toBeInTheDocument();
+    expect(screen.getByText(/Новий апарат · № 202/)).toBeInTheDocument();
+    expect(screen.getByText(/10\.12\.2026 10:00 · Керівник/)).toBeInTheDocument();
+
+    const search = screen.getByLabelText('Пошук за апаратом, номером або кабінетом');
+    await userEvent.type(search, '202');
+    expect(screen.getByText(/Новий апарат · № 202/)).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, 'Невідомо');
+    expect(screen.getByText('За цим запитом записів не знайдено.')).toBeInTheDocument();
   });
 
   it('shows a load error with retry and an empty room message', async () => {
