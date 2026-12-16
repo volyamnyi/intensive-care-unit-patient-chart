@@ -3,6 +3,7 @@ package com.superhumans.config;
 import com.superhumans.audit.AuditEventSerializer;
 import com.superhumans.audit.AuditOutboxJdbcStore;
 import com.superhumans.audit.AuditOutboxStore;
+import com.superhumans.audit.SqlServerAuditOutboxStore;
 import javax.sql.DataSource;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +42,7 @@ public class AuditOutboxConfiguration {
     public AuditOutboxStore medicationAuditOutboxStore(
             @Qualifier("medLazyDataSource") DataSource dataSource,
             @Qualifier("medTransactionManager") PlatformTransactionManager transactionManager) {
-        return new AuditOutboxJdbcStore("medication", dataSource, transactionManager, serializer);
+        return new SqlServerAuditOutboxStore(dataSource, transactionManager, serializer);
     }
 
     @Bean(name = {"prostheticsAuditOutboxStore", "prostheticsAuditEventWriter"})

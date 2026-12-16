@@ -79,6 +79,9 @@ jobs:
     
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start SQL Server for medication sheet
+        uses: ./.github/actions/start-llp-mssql
       
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4
@@ -87,9 +90,9 @@ jobs:
           distribution: 'temurin'
           cache: maven
       
-      - name: Create application databases
+      - name: Create application PostgreSQL databases
         run: |
-          for db in my_fullstack_core my_fullstack_icu my_fullstack_med my_fullstack_prosth; do
+          for db in my_fullstack_core my_fullstack_icu my_fullstack_prosth; do
             if ! PGPASSWORD=icu_pass psql -h localhost -U icu_user -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1; then
               PGPASSWORD=icu_pass psql -h localhost -U icu_user -d postgres -c "CREATE DATABASE $db"
             fi
@@ -107,9 +110,6 @@ jobs:
           APP_DATASOURCE_ICU_URL: jdbc:postgresql://localhost:5432/my_fullstack_icu
           APP_DATASOURCE_ICU_USERNAME: icu_user
           APP_DATASOURCE_ICU_PASSWORD: icu_pass
-          APP_DATASOURCE_MED_URL: jdbc:postgresql://localhost:5432/my_fullstack_med
-          APP_DATASOURCE_MED_USERNAME: icu_user
-          APP_DATASOURCE_MED_PASSWORD: icu_pass
           APP_DATASOURCE_PROSTH_URL: jdbc:postgresql://localhost:5432/my_fullstack_prosth
           APP_DATASOURCE_PROSTH_USERNAME: icu_user
           APP_DATASOURCE_PROSTH_PASSWORD: icu_pass
@@ -157,6 +157,9 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start SQL Server for medication sheet
+        uses: ./.github/actions/start-llp-mssql
       
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4
@@ -176,9 +179,9 @@ jobs:
             sleep 2;
           done
       
-      - name: Create application databases
+      - name: Create application PostgreSQL databases
         run: |
-          for db in my_fullstack_core my_fullstack_icu my_fullstack_med my_fullstack_prosth; do
+          for db in my_fullstack_core my_fullstack_icu my_fullstack_prosth; do
             if ! PGPASSWORD=icu_pass psql -h localhost -U icu_user -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1; then
               PGPASSWORD=icu_pass psql -h localhost -U icu_user -d postgres -c "CREATE DATABASE $db"
             fi
@@ -190,7 +193,8 @@ jobs:
         env:
           # Bound every module Hikari pool: the suite boots many Spring test
           # contexts against stock PostgreSQL (max_connections=100); without
-          # this the run dies with "sorry, too many clients already".
+          # this the run dies with "sorry, too many clients already". The
+          # medication SQL Server pool also honours this value (capped at 4).
           APP_DATASOURCE_POOL_MAX: "2"
           APP_DATASOURCE_CORE_URL: jdbc:postgresql://localhost:5432/my_fullstack_core
           APP_DATASOURCE_CORE_USERNAME: icu_user
@@ -198,9 +202,6 @@ jobs:
           APP_DATASOURCE_ICU_URL: jdbc:postgresql://localhost:5432/my_fullstack_icu
           APP_DATASOURCE_ICU_USERNAME: icu_user
           APP_DATASOURCE_ICU_PASSWORD: icu_pass
-          APP_DATASOURCE_MED_URL: jdbc:postgresql://localhost:5432/my_fullstack_med
-          APP_DATASOURCE_MED_USERNAME: icu_user
-          APP_DATASOURCE_MED_PASSWORD: icu_pass
           APP_DATASOURCE_PROSTH_URL: jdbc:postgresql://localhost:5432/my_fullstack_prosth
           APP_DATASOURCE_PROSTH_USERNAME: icu_user
           APP_DATASOURCE_PROSTH_PASSWORD: icu_pass
@@ -308,6 +309,11 @@ jobs:
     
     steps:
       - uses: actions/checkout@v4
+
+      - name: Start SQL Server for medication sheet
+        uses: ./.github/actions/start-llp-mssql
+        with:
+          seedE2e: 'true'
       
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4
@@ -325,9 +331,9 @@ jobs:
             package-lock.json
             frontend/package-lock.json
       
-      - name: Create application databases
+      - name: Create application PostgreSQL databases
         run: |
-          for db in my_fullstack_core my_fullstack_icu my_fullstack_med my_fullstack_prosth; do
+          for db in my_fullstack_core my_fullstack_icu my_fullstack_prosth; do
             if ! PGPASSWORD=admin psql -h localhost -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1; then
               PGPASSWORD=admin psql -h localhost -U postgres -d postgres -c "CREATE DATABASE $db"
             fi
@@ -359,9 +365,6 @@ jobs:
           APP_DATASOURCE_ICU_URL: jdbc:postgresql://localhost:5432/my_fullstack_icu
           APP_DATASOURCE_ICU_USERNAME: postgres
           APP_DATASOURCE_ICU_PASSWORD: admin
-          APP_DATASOURCE_MED_URL: jdbc:postgresql://localhost:5432/my_fullstack_med
-          APP_DATASOURCE_MED_USERNAME: postgres
-          APP_DATASOURCE_MED_PASSWORD: admin
           APP_DATASOURCE_PROSTH_URL: jdbc:postgresql://localhost:5432/my_fullstack_prosth
           APP_DATASOURCE_PROSTH_USERNAME: postgres
           APP_DATASOURCE_PROSTH_PASSWORD: admin

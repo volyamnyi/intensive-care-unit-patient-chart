@@ -17,23 +17,20 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "app.seed-data.enabled", havingValue = "true", matchIfMissing = true)
-@DependsOn({"seedDataGuard", "coreLiquibase", "icuLiquibase", "medLiquibase", "prosthLiquibase"})
+@DependsOn({"seedDataGuard", "coreLiquibase", "icuLiquibase", "prosthLiquibase"})
 public class SeedDataInitializer implements InitializingBean {
 
     private final DataSource coreDataSource;
     private final DataSource icuDataSource;
-    private final DataSource medDataSource;
     private final DataSource prosthDataSource;
     private final UserSeedService userSeedService;
 
     public SeedDataInitializer(@Qualifier("coreDataSource") DataSource coreDataSource,
             @Qualifier("icuDataSource") DataSource icuDataSource,
-            @Qualifier("medDataSource") DataSource medDataSource,
             @Qualifier("prosthDataSource") DataSource prosthDataSource,
             UserSeedService userSeedService) {
         this.coreDataSource = coreDataSource;
         this.icuDataSource = icuDataSource;
-        this.medDataSource = medDataSource;
         this.prosthDataSource = prosthDataSource;
         this.userSeedService = userSeedService;
     }
@@ -42,7 +39,8 @@ public class SeedDataInitializer implements InitializingBean {
     public void afterPropertiesSet() throws Exception {
         execute(coreDataSource, "data-core.sql");
         execute(icuDataSource, "data-icu.sql");
-        execute(medDataSource, "data-med.sql");
+        // Medication sheet lives in SQL Server; its DDL/data are managed outside
+        // PostgreSQL Liquibase/seed (DBA package for real MIS, Docker lab locally).
         execute(prosthDataSource, "data-prosth.sql");
         // Application users come from APP_TEST_* environment variables
         // (UserSeedService), never from SQL scripts.

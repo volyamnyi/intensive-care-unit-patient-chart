@@ -1,0 +1,40 @@
+name: llp-lab
+services:
+  source:
+    image: postgres:16@sha256:33f923b05f64ca54ac4401c01126a6b92afe839a0aa0a52bc5aeb5cc958e5f20
+    profiles: [transfer]
+    environment:
+      POSTGRES_DB: llp_fixture
+      POSTGRES_USER: llp_fixture
+      POSTGRES_PASSWORD: ${LLP_FIXTURE_PASSWORD:-}
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks: [local]
+    ports:
+      - "127.0.0.1:15433:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "llp_fixture", "-d", "llp_fixture"]
+      interval: 2s
+      retries: 20
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+    environment:
+      ACCEPT_EULA: ${ACCEPT_EULA:?Confirm the SQL Server Developer EULA}
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Missing lab bootstrap password}
+    networks: [local]
+    ports:
+      - "127.0.0.1:11433:1433"
+    volumes:
+      - data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+networks:
+  local:
+    driver: bridge
+volumes:
+  data:

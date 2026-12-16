@@ -18,6 +18,8 @@
 
 ## Features
 
+The [medication SQL Server lab](docker/mssql/README.md) exercises the existing monolith with synthetic data in Docker Desktop. The medication sheet is SQL Server-only: local launch uses Docker `LLPLab`, production uses the real MIS `DoctorEleks` via saved `APP_MIS_DB_*` environment variables. See the [schema package and release prerequisites](db/mssql/llp/README.md). The standalone [transfer and verification tool](tools/llp-transfer/README.md) rehearses the lab copy with durable checkpoints and an independent comparison; it is not part of the runtime.
+
 - **Form 003-15/о compliant** — Electronic ICU chart matching the Ukrainian paper standard
 - **PDF Generation** — A4 landscape with tabular layout, Times New Roman font, all card sections
 - **Local PDF Storage** — PDFs are stored as binary in the local database and downloaded/printed in-module (transfer to MIS is banned — MIS stays read-only)
@@ -154,24 +156,25 @@
 
 ### 1. Database
 
-The application uses **4 separate PostgreSQL databases** (one per module), each with its own schema, managed by its own Liquibase changelog:
+The application uses **3 PostgreSQL databases** for core, ICU and prosthetics plus a **SQL Server** database for the Medication Sheet (Docker `LLPLab` locally; the real MIS `DoctorEleks` in production via saved `APP_MIS_DB_*` environment variables):
 
 | Database | Module | Purpose / contents |
 |---|---|---|
 | `my_fullstack_core` | COMMON (single-deployment core) | Users & authentication, dynamic RBAC (`permissions` + `role_permissions` matrix), audit log (`audit_logs`), system settings and reference values |
 | `my_fullstack_icu` | ICU Chart | Episodes, clinical days, hourly records, medical orders & executions, notes, clinical scale results, signatures, generated PDFs, labs, ventilation, patient state, fluid balance |
-| `my_fullstack_med` | Medication Sheet | Prescription lists/items/days/parts/executions/signatures, vital sign lists, medicine/drug-interaction caches |
+| SQL Server `LLPLab` (local Docker) / `DoctorEleks` (prod) | Medication Sheet | Prescription lists/items/days/parts/executions/signatures, vital sign lists, drug-interaction catalog — schemas `llp` and `llp_transfer` |
 | `my_fullstack_prosth` | Prosthetics Manufacturing | Patients, orders, flow templates, flow instances & step executions, failure snapshots, evidence files, defect (brak) events & branches |
-| `my_fullstack_db` | — (bootstrap only, **not used by the app**) | Default database auto-created by the PostgreSQL Docker service container in CI (`POSTGRES_DB` env var, required by the image); the application never connects to it — all CI jobs create the 4 real databases above inside that container |
+| `my_fullstack_db` | — (bootstrap only, **not used by the app**) | Default database auto-created by the PostgreSQL Docker service container in CI (`POSTGRES_DB` env var, required by the image); the application never connects to it — all CI jobs create the real databases above inside that container |
 
-Create the 4 application databases:
+Create the 3 PostgreSQL application databases:
 
 ```bash
 psql -U postgres -c "CREATE DATABASE my_fullstack_core;"
 psql -U postgres -c "CREATE DATABASE my_fullstack_icu;"
-psql -U postgres -c "CREATE DATABASE my_fullstack_med;"
 psql -U postgres -c "CREATE DATABASE my_fullstack_prosth;"
 ```
+
+For local development the Medication Sheet SQL Server and its schema are started from `docker/mssql/` (see `docker/mssql/README.md`).
 
 `run-test.ps1` / `run-full-test.bat` create any missing databases automatically before starting the servers.
 
@@ -180,7 +183,8 @@ psql -U postgres -c "CREATE DATABASE my_fullstack_prosth;"
 ```bash
 cd backend
 mvn clean package -DskipTests
-java -jar app/target/app-*.jar
+# Local: loads APP_MIS_DB_* from docker/mssql/.env and uses Docker SQL Server for the Medication Sheet
+pwsh -NoProfile -File ../docker/mssql/start-local.ps1
 # Starts on http://localhost:8085
 ```
 
@@ -215,10 +219,6 @@ app:
       url: jdbc:postgresql://localhost:5432/my_fullstack_icu
       username: postgres
       password: admin
-    med:
-      url: jdbc:postgresql://localhost:5432/my_fullstack_med
-      username: postgres
-      password: admin
     prosth:
       url: jdbc:postgresql://localhost:5432/my_fullstack_prosth
       username: postgres
@@ -234,7 +234,7 @@ app:
       run-path: /api/run
 ```
 
-Every datasource can be overridden with environment variables: `APP_DATASOURCE_<CORE|ICU|MED|PROSTH>_<URL|USERNAME|PASSWORD>`. Schema is managed per DB by Liquibase (`db/changelog/db.changelog-master-{core,icu,med,prosth}.yaml`).
+Every PostgreSQL datasource can be overridden with environment variables: `APP_DATASOURCE_<CORE|ICU|PROSTH>_<URL|USERNAME|PASSWORD>`. Schema is managed by Liquibase (`db/changelog/db.changelog-master-{core,icu,prosth}.yaml`). The Medication Sheet is SQL Server only: it reads `APP_MIS_DB_URL`, `APP_MIS_DB_USERNAME`, `APP_MIS_DB_PASSWORD` and expects the versioned `llp`/`llp_transfer` schema (lab package for local Docker, DBA package for the real MIS).
 
 Frontend API URL in `frontend/src/api/client.ts`:
 

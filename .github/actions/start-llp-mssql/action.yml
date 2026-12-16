@@ -1,0 +1,137 @@
+name: Start CI SQL Server for the medication sheet
+description: >-
+  Starts a disposable SQL Server 2022 container, applies the versioned DBA
+  package db/mssql/llp/DoctorEleks.sql to a fresh DoctorEleks database, creates
+  the CI-only llp_test login and exports APP_MIS_DB_* for the medication sheet.
+
+inputs:
+  seedE2e:
+    description: Insert the minimal legacy medication fixture needed by existing Playwright specs.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Start and initialize SQL Server
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        SEED_E2E: ${{ inputs.seedE2e }}
+      run: |
+        set -euo pipefail
+        SA_PASSWORD="SaB9!$(openssl rand -hex 24)"
+        DB_PASSWORD="LaB9!$(openssl rand -hex 24)"
+        echo "::add-mask::$SA_PASSWORD"
+        echo "::add-mask::$DB_PASSWORD"
+
+        docker rm -f llp-ci-mssql >/dev/null 2>&1 || true
+        docker run -d --name llp-ci-mssql \
+          -e ACCEPT_EULA=Y \
+          -e MSSQL_PID=Developer \
+          -e MSSQL_SA_PASSWORD="$SA_PASSWORD" \
+          -p 127.0.0.1:1433:1433 \
+          mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
+
+        ready=0
+        for _ in $(seq 1 90); do
+          if docker exec llp-ci-mssql sh -c \
+            'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -I -C -S localhost -U sa -Q "SELECT 1"' \
+            >/dev/null 2>&1; then
+            ready=1
+            break
+          fi
+          sleep 2
+        done
+        if [ "$ready" -ne 1 ]; then
+          echo "SQL Server did not become ready" >&2
+          docker logs --tail 60 llp-ci-mssql >&2
+          exit 1
+        fi
+
+        sqlcmd_sa() {
+          local database="$1"
+          docker exec -i llp-ci-mssql sh -c \
+            'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -b -I -C -S localhost -U sa -d '"$database"
+        }
+
+        sqlcmd_sa master <<'SQL'
+        IF DB_ID(N'DoctorEleks') IS NULL CREATE DATABASE DoctorEleks;
+        SQL
+
+        # Apply the same SHA-verified DBA package that is handed to the DBA; only
+        # the documented rehearsal/apply switch changes from 0 to 1.
+        package_output="$(sed 's/DECLARE @Apply bit = 0;/DECLARE @Apply bit = 1;/' \
+          db/mssql/llp/DoctorEleks.sql | sqlcmd_sa DoctorEleks)"
+        printf '%s\n' "$package_output"
+        printf '%s\n' "$package_output" | grep -q 'LLP COMMITTED'
+
+        sqlcmd_sa DoctorEleks <<SQL
+        IF SUSER_ID(N'llp_test') IS NULL CREATE LOGIN llp_test WITH PASSWORD = N'${DB_PASSWORD}';
+        IF USER_ID(N'llp_test') IS NULL CREATE USER llp_test FOR LOGIN llp_test WITH DEFAULT_SCHEMA = llp;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::llp TO llp_test;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::llp_transfer TO llp_test;
+        DENY INSERT, UPDATE, DELETE ON llp.schema_history TO llp_test;
+        SQL
+
+        if [ "$SEED_E2E" = "true" ]; then
+          sqlcmd_sa DoctorEleks <<'SQL'
+          SET NOCOUNT ON;
+          SET QUOTED_IDENTIFIER ON;
+          -- Existing Playwright specs expect patient 1003 to have an open list
+          -- and patient 1001 to have the Морфін item with the fixed day IDs.
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_lists WHERE id = 'bbbb1003-1003-1003-1003-000000000003')
+          INSERT INTO llp.prescription_lists
+            (id, patient_id, department_id, document_name, status, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            ('bbbb1003-1003-1003-1003-000000000003', 1003, 37, N'Листок лікарських призначень', N'Active', SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_lists WHERE id = 'bbbb1001-1001-1001-1001-000000000001')
+          INSERT INTO llp.prescription_lists
+            (id, patient_id, department_id, document_name, status, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            ('bbbb1001-1001-1001-1001-000000000001', 1001, 19, N'Листок лікарських призначень', N'Active', SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_items WHERE id = '40f40760-4807-997e-d706-7293273f0769')
+          INSERT INTO llp.prescription_items
+            (id, list_id, medicine_name, medicine_method, regime, status, sort_order, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            ('40f40760-4807-997e-d706-7293273f0769', 'bbbb1001-1001-1001-1001-000000000001', N'Морфін', N'В/В', N'10 мг 4 р/д', N'Active', 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_item_days WHERE id = '138b0217-910b-6b52-75e5-2af782041333')
+          INSERT INTO llp.prescription_item_days
+            (id, item_id, day_date, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            ('138b0217-910b-6b52-75e5-2af782041333', '40f40760-4807-997e-d706-7293273f0769', CAST(SYSDATETIME() AS date), SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_item_days WHERE id = '13e71c36-1def-1eaa-82d0-98c6d441a435')
+          INSERT INTO llp.prescription_item_days
+            (id, item_id, day_date, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            ('13e71c36-1def-1eaa-82d0-98c6d441a435', '40f40760-4807-997e-d706-7293273f0769', DATEADD(day, 1, CAST(SYSDATETIME() AS date)), SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_day_parts WHERE day_id = '138b0217-910b-6b52-75e5-2af782041333')
+          INSERT INTO llp.prescription_day_parts
+            (id, day_id, period, dose, is_planned, is_planned_finished, is_completed, is_completed_finished, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            (NEWID(), '138b0217-910b-6b52-75e5-2af782041333', N'morning', N'10 мг', 1, 0, 1, 1, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0),
+            (NEWID(), '138b0217-910b-6b52-75e5-2af782041333', N'day', N'10 мг', 1, 0, 1, 1, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0),
+            (NEWID(), '138b0217-910b-6b52-75e5-2af782041333', N'evening', N'10 мг', 1, 0, 1, 1, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0),
+            (NEWID(), '138b0217-910b-6b52-75e5-2af782041333', N'night', N'10 мг', 1, 0, 1, 1, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+
+          IF NOT EXISTS (SELECT 1 FROM llp.prescription_day_parts WHERE day_id = '13e71c36-1def-1eaa-82d0-98c6d441a435')
+          INSERT INTO llp.prescription_day_parts
+            (id, day_id, period, dose, is_planned, is_planned_finished, is_completed, is_completed_finished, created_at, created_by, updated_at, updated_by, version, is_deleted)
+          VALUES
+            (NEWID(), '13e71c36-1def-1eaa-82d0-98c6d441a435', N'morning', N'10 мг', 1, 0, 0, 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0),
+            (NEWID(), '13e71c36-1def-1eaa-82d0-98c6d441a435', N'day', N'10 мг', 1, 0, 0, 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0),
+            (NEWID(), '13e71c36-1def-1eaa-82d0-98c6d441a435', N'evening', N'10 мг', 1, 0, 0, 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0),
+            (NEWID(), '13e71c36-1def-1eaa-82d0-98c6d441a435', N'night', N'10 мг', 1, 0, 0, 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+        SQL
+        fi
+
+        {
+          echo "APP_MIS_DB_URL=jdbc:sqlserver://127.0.0.1:1433;databaseName=DoctorEleks;encrypt=true;trustServerCertificate=true"
+          echo "APP_MIS_DB_USERNAME=llp_test"
+          echo "APP_MIS_DB_PASSWORD=${DB_PASSWORD}"
+        } >> "$GITHUB_ENV"

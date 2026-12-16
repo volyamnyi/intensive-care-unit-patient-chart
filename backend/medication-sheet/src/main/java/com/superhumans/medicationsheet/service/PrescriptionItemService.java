@@ -45,7 +45,7 @@ public class PrescriptionItemService {
     AuditService auditService;
     DomainAuditEmitter auditEmitter;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public List<PrescriptionItem> getByList(UUID listId) {
         List<PrescriptionItem> items = itemRepository.findByListIdAndDeletedFalseOrderBySortOrderAscIdAsc(listId);
         initializeNestedDays(items);
@@ -60,7 +60,7 @@ public class PrescriptionItemService {
      *     (never taken from the client). {@code null} means "category unknown"
      *     and keeps the second-nurse confirmation mandatory.
      */
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
             Long medicineCategoryId) {
         return addItem(listId, medicineName, atcCode, method, regime, medicineCategoryId, null);
@@ -78,7 +78,7 @@ public class PrescriptionItemService {
      *     (never taken from the client). {@code null} means "package unknown"
      *     and the row does not blink (not fail-closed).
      */
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
             Long medicineCategoryId, String medicinePackageName) {
         PrescriptionList list = listRepository.findById(listId)
@@ -179,7 +179,7 @@ public class PrescriptionItemService {
     /** Hard cap on the day grid — the 21-day design baseline plus expansion headroom. */
     static final int MAX_DAYS_PER_ITEM = 42;
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionItemDay addDay(UUID itemId) {
         PrescriptionItem item = itemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new NotFoundException("Item not found: " + itemId));
@@ -219,7 +219,7 @@ public class PrescriptionItemService {
         return day;
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void removeDay(UUID itemId, UUID dayId, Long userId) {
         // Serialize all removals for the item before checking the last-day invariant.
         PrescriptionItem item = itemRepository.findByIdForUpdate(itemId)
@@ -299,7 +299,7 @@ public class PrescriptionItemService {
         return day;
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void removeItem(UUID itemId) {
         PrescriptionItem item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new NotFoundException("Item not found: " + itemId));
@@ -327,13 +327,13 @@ public class PrescriptionItemService {
                 .build());
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionDayPart getDayPart(UUID dayPartId) {
         return partRepository.findById(dayPartId)
                 .orElseThrow(() -> new NotFoundException("Day part not found: " + dayPartId));
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionDayPart planDose(UUID dayPartId, String dose, UUID doctorId, Long userId) {
         PrescriptionDayPart part = getDayPart(dayPartId);
         requireNotFinished(part);
@@ -361,7 +361,7 @@ public class PrescriptionItemService {
     // PrescriptionExecutionService.execute. Their absence is pinned by
     // PrescriptionItemServiceTest.
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionDayPart markPlannedFinished(UUID dayPartId, UUID doctorId, Long userId) {
         PrescriptionDayPart part = getDayPart(dayPartId);
         requireNotFinished(part);
@@ -387,7 +387,7 @@ public class PrescriptionItemService {
         return saved;
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionDayPart restoreToPlanned(UUID dayPartId, UUID doctorId, Long userId) {
         PrescriptionDayPart part = getDayPart(dayPartId);
         requireNotFinished(part);
@@ -410,7 +410,7 @@ public class PrescriptionItemService {
         return saved;
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionDayPart cancelAssignment(UUID dayPartId, Long userId) {
         PrescriptionDayPart part = getDayPart(dayPartId);
         requireNotFinished(part);
@@ -482,12 +482,12 @@ public class PrescriptionItemService {
     }
 
     // readOnly: pure derived query, no audit emit (#391).
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public List<PrescriptionItemDay> getDays(UUID itemId) {
         return dayRepository.findByItemIdAndDeletedFalseOrderByDayDateAsc(itemId);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public PrescriptionItem getListItem(UUID itemId) {
         PrescriptionItem item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new NotFoundException("Item not found: " + itemId));

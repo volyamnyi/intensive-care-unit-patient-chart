@@ -15,7 +15,6 @@ import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.DomainAuditEmitter;
 import com.superhumans.medicationsheet.repository.DrugInteractionDrugRepository;
 import com.superhumans.medicationsheet.repository.DrugInteractionPairRepository;
-import com.superhumans.repository.core.SystemSettingsRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +38,7 @@ public class DrugInteractionCatalogService {
 
     DrugInteractionDrugRepository drugRepository;
     DrugInteractionPairRepository pairRepository;
-    SystemSettingsRepository settingsRepository;
+    CatalogMetadata catalogMetadata;
     DomainAuditEmitter auditEmitter;
 
     @Transactional(transactionManager = "medTransactionManager")
@@ -64,9 +63,7 @@ public class DrugInteractionCatalogService {
         for (Object[] row : pairRepository.countBySeverity()) {
             bySeverity.put(String.valueOf(row[0]), (Long) row[1]);
         }
-        String lastImportAt = settingsRepository.findByKey(DrugInteractionImportService.LAST_IMPORT_KEY)
-                .map(s -> s.getValue())
-                .orElse(null);
+        String lastImportAt = catalogMetadata.lastImport().orElse(null);
 
         List<PairRow> content = page.getContent().stream().map(this::toPairRow).toList();
         DrugInteractionCatalogResponse response = DrugInteractionCatalogResponse.builder()

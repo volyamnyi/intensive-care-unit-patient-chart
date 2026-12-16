@@ -90,7 +90,7 @@ public class AuditOutboxJdbcStore implements AuditOutboxStore {
     }
 
     @Override
-    public void markDelivered(UUID auditId) {
+    public void markDelivered(UUID auditId, int attempts) {
         transactionTemplate.executeWithoutResult(status -> jdbcTemplate.update(
                 "UPDATE audit_outbox SET relay_status = 'DELIVERED', delivered_at = CURRENT_TIMESTAMP, "
                         + "lease_until = NULL, last_error_code = NULL WHERE audit_id = ? "
@@ -111,7 +111,7 @@ public class AuditOutboxJdbcStore implements AuditOutboxStore {
     }
 
     @Override
-    public void markDead(UUID auditId, String errorCode) {
+    public void markDead(UUID auditId, int attempts, String errorCode) {
         transactionTemplate.executeWithoutResult(transaction -> jdbcTemplate.update(
                 "UPDATE audit_outbox SET relay_status = 'DEAD', lease_until = NULL, "
                         + "last_error_code = ? WHERE audit_id = ? AND relay_status = 'PROCESSING'",
@@ -168,7 +168,7 @@ public class AuditOutboxJdbcStore implements AuditOutboxStore {
                 resultSet.getInt("relay_attempts"));
     }
 
-    private static String safeErrorCode(String errorCode) {
+    static String safeErrorCode(String errorCode) {
         if (errorCode == null || !errorCode.matches("^[A-Z][A-Z0-9_:-]{0,99}$")) {
             return "AUDIT_RELAY_FAILURE";
         }

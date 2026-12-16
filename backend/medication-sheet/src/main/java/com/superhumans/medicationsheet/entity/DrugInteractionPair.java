@@ -34,6 +34,8 @@ public class DrugInteractionPair extends BaseEntity {
     @Column(name = "interaction_confidence", precision = 5, scale = 3)
     BigDecimal interactionConfidence;
 
+    // ASCII hex on both databases. SQL Server's driver rejects getNString on CHAR.
+    @org.hibernate.annotations.JdbcType(org.hibernate.type.descriptor.jdbc.CharJdbcType.class)
     @Column(name = "row_hash", nullable = false, length = 64)
     String rowHash;
 }

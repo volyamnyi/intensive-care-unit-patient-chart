@@ -19,7 +19,7 @@ public class PrescriptionPdfAuditService {
     private final AuditService auditService;
     private final DomainAuditEmitter auditEmitter;
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void recordInfo(UUID listId, int pageCount) {
         auditEmitter.emit("medication", () -> AuditEvent.builder()
                 .actor(AuditActorResolver.fromCurrentContext())
@@ -35,7 +35,7 @@ public class PrescriptionPdfAuditService {
                 .build());
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void recordGenerate(UUID listId, Long userId, int pageCount) {
         auditService.logAction("PrescriptionPdf", listId, "GENERATE", userId);
         auditEmitter.emit("medication", () -> AuditEvent.builder()
@@ -52,7 +52,7 @@ public class PrescriptionPdfAuditService {
                 .build());
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void recordPageDownload(UUID listId, Long userId) {
         auditService.logAction("PrescriptionPdf", listId, "GENERATE_PAGE", userId);
         auditEmitter.emit("medication", () -> AuditEvent.builder()

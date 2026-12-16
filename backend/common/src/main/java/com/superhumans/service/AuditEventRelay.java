@@ -92,28 +92,28 @@ public class AuditEventRelay {
         try {
             AuditEvent event = serializer.deserialize(claimed.payload());
             if (!event.auditId().equals(claimed.auditId()) || !event.module().equals(store.module())) {
-                store.markDead(claimed.auditId(), "AUDIT_OUTBOX_IDENTITY_MISMATCH");
+                store.markDead(claimed.auditId(), claimed.attempts(), "AUDIT_OUTBOX_IDENTITY_MISMATCH");
                 increment("audit.outbox.events.dead", store.module());
                 increment("audit.integrity.failures", store.module());
                 return;
             }
             if (!serializer.sha256(event).equals(claimed.payloadHash())) {
-                store.markDead(claimed.auditId(), "AUDIT_OUTBOX_HASH_MISMATCH");
+                store.markDead(claimed.auditId(), claimed.attempts(), "AUDIT_OUTBOX_HASH_MISMATCH");
                 increment("audit.outbox.events.dead", store.module());
                 increment("audit.integrity.failures", store.module());
                 return;
             }
 
             persistenceService.persist(event, claimed.payloadHash());
-            store.markDelivered(claimed.auditId());
+            store.markDelivered(claimed.auditId(), claimed.attempts());
             increment("audit.outbox.events.delivered", store.module());
         } catch (IllegalArgumentException exception) {
-            store.markDead(claimed.auditId(), "AUDIT_OUTBOX_INVALID_PAYLOAD");
+            store.markDead(claimed.auditId(), claimed.attempts(), "AUDIT_OUTBOX_INVALID_PAYLOAD");
             increment("audit.outbox.events.dead", store.module());
             log.error("Audit outbox payload rejected module={} auditId={} errorType={}",
                     store.module(), claimed.auditId(), exception.getClass().getSimpleName());
         } catch (AuditIntegrityException exception) {
-            store.markDead(claimed.auditId(), "AUDIT_CANONICAL_HASH_CONFLICT");
+            store.markDead(claimed.auditId(), claimed.attempts(), "AUDIT_CANONICAL_HASH_CONFLICT");
             increment("audit.outbox.events.dead", store.module());
             increment("audit.integrity.failures", store.module());
             auditMetrics.duplicate(store.module());

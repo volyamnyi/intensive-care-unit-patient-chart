@@ -33,8 +33,9 @@ public class PrescriptionListService {
     PrescriptionListRepository listRepository;
     DomainAuditEmitter auditEmitter;
     MisService misService;
+    PatientListLock patientListLock;
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public List<PrescriptionList> getByPatient(Long patientId) {
         return listRepository.findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(patientId);
     }
@@ -44,7 +45,7 @@ public class PrescriptionListService {
      * (#391 — mutations must not log a read event first; they use
      * {@link #loadById} instead).
      */
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionList getById(UUID id) {
         PrescriptionList list = loadById(id);
         auditEmitter.emit("medication", () -> AuditEvent.builder()
@@ -67,7 +68,7 @@ public class PrescriptionListService {
      * readOnly: pure load — and this is why getById above stays read-write:
      * the VIEW emit must run in a writable tx (the emitter skips read-only).
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public PrescriptionList loadById(UUID id) {
         PrescriptionList list = listRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Prescription list not found: " + id));
@@ -86,8 +87,11 @@ public class PrescriptionListService {
         }
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionList create(Long patientId) {
+        // #569: SQL Server locks the patient index range, so a concurrent
+        // create waits and then sees the committed active list.
+        patientListLock.lock(patientId);
         List<PrescriptionList> existing = listRepository.findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(patientId);
         boolean hasOpen = existing.stream().anyMatch(list -> !list.isFinished());
         if (hasOpen) {
@@ -121,7 +125,7 @@ public class PrescriptionListService {
         return list;
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionList update(UUID id, String documentName) {
         PrescriptionList list = loadById(id);
         if (list.isFinished()) {
@@ -142,7 +146,7 @@ public class PrescriptionListService {
     // two editors surfaces as HTTP 409 VERSION_CONFLICT, pinned by
     // PrescriptionRepositoryTest.
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void close(UUID id) {
         PrescriptionList list = loadById(id);
         if (list.isFinished()) {
@@ -167,7 +171,7 @@ public class PrescriptionListService {
                 .build());
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public void delete(UUID id) {
         PrescriptionList list = loadById(id);
         list.setDeleted(true);

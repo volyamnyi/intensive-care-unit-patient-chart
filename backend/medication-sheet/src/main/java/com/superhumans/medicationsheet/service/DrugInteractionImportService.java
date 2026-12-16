@@ -7,13 +7,11 @@ import com.superhumans.audit.AuditActionDefinition.ActionType;
 import com.superhumans.audit.AuditActionDefinition.EventClass;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.DomainAuditEmitter;
-import com.superhumans.entity.core.SystemSettings;
 import com.superhumans.medicationsheet.dto.DrugInteractionImportReport;
 import com.superhumans.medicationsheet.entity.DrugInteractionDrug;
 import com.superhumans.medicationsheet.entity.DrugInteractionPair;
 import com.superhumans.medicationsheet.repository.DrugInteractionDrugRepository;
 import com.superhumans.medicationsheet.repository.DrugInteractionPairRepository;
-import com.superhumans.repository.core.SystemSettingsRepository;
 import com.superhumans.service.AuditService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -67,7 +65,7 @@ public class DrugInteractionImportService {
     ObjectMapper objectMapper = new ObjectMapper();
     DrugInteractionDrugRepository drugRepository;
     DrugInteractionPairRepository pairRepository;
-    SystemSettingsRepository settingsRepository;
+    CatalogMetadata catalogMetadata;
     AuditService auditService;
     DomainAuditEmitter auditEmitter;
 
@@ -90,7 +88,7 @@ public class DrugInteractionImportService {
     public record Parsed(List<DrugInteractionDrug> drugs, List<DrugInteractionPair> pairs,
                          List<String> skipped) { }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public DrugInteractionImportReport importDataset(byte[] content, Long adminId) {
         long startedAt = System.currentTimeMillis();
         String sourceHash = sha256Hex(content);
@@ -111,13 +109,7 @@ public class DrugInteractionImportService {
                 .sourceHash(sourceHash)
                 .build();
 
-        SystemSettings lastImport = settingsRepository.findByKey(LAST_IMPORT_KEY)
-                .orElseGet(() -> SystemSettings.builder().key(LAST_IMPORT_KEY).build());
-        lastImport.setValue(LocalDateTime.now().toString());
-        if (lastImport.getDescription() == null) {
-            lastImport.setDescription("Timestamp of the last drug-interactions dataset import");
-        }
-        settingsRepository.save(lastImport);
+        catalogMetadata.recordImport(LocalDateTime.now().toString());
         auditService.logEvent("DrugInteractions", null, "IMPORT", adminId,
                 null, jsonOf(report), "drug-interactions-import");
         final boolean runnerImport = adminId == null || adminId == 0L;

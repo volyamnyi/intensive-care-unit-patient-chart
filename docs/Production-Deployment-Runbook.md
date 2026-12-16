@@ -32,19 +32,18 @@ Supercare — пошаговий посібник із переведення з
 |---|---|---|
 | `my_fullstack_core` | common | Users, RBAC matrix, audit log, system settings |
 | `my_fullstack_icu` | icu-chart | Episodes, clinical days, hourly records, orders, scales, PDFs, signatures |
-| `my_fullstack_med` | medication-sheet | Prescription lists/items/executions, vital signs, medicine cache |
+| `DoctorEleks` (SQL Server, схеми `llp`/`llp_transfer`) | medication-sheet | Prescription lists/items/executions, vital signs, drug-interaction catalog |
 | `my_fullstack_prosth` | prosthesis-manufacturing | Prosthesis patients, orders, templates, instances, evidence |
 
-4 фізичні бази в PostgreSQL (CI використовує версію 16; продакшн — теж 16 або новішу). Кожна має **свій** Liquibase bean + **свій** changeset master + **свій** seed script:
+3 фізичні бази в PostgreSQL для core/icu/prosth (CI використовує версію 16; продакшн — теж 16 або новішу) плюс SQL Server для ЛЛП (локально Docker `LLPLab`, прод — реальна МІС; схема застосовується DBA-пакетом `db/mssql/llp/DoctorEleks.sql`, не Liquibase). Кожна PostgreSQL-база має **свій** Liquibase bean + **свій** changeset master + **свій** seed script:
 
 | БД | Liquibase bean | Master changelog | Seed |
 |---|---|---|---|
 | core | `coreLiquibase` | `db/changelog/db.changelog-master-core.yaml` | `data-core.sql` |
 | icu | `icuLiquibase` | `db/changelog/db.changelog-master-icu.yaml` | `data-icu.sql` |
-| med | `medLiquibase` | `db/changelog/db.changelog-master-med.yaml` | `data-med.sql` |
 | prosth | `prosthLiquibase` | `db/changelog/db.changelog-master-prosth.yaml` | `data-prosth.sql` |
 
-Схема створюється **лише через Liquibase** — JPA `hibernate.hbm2ddl.auto` = `none` (`MultiDatabaseSupport.java:57`). Ніяких ручних DDL.
+ЛЛП не має `medLiquibase` і `data-med.sql`: PostgreSQL-конфігурації `app.datasource.med` у проєкті немає. Схема створюється **лише через Liquibase** для PostgreSQL-баз — JPA `hibernate.hbm2ddl.auto` = `none` (`MultiDatabaseSupport.java:57`); для SQL Server DDL виконує лише DBA-пакет. Ніяких ручних DDL.
 
 ### 0.2 Дві речі, які легко зробити неправильно в продакшні
 
@@ -136,9 +135,9 @@ mvn -B clean package -DskipTests         # → backend/app/target/app-*.jar
 | `APP_DATASOURCE_CORE_USERNAME` | `ictc_app` | Не `postgres` — окремий непривілейований користувач |
 | `APP_DATASOURCE_CORE_PASSWORD` | *(з vault)* | Не в yml, не в git |
 | `APP_DATASOURCE_ICU_URL/USERNAME/PASSWORD` | … `my_fullstack_icu` | |
-| `APP_DATASOURCE_MED_URL/USERNAME/PASSWORD` | … `my_fullstack_med` | |
 | `APP_DATASOURCE_PROSTH_URL/USERNAME/PASSWORD` | … `my_fullstack_prosth` | |
-| `APP_DATASOURCE_POOL_MAX` / `APP_DATASOURCE_POOL_MIN_IDLE` | `20` / `1` | Bounds all four custom datasource pools. Chained transactions begin on all four managers, but each EMF talks to a lazy connection proxy, so a connection is only checked out from the pool whose DB the request actually touches (#423); the 4× worst case still applies to requests that write to every module. Min-idle is independent of max |
+| `APP_MIS_DB_URL/USERNAME/PASSWORD` | `jdbc:sqlserver://…;databaseName=DoctorEleks;encrypt=true` | SQL Server ЛЛП; читаються лише застосунком; локально вказують на Docker `LLPLab`, у проді — збережені значення МІС |
+| `APP_DATASOURCE_POOL_MAX` / `APP_DATASOURCE_POOL_MIN_IDLE` | `20` / `1` | Bounds the PostgreSQL custom datasource pools. Chained transactions begin on the core/icu/prosth managers (medication has its own SQL Server manager), and each EMF talks to a lazy connection proxy, so a connection is only checked out from the pool whose DB the request actually touches (#423); the worst case still applies to requests that write to every PG module. Min-idle is independent of max |
 | `APP_JWT_SECRET` | `openssl rand -base64 64` | Обов'язковий секрет без дефолту; `JwtSecretGuard` перевіряє конфіг на старті в `prod` (A1) |
 | `APP_JWT_EXPIRATION_MS` | `86400000` | Access-token TTL and cookie max-age use the same setting |
 | `APP_CORS_ALLOWED_ORIGINS` | `https://supercare.superhumans.com` (кома-список) | Точний allowlist для credentialed CORS (P0 #345; wildcard заборонено boot-guard'ом); дефолт — лише localhost |
@@ -811,9 +810,10 @@ APP_DATASOURCE_ICU_URL=jdbc:postgresql://db.internal:5432/my_fullstack_icu?strin
 APP_DATASOURCE_ICU_USERNAME=ictc_app
 APP_DATASOURCE_ICU_PASSWORD=<з vault>
 
-APP_DATASOURCE_MED_URL=jdbc:postgresql://db.internal:5432/my_fullstack_med?stringtype=unspecified&sslmode=require&socketTimeout=60
-APP_DATASOURCE_MED_USERNAME=ictc_app
-APP_DATASOURCE_MED_PASSWORD=<з vault>
+# Medication sheet (SQL Server, real MIS DoctorEleks)
+APP_MIS_DB_URL=jdbc:sqlserver://db.internal:1433;databaseName=DoctorEleks;encrypt=true
+APP_MIS_DB_USERNAME=<з vault>
+APP_MIS_DB_PASSWORD=<з vault>
 
 APP_DATASOURCE_PROSTH_URL=jdbc:postgresql://db.internal:5432/my_fullstack_prosth?stringtype=unspecified&sslmode=require&socketTimeout=60
 APP_DATASOURCE_PROSTH_USERNAME=ictc_app

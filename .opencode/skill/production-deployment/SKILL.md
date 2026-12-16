@@ -1,6 +1,6 @@
 ---
 name: production-deployment
-description: Production operations, deployment and database-migration skill for the live Supercare system at supercare.superhumans.com. Use whenever the user mentions deploying or releasing to production (продакшн, деплой, реліз), rebuilding or restarting the live backend/frontend, adding or changing a Liquibase changeset or migration (міграція), changing the DB schema of a live system, pg_dump backups or pg_restore (бекап, відновлення), point-in-time recovery, rolling back a failed release, DATABASECHANGELOG checksums or lock, seed data or demo users in prod, or safe SQL (idempotent changesets, CONCURRENTLY indexes, forward-fix vs rollback). Use it even when the user does not say "production" but is touching schema or migrations that will reach a live system. Detail lives in docs/Production-Deployment-Runbook.md.
+description: Production operations, deployment and database-migration skill for the live Supercare system at supercare.superhumans.com. Use whenever the user mentions deploying or releasing to production (продакшн, деплой, реліз), rebuilding or restarting the live backend/frontend, adding or changing a Liquibase changeset or migration for core/icu/prosth (міграція), SQL Server / MSSQL medication-sheet schema or DBA package DoctorEleks.sql (ЛЛП, APP_MIS_DB_*, llp.schema_history), changing the DB schema of a live system, pg_dump backups or pg_restore for the three PostgreSQL DBs (бекап, відновлення), point-in-time recovery, rolling back a failed release, DATABASECHANGELOG checksums or lock, seed data or demo users in prod, or safe SQL (idempotent changesets, CONCURRENTLY indexes, forward-fix vs rollback). Use it even when the user does not say "production" but is touching schema or migrations that will reach a live system. Detail lives in docs/Production-Deployment-Runbook.md, docs/LLP-DBA.md, db/mssql/llp/DoctorEleks.md and docker/mssql/README.md.
 ---
 
 # Production Deployment Skill
@@ -24,10 +24,28 @@ precedence.
     `/etc/nginx/sites-enabled/supercare`; nginx terminates TLS (Let's Encrypt) and
     proxies `/api/` to `127.0.0.1:8085`. `/actuator/*` is not proxied, and the local
     actuator endpoint is auth-protected (401) — smoke via HTTPS pages/API instead.
-  - Database: local PostgreSQL with the four module DBs (see Non-negotiables).
-  - Backups/releases: pre-deploy `pg_dump -Fc` sets + `DATABASECHANGELOG` snapshots in
-    `/opt/ictc/backups/*-preDeploy-<YYYYMMDD-HHMM>.*` (owner `postgres`); frontend
-    release archives are also kept in `/opt/ictc/releases/`.
+  - Databases: PostgreSQL for `my_fullstack_core`, `my_fullstack_icu`, `my_fullstack_prosth`
+    (3 DBs, Liquibase) and **SQL Server for the medication sheet** (`DoctorEleks`, schemas
+    `llp` + `llp_transfer`, schema version 2). The application code is SQL Server-only for
+    ЛЛП — there is no `app.datasource.med` PostgreSQL config and no `medLiquibase`; it reads
+    only `APP_MIS_DB_URL`, `APP_MIS_DB_USERNAME`, `APP_MIS_DB_PASSWORD`. The SQL Server DDL
+    is applied **only by the DBA** via the versioned package `db/mssql/llp/DoctorEleks.sql`
+    (SHA-256 checked; default rehearsal `DECLARE @Apply bit = 0;`, install `@Apply = 1`), never
+    by the application. Locally ЛЛП uses Docker `LLPLab` (`docker/mssql/start-local.ps1`);
+    production uses the saved real-MIS `APP_MIS_DB_*` values in `/etc/environment-file-ictc`.
+    Deploying an app release that requires a newer `llp` schema version than production has
+    is blocked until the DBA applies the matching package; the app validates
+    `MAX(schema_version)` from `llp.schema_history` at startup. If the production host still
+    runs the previous PostgreSQL-medication release, treat the switch as a coordinated
+    migration release: DBA applies the package, the operator adds the saved `APP_MIS_DB_*`
+    values to `EnvironmentFile`, then the new JAR starts; after cutover never roll back to a
+    JAR that expects PostgreSQL `app.datasource.med` without explicit DBA/owner approval.
+  - Backups/releases: pre-deploy `pg_dump -Fc` sets + `DATABASECHANGELOG` snapshots for the
+    **three PostgreSQL DBs** in `/opt/ictc/backups/*-preDeploy-<YYYYMMDD-HHMM>.*` (owner
+    `postgres`); frontend release archives are also kept in `/opt/ictc/releases/`. SQL Server
+    `DoctorEleks` backups/PITR are DBA-owned and must be coordinated through the DBA/change
+    process — do not `pg_dump` `my_fullstack_med`, and do not take SQL Server backups with the
+    app's `APP_MIS_DB_*` account.
 - **Verified operational gaps (do not overstate):** no scheduled backup job, WAL
   archiving/PITR, pgBackRest stanza, deploy pipeline or staging environment is
   configured; backups exist only for pre-deploy snapshots; no restore-drill record was
@@ -55,70 +73,120 @@ precedence.
   the same protection: do not expose record contents in agent output or artifacts; use
   counts, status codes or appropriately anonymized evidence where possible.
 - The agent may run read-only production diagnostics (`systemctl status`, `journalctl`,
-  `curl` smoke checks, `ps`) and `pg_dump` for the required pre-deploy backups, and may
-  run `psql`/`mvn` against **local dev/test databases** to verify a changeset. Do not
-  modify production data (clinical records, users, RBAC, `DATABASECHANGELOG`) outside an
-  approved deploy/migration.
+  `curl` smoke checks, `ps`) and `pg_dump` for the required pre-deploy backups of the three
+  PostgreSQL DBs, and may run `psql`/`mvn` against **local dev/test databases** to verify a
+  changeset. Do not modify production data (clinical records, users, RBAC,
+  `DATABASECHANGELOG`, SQL Server `llp`/`llp_transfer`/`llp.schema_history`) outside an
+  approved deploy/migration. Never use the production `APP_MIS_DB_*` credentials from the
+  agent session to connect to the real MIS `DoctorEleks` — code/DB checks use the local Docker
+  `LLPLab` or the strict `llp-mssql-lab` profile; SQL Server DDL/DML on production `DoctorEleks`
+  is executed only by the DBA under a change ticket, never by the agent.
 
 ## Non-negotiables
 
-1. **Liquibase is the ONLY legal schema-change path.** Four databases
-   (`my_fullstack_core`, `my_fullstack_icu`, `my_fullstack_med`, `my_fullstack_prosth`),
-   each with its own `SpringLiquibase` bean and master yaml
-   (`db/changelog/db.changelog-master-<mod>.yaml`). `ddl-auto` is `none`
-   (`MultiDatabaseSupport`). No manual `psql` DDL in production, ever.
-   `spring.liquibase.enabled` and `spring.sql.init` stay disabled.
-2. **Never edit an applied changeset.** The checksum in `DATABASECHANGELOG` makes startup
-   fail with `ChecksumMismatchException`. Fix forward with a NEW file + NEW changeset id +
-   one `include` line. Canonical example: `core/005-role-permissions-add-prescription-list-create.sql`.
-3. **Never hand-edit or delete rows of `DATABASECHANGELOG`.**
+1. **Schema-change paths are split by module — no exceptions.**
+   - **PostgreSQL `core` / `icu` / `prosth`** (`my_fullstack_core`, `my_fullstack_icu`,
+     `my_fullstack_prosth`): Liquibase is the ONLY legal schema-change path. Each has its own
+     `SpringLiquibase` bean and master yaml (`db/changelog/db.changelog-master-<mod>.yaml`);
+     `ddl-auto` is `none` (`MultiDatabaseSupport`). No manual `psql` DDL in production, ever.
+     `spring.liquibase.enabled` and `spring.sql.init` stay disabled.
+   - **Medication sheet (ЛЛП) in SQL Server `DoctorEleks`** (schemas `llp` + `llp_transfer`):
+     there is **no Liquibase** (`medLiquibase` bean is gone and `data-med.sql` is not
+     executed), and PostgreSQL `app.datasource.med` config does not exist. DDL changes go
+     only into versioned SQL Server packages in `db/mssql/llp/` (`V001__baseline.sql`,
+     `V002__transfer.sql`; `manifest.sha256`), rendered by
+     `node db/mssql/llp/build-doctoreleks.cjs` into `DoctorEleks.sql` (template
+     `doctoreleks.template.sql`). The named DBA applies the exact SHA-256-verified
+     `DoctorEleks.sql` under a change ticket: default rehearsal
+     `DECLARE @Apply bit = 0;` (expect `LLP REHEARSAL ROLLED BACK`), then install with
+     `DECLARE @Apply bit = 1;` (expect `LLP COMMITTED`). A second apply against an existing
+     schema is refused (`53004`/`53005`). The package must never manage logins/users/roles/
+     grants (`CREATE/ALTER/DROP LOGIN|USER|ROLE`, `GRANT/DENY/REVOKE`, `EXECUTE AS` are
+     forbidden — the build script rejects them); it uses the existing technical account via
+     `APP_MIS_DB_*`. Touch only `llp` and `llp_transfer`; never `dbo` or any MIS object. No
+     ad-hoc SSMS/T-SQL DDL/DML against `DoctorEleks` in production.
+2. **Never edit an applied changeset or an applied SQL Server package.** For PostgreSQL the
+   checksum in `DATABASECHANGELOG` makes startup fail with `ChecksumMismatchException`; fix
+   forward with a NEW file + NEW changeset id + one `include` line. Canonical example:
+   `core/005-role-permissions-add-prescription-list-create.sql`. For SQL Server never edit
+   an applied `V00N__*.sql`, `manifest.sha256`, the template in a way that changes an already
+   released package, or a released `DoctorEleks.sql`; add a new `V00N` + updated manifest and
+   rebuild. Bump the app's expected schema version and ship the compatible JAR in the same
+   release before the DBA applies a newer package.
+3. **Never hand-edit or delete rows of `DATABASECHANGELOG` or `llp.schema_history` (and
+   never modify/drop anything in `llp_transfer` manually).** The application validates
+   `MAX(schema_version)` in `llp.schema_history` at startup (currently expects version 2);
+   `llp_transfer` is written only by the standalone transfer tool, not by runtime code.
 4. **MIS is absolutely read-only** (never implement MIS write methods; a tripwire test
    enforces it) and **AD/LDAP is read/verify-only** (bind/search/read, no writes).
+   `DoctorEleks` is the real MIS database: the medication-sheet runtime uses only the `llp`
+   schemas through its existing technical account, and the agent must never connect local,
+   test or migration code to the real MIS DB using saved production credentials.
 5. **Production env flags** (names only; values come from `EnvironmentFile`/vault):
    - `APP_SEED_DATA_ENABLED=false`. The `prod` profile also sets it, and `SeedDataGuard`
      aborts startup if `prod` is active with seeding on. Still verify it explicitly. When
-     seeding is enabled, `SeedDataInitializer` loads SQL fixtures and calls
-     `UserSeedService`; user accounts are created only when matching
+     seeding is enabled, `SeedDataInitializer` loads SQL fixtures for core/icu/prosth and
+     calls `UserSeedService`; it never seeds the medication sheet (`medLiquibase` and
+     `data-med.sql` are not executed). User accounts are created only when matching
      `APP_TEST_USERNAME*`/`APP_TEST_PASSWORD*` values are configured. No public default
      user passwords are embedded in production SQL. Keep test-seeding variables out of
      production. If seeding ran, have the operator review and remove inappropriate fixture
      data and any environment-seeded test accounts; never assume their credentials.
    - `APP_JWT_SECRET`: a fresh value (`openssl rand -base64 64`). `JwtSecretGuard` aborts
      startup in `prod` if the dev default is present.
-   - `APP_DATASOURCE_{CORE,ICU,MED,PROSTH}_{URL,USERNAME,PASSWORD}`, non-superuser app role.
+   - `APP_DATASOURCE_{CORE,ICU,PROSTH}_{URL,USERNAME,PASSWORD}`, non-superuser app role.
+     There is no `APP_DATASOURCE_MED_*` anymore.
+   - `APP_MIS_DB_URL`, `APP_MIS_DB_USERNAME`, `APP_MIS_DB_PASSWORD` — the only values read
+     for the medication-sheet SQL Server JDBC connection. Production uses the saved
+     real-MIS values; the URL must be `jdbc:sqlserver://…;databaseName=DoctorEleks;…` with
+     `encrypt=true` (optional `trustServerCertificate=true|false`), no embedded credentials,
+     no duplicate/unknown properties. Local dev uses the Docker `LLPLab` values from
+     `docker/mssql/.env` via `docker/mssql/start-local.ps1`. Never print these values.
    - `APP_MIS_API_BASE_URL/LOGIN/PASSWORD/INSTALLATION_GUID` (+ optional
      `APP_MIS_API_TOKEN_PATH/RUN_PATH`). No mock mode; missing keys fail startup.
    - `APP_CORS_ALLOWED_ORIGINS` (exact allowlist), `SPRING_PROFILES_ACTIVE=prod`
      (Swagger off), `LOGGING_LEVEL_ROOT=INFO`, `LOGGING_LEVEL_COM_SUPERHUMANS=INFO`.
-6. **Before ANY deploy:** `pg_dump -Fc` all 4 DBs and snapshot `DATABASECHANGELOG`.
+6. **Before ANY deploy:** `pg_dump -Fc` all **three** PostgreSQL DBs (`core`, `icu`,
+   `prosth`) and snapshot their `DATABASECHANGELOG`. For SQL Server `DoctorEleks`, confirm
+   with the DBA that a backup/PITR point exists and that the `llp` schema version matches the
+   release (`llp.schema_history`); do not `pg_dump my_fullstack_med` and do not use
+   `APP_MIS_DB_*` to dump the MIS database.
 7. **For an upgrade, rollback may require the previous JAR and a database restore, only
    when forward-fix is not viable** (see "Restore vs forward-fix"). Never
    `liquibase:rollback` in production. Production is live and prior release JARs are kept
    in `/opt/ictc/releases/`; a code-only rollback via the symlink is allowed only when the
-   old JAR is compatible with the current schema of all four DBs.
+   old JAR is compatible with the current schemas of the three PostgreSQL DBs **and** the
+   SQL Server `llp` schema version 2 (a pre-cutover JAR that still expected PostgreSQL
+   `app.datasource.med` is not a compatible rollback target unless the DBA and operator
+   explicitly restore the old layout). SQL Server schema rollback/recovery is DBA-owned and
+   needs explicit sign-off; never drop or rewrite `llp`/`llp_transfer` ad hoc.
 8. Use Conventional Commits if a commit is explicitly requested; SQL files must be UTF-8
    without BOM; module boundaries (ArchUnit, oxlint) apply to code accompanying a migration.
 
 ## When a schema change is requested
 
-1. Identify the module (core / icu / med / prosth) → DB, master yaml, author
-   (`split-core`, `split-icu`, `split-med`, `split-prosth`).
-2. Find the highest number:
+1. Identify the storage first:
+   - `core` / `icu` / `prosth` → PostgreSQL Liquibase: DB, master yaml, author
+     (`split-core`, `split-icu`, `split-prosth`).
+   - medication sheet (ЛЛП / `medication-sheet`) → **SQL Server DBA package**, never
+     Liquibase and never `app.datasource.med` PostgreSQL. Follow the SQL Server package
+     procedure at the end of this section.
+2. For PostgreSQL, find the highest number:
    `grep -rhE '^--changeset' backend/common/src/main/resources/db/changelog/<mod>/`
    Convention: new id = max+1 within that module (Liquibase identity is id + author +
    file, so this is project policy, not a Liquibase rule). Some historical files reuse
    numbers across filenames; do not renumber or edit them. For every new changeset,
    allocate a new module-wide number, including for a "revert" changeset.
-3. Create `db/changelog/<mod>/NNN-<short-name>.sql`:
+3. Create `db/changelog/<mod>/NNN-<short-name>.sql` (PostgreSQL modules only):
 
    ```sql
    --liquibase formatted sql
 
    -- Replace NN with the next module ID before use; this is a template, not a literal ID.
-   --changeset split-med:NN
+   --changeset split-icu:NN
    --comment Short human description of the change
-   ALTER TABLE prescription_items ADD COLUMN assigned_to_login VARCHAR(64);
-   --rollback ALTER TABLE prescription_items DROP COLUMN assigned_to_login;
+   ALTER TABLE episodes ADD COLUMN assigned_to_login VARCHAR(64);
+   --rollback ALTER TABLE episodes DROP COLUMN assigned_to_login;
    ```
 
    `--rollback` blocks are for dev use and documentation only; they never run in prod.
@@ -140,12 +208,36 @@ precedence.
      Definitions are SQL-seeded; grants come from `PermissionService.seedIfEmpty` or a
      separate changeset. Pre-inserting grants in SQL suppresses the default-matrix seed on
      fresh installs, so follow `core/005`.
-   - Never write a changeset that deletes or archives data younger than its retention:
-     `audit_logs` 2 years (ТЗ §81), `hourly_records` and `prescription_executions` 5 years.
+   - Never write a changeset/package that deletes or archives data younger than its
+     retention: `audit_logs` 2 years (ТЗ §81), `hourly_records` 5 years, and
+     `prescription_executions` (SQL Server, changes only through the DBA package) 5 years.
      Confirm with the owner whether these are binding or proposed.
-6. **Large-table precautions** (apply to `hourly_records`, `prescription_items`/`day_parts`,
-   `audit_logs`, `generated_pdfs`, prosthetics `evidence_files`, or any table whose size is
-   unknown; check current production sizes before assuming they are small):
+6. **SQL Server medication-sheet changes (DBA package only).** Do not create a Liquibase
+   changeset for ЛЛП and do not add `app.datasource.med`. The only path is a new versioned
+   file `db/mssql/llp/V00N__<short-name>.sql` (UTF-8, LF) registered in the package build:
+   - follow `db/mssql/llp/README.md` and `docs/LLP-DBA.md`; update `manifest.sha256`
+     through the existing manifest/build process (`node db/mssql/llp/build-doctoreleks.cjs`)
+     and regenerate `DoctorEleks.sql` — never hand-edit the generated `DoctorEleks.sql` or
+     an applied `V00N__*.sql`; a schema change needs a forward package, not an edit.
+   - The build script must keep rejecting login/user/role/grant/`EXECUTE AS` statements and
+     the package must touch only `llp` and `llp_transfer` — never `dbo`, MIS tables, logins,
+     users/roles or permissions (`public` included). The runtime uses the existing technical
+     account from `APP_MIS_DB_*`.
+   - Test on the synthetic Docker lab before shipping: default rehearsal (`@Apply = 0`) must
+     print `LLP REHEARSAL ROLLED BACK` and leave `dbo` untouched; install (`@Apply = 1`)
+     must print `LLP COMMITTED`; repeat apply must be refused; verify the 14 `llp` + 3
+     `llp_transfer` tables and `schema_history`. Never run against real MIS `DoctorEleks`
+     from this repository or with saved production credentials — the DBA applies the
+     SHA-256-matching file under a change ticket.
+   - If the package bumps the schema version, update the app's expected schema version
+     (`MedicationSqlServerConnection.EXPECTED_SCHEMA_VERSION`, and the lab twin
+     `MedicationSqlServerLab.EXPECTED_SCHEMA_VERSION`) and ship the compatible JAR; the app
+     fails startup if `MAX(schema_version)` differs from the expected version. Coordinate
+     order with the DBA: never apply a newer schema than the running app understands.
+7. **Large-table precautions** (PostgreSQL Liquibase modules only — apply to
+   `hourly_records`, `audit_logs`, `generated_pdfs`, prosthetics `evidence_files`, or any
+   table whose size is unknown; check current production sizes before assuming they are
+   small):
    - `CREATE INDEX CONCURRENTLY` must use a changeset header with
      `runInTransaction:false`. Do not put transaction-dependent statements in that
      changeset. A failed build can leave an `INVALID` index; `CREATE INDEX CONCURRENTLY IF
@@ -162,52 +254,76 @@ precedence.
      success and failure.
    - `SET NOT NULL`: `CHECK (col IS NOT NULL) NOT VALID` → `VALIDATE CONSTRAINT` (own
      changeset) → `SET NOT NULL`.
-7. **Verify locally (no staging exists):** `mvn clean package` (never trust a stale fat
+8. **Verify locally (no staging exists):** `mvn clean package` (never trust a stale fat
    JAR), `npm run lint`, `npx tsc --noEmit`, run the relevant tests locally, and start the
    app against a scratch/local DB to see the new changeset `ran successfully`. Because
    production data exists, also apply it to a scratch DB restored from the latest pre-deploy
-   dump before shipping.
-8. Use Conventional Commits if a commit is explicitly requested; do not stage or commit
+   dump before shipping. For medication-sheet SQL Server changes additionally run the Docker
+   lab checks (`pwsh -NoProfile -File docker/mssql/test.ps1`, `node docker/mssql/lab.cjs verify`,
+   and the local start `docker/mssql/start-local.ps1` against Docker `LLPLab`, never against
+   real MIS). For the strict lab profile keep `llp-mssql-lab` checks intact (LLPLab, `llp_test`,
+   `synthetic-v1`, local MIS stub) — do not weaken them to make local start work.
+9. Use Conventional Commits if a commit is explicitly requested; do not stage or commit
    without that request. **CI runs only if the user explicitly asks**: do not push just to
    trigger it and do not poll `gh run watch` unprompted (AGENTS.md).
 
 ## Before deploying to production
 
 - [ ] Local verification above is green; build was `clean package`.
+- [ ] **SQL Server medication sheet readiness (DBA-owned):** the DBA has applied the exact
+      `db/mssql/llp/DoctorEleks.sql` whose SHA-256 matches the manifest; `llp` has 14 tables
+      and `llp_transfer` has 3; `llp.schema_history` `MAX(schema_version)` equals the version
+      this JAR expects (currently 2), and the schema/version was verified with the DBA.
+      Production `EnvironmentFile` contains `APP_MIS_DB_URL`, `APP_MIS_DB_USERNAME`,
+      `APP_MIS_DB_PASSWORD` (names only; never read/print values) pointing at real MIS
+      `DoctorEleks`; no `APP_DATASOURCE_MED_*`, no `medLiquibase` startup entry. If the new
+      release changes the expected schema version, the DBA applies the matching package in
+      the agreed order so the running app never sees an unexpected version.
 - [ ] For an upgrade (the normal case): previous release JARs are on disk
       (`/opt/ictc/releases/`); note the current symlink target so a code rollback is
-      possible if the new release applies no schema changes.
-- [ ] App stopped/drained so no writes occur while the four database dumps and changelog
-      snapshots are taken. Stop-the-app is the normal path; rolling deploy only for
+      possible if the new release applies no schema changes. Confirm the previous JAR is
+      compatible with the SQL Server `llp` schema (a pre-cutover PostgreSQL-med JAR is not
+      compatible unless the old layout is explicitly restored with DBA approval).
+- [ ] App stopped/drained so no writes occur while the three PostgreSQL database dumps and
+      changelog snapshots are taken. Stop-the-app is the normal path; rolling deploy only for
       backwards-compatible changes. Prefer low-traffic hours; no maintenance window is
       defined yet.
-- [ ] `pg_dump -Fc --no-owner --no-privileges` for all 4 DBs, using one recorded backup
-      set/timestamp.
-- [ ] `pg_restore --list <dump> > /dev/null` for each dump. This checks the archive listing,
-      not recoverability; recoverability requires a successful scratch restore drill.
-- [ ] `DATABASECHANGELOG` snapshot per DB (`SELECT id, author, filename, dateexecuted ...`)
-      saved with the same backup set.
+- [ ] `pg_dump -Fc --no-owner --no-privileges` for the 3 PostgreSQL DBs (`core`, `icu`,
+      `prosth`) using one recorded backup set/timestamp. SQL Server `DoctorEleks` backup is
+      coordinated with the DBA through the change process; do not `pg_dump my_fullstack_med`.
+- [ ] `pg_restore --list <dump> > /dev/null` for each PostgreSQL dump. This checks the archive
+      listing, not recoverability; recoverability requires a successful scratch restore drill.
+- [ ] `DATABASECHANGELOG` snapshot per PostgreSQL DB (`SELECT id, author, filename,
+      dateexecuted ...`) saved with the same backup set.
 - [ ] Dumps are encrypted, stored off-host, access-restricted (patient data).
 - [ ] Env checklist (names only; never print values from
       `/etc/environment-file-ictc`): `APP_SEED_DATA_ENABLED=false`, non-dev
-      `APP_JWT_SECRET`, MIS vars set, and no `APP_TEST_USERNAME*`/`APP_TEST_PASSWORD*`
-      test-user seed credentials.
+      `APP_JWT_SECRET`, MIS API vars set, `APP_MIS_DB_*` set for SQL Server ЛЛП, and no
+      `APP_TEST_USERNAME*`/`APP_TEST_PASSWORD*` test-user seed credentials.
 - [ ] A restore drill on a scratch DB (runbook 3.7) has been done at least once and its
-      duration recorded.
+      duration recorded; SQL Server restore/PITR drills are tracked by the DBA.
 
-### Verified routine (2026-11-26)
+### Verified routine (2026-11-26; database steps updated 2026-12-16 for SQL Server ЛЛП)
 
 Manual deploy of the current `HEAD` (adjust `<TS>` = `YYYYMMDD-HHMM`, `<sha>` =
-`git rev-parse --short HEAD`; run DB steps as `postgres`):
+`git rev-parse --short HEAD`; run PostgreSQL DB steps as `postgres`):
 
 ```bash
+# 0. Pre-checks (no secret values in output)
+# - Confirm with the DBA/operator that DoctorEleks is backed up, the SHA-256-verified
+#   db/mssql/llp/DoctorEleks.sql package is applied, and llp.schema_history matches this
+#   JAR's expected version (currently 2). Never read/cat /etc/environment-file-ictc and
+#   never print APP_MIS_DB_* values.
+# - Confirm with the operator that APP_MIS_DB_URL/USERNAME/PASSWORD are configured and
+#   APP_DATASOURCE_MED_* is absent.
+
 # 1. Builds (run before stopping the service)
 (cd backend && mvn clean package -DskipTests)
 (cd frontend && npm run build)
 
-# 2. Freeze writes, then take the pre-deploy backup set
+# 2. Freeze writes, then take the pre-deploy backup set for the three PostgreSQL DBs
 systemctl stop ictc
-for db in core icu med prosth; do
+for db in core icu prosth; do
   sudo -u postgres pg_dump -Fc --no-owner --no-privileges \
     -d "my_fullstack_$db" -f "/opt/ictc/backups/my_fullstack_${db}-preDeploy-<TS>.dump"
   sudo -u postgres psql -d "my_fullstack_$db" -Atc \
@@ -227,27 +343,36 @@ sudo rsync -a --delete --chown=www-data:www-data frontend/dist/ /var/www/ictc/
 # 4. Start backend, reload nginx, wait for startup
 sudo systemctl start ictc
 sudo nginx -t && sudo systemctl reload nginx
-sudo journalctl -u ictc --since "-3 min" -o cat | grep -E "Started IcuPatientChartApplication|ERROR|Checksum"
+sudo journalctl -u ictc --since "-3 min" -o cat | grep -E "Started IcuPatientChartApplication|LLP medication datasource|ERROR|Checksum"
 ```
 
 Backend startup normally takes ~15 s. The `rsync --delete` intentionally removes stale
-hashed bundles from the web root.
+hashed bundles from the web root. If startup reports `Missing APP_MIS_DB_URL`,
+`Invalid APP_MIS_DB_URL`, or `LLP SQL Server unavailable or incompatible schema`, stop and
+fix the env with the operator / DBA — do not bypass the check.
 
 ## After starting the new JAR
 
 - Confirm the running process uses the new release: `systemctl show -p MainPID --value
   ictc` and `ps -o args= -p <pid>` show `-jar /opt/ictc/app.jar`, and the symlink resolves
   to the release JAR you just installed.
-- Log: each new changeset `ran successfully` (or `previously ran`), then
-  `Started IcuPatientChartApplication`. Check all four modules.
+- Log: each new PostgreSQL changeset `ran successfully` (or `previously ran`), then
+  `Started IcuPatientChartApplication`, and the medication line
+  `LLP medication datasource: SQL Server (profiles: prod)` with Hikari pool `llp`
+  (and `SQLServerDialect` if dialect logging is visible). Check the three Liquibase modules
+  (`core`, `icu`, `prosth`); there is no medication Liquibase step. Check no startup
+  error about `APP_MIS_DB_*` or `llp.schema_history`.
 - `SELECT id, filename, md5sum, dateexecuted FROM DATABASECHANGELOG ORDER BY dateexecuted DESC LIMIT 10;`
+  on the three PostgreSQL DBs.
 - `SELECT count(*) FROM permissions;` equals the size of `PermissionCatalog` for this
   release (check the code; do not rely on a remembered number).
-- Read-only smoke by default: health endpoint, login, required read endpoints, all four
-  module startup/migration logs, and a successful MIS read. Do not create or modify real
-  clinical records as a smoke test. If a write test is required, use only an explicitly
+- Read-only smoke by default: health endpoint, login, required read endpoints, the three
+  PostgreSQL startup/migration logs, SQL Server medication datasource validation, and a
+  successful MIS read. Do not create or modify real clinical records or production SQL
+  Server `llp` rows as a smoke test. If a write test is required, use only an explicitly
   approved controlled test record and a documented cleanup procedure; never use a real
-  patient's chart for synthetic testing.
+  patient's chart for synthetic testing and never run local/test processes against the
+  production `DoctorEleks` credentials.
 - HTTP smoke over HTTPS (`https://supercare.superhumans.com`): `/` → 200, the new
   `assets/index-*.js` referenced by `index.html` → 200, `/api/users/me` → 401 (expected
   without a session). The local `/actuator/health` is auth-protected and returns 401 by
@@ -274,21 +399,28 @@ A restore **discards every write after the dump**, which here means clinical dat
   medical system, but that is a recommendation. Ask the owner before recommending a
   restore on timing grounds.
 
-For an upgrade, rollback mechanics follow runbook Appendix E (restores are destructive, so
-require explicit human sign-off and run them only with that approval): stop the app; for
-each DB drop/recreate and `pg_restore --clean --if-exists --no-owner --no-privileges`;
-restore the previous JAR; start; verify. `DATABASECHANGELOG` is inside the dump, so
-restore all four databases from the **same** pre-deploy set. The four restores are not
-atomic. Prior release JARs exist under `/opt/ictc/releases/`, so a code-only rollback is
-possible via `ln -sfn`, but only when the previous JAR is compatible with every DB's
-current schema (no forward migrations were applied by the release being rolled back).
+For an upgrade, PostgreSQL rollback mechanics follow runbook Appendix E (restores are
+destructive, so require explicit human sign-off and run them only with that approval): stop
+the app; for each of the three PostgreSQL DBs (`core`, `icu`, `prosth`) drop/recreate and
+`pg_restore --clean --if-exists --no-owner --no-privileges`; restore the previous JAR;
+start; verify. `DATABASECHANGELOG` is inside each dump, so restore all three PostgreSQL DBs
+from the **same** pre-deploy set. Those three restores are not atomic with each other or
+with SQL Server. SQL Server `DoctorEleks` (`llp`/`llp_transfer`) restoration is DBA-owned:
+coordinate with the DBA, never `pg_restore` anything for med, and never alter/drop `llp`
+objects directly. Prior release JARs exist under `/opt/ictc/releases/`, so a code-only
+rollback is possible via `ln -sfn`, but only when the previous JAR is compatible with the
+current PostgreSQL schemas **and** the SQL Server `llp` schema version 2; a pre-cutover JAR
+that still expected PostgreSQL medication storage is not compatible unless the old layout is
+explicitly restored with DBA and owner approval.
 
-**PITR:** the runbook includes WAL-archiving settings (3.2), a pgBackRest template (D.3),
-and an abbreviated time-target restore example (D.3). It does not provide a complete,
-validated end-to-end PITR recovery procedure. Do not improvise one or assume WAL/PITR is
-configured. Until an operator verifies the infrastructure and a complete recovery
-procedure, use the documented dump-based recovery path only when the required dumps and a
-successful restore drill exist.
+**PITR:** the runbook includes PostgreSQL WAL-archiving settings (3.2), a pgBackRest
+template (D.3), and an abbreviated time-target restore example (D.3). It does not provide a
+complete, validated end-to-end PITR recovery procedure. Do not improvise one or assume
+WAL/PITR is configured. Until an operator verifies the infrastructure and a complete
+recovery procedure, use the documented dump-based recovery path for PostgreSQL only when
+the required dumps and a successful restore drill exist. SQL Server `DoctorEleks` backup,
+restore and PITR procedures are DBA-owned; do not attempt them with `APP_MIS_DB_*` or
+assume they are configured.
 
 ## Failure triage
 
@@ -297,14 +429,16 @@ defined yet.
 
 | Symptom | First action |
 |---|---|
-| `ChecksumMismatchException` | STOP. Never change the meaning of an applied changeset or edit `DATABASECHANGELOG`. Compare the deployed/source version and recorded checksums; verify all four DBs for changes already applied by this release. On an upgrade, use the previous JAR only if it exists and is compatible with every DB's schema; otherwise escalate and assess the approved recovery plan. If the source file was accidentally altered, recover the exact version matching the recorded checksum from trusted history/release artifacts, then put any intended schema change in a new changeset. Restore only if there is evidence of data change and after quantifying lost writes. |
-| Error inside a changeset at startup | Postgres DDL is transactional, so the failed changeset normally rolls back and is not recorded. Fix the source in a new change; commit only if requested, and never amend. Exception: `runInTransaction:false` changesets can apply partially; inspect the index state and use only the reviewed Liquibase rebuild/recovery path. Do not manually clean up with `psql` DDL. |
-| Startup hangs on Liquibase / cannot acquire change log lock | A crash mid-migration can leave `DATABASECHANGELOGLOCK` held. Stop and escalate to the responsible database operator using the organization's incident path. The project docs contain no reviewed lock-release procedure or named approver; do not draft or run unlock SQL until the operator confirms the instance is inactive and supplies an approved procedure. |
-| One DB migrated, another failed | Decide explicitly: restore all four from one dump set, or confirm the running version tolerates the mix. |
+| `ChecksumMismatchException` | STOP. Never change the meaning of an applied changeset or edit `DATABASECHANGELOG`. Compare the deployed/source version and recorded checksums; verify all three PostgreSQL DBs (`core`, `icu`, `prosth`) for changes already applied by this release. On an upgrade, use the previous JAR only if it exists and is compatible with the PostgreSQL schemas and SQL Server `llp` schema; otherwise escalate and assess the approved recovery plan. If the source file was accidentally altered, recover the exact version matching the recorded checksum from trusted history/release artifacts, then put any intended schema change in a new changeset. Restore only if there is evidence of data change and after quantifying lost writes. |
+| Error inside a changeset at startup | PostgreSQL DDL is transactional, so the failed changeset normally rolls back and is not recorded. Fix the source in a new change; commit only if requested, and never amend. Exception: `runInTransaction:false` changesets can apply partially; inspect the index state and use only the reviewed Liquibase rebuild/recovery path. Do not manually clean up with `psql` DDL. SQL Server medication schema errors are handled by the DBA package rehearsal/forward package, not by manual T-SQL. |
+| Startup hangs on Liquibase / cannot acquire change log lock | A crash mid-migration can leave `DATABASECHANGELOGLOCK` held in a PostgreSQL module DB. Stop and escalate to the responsible database operator using the organization's incident path. The project docs contain no reviewed lock-release procedure or named approver; do not draft or run unlock SQL until the operator confirms the instance is inactive and supplies an approved procedure. The medication sheet has no Liquibase lock. |
+| One DB migrated, another failed | Decide explicitly: restore all three PostgreSQL DBs from one dump set, or confirm the running version tolerates the mix; verify SQL Server `llp.schema_history` separately with the DBA. |
 | Startup aborts in `prod` naming seed or JWT | The guards worked. Fix the env value (name only); do not weaken the guard. |
-| Change does not seem to apply / old behavior after deploy | Suspect a stale fat JAR (nested Maven modules). Rebuild with `clean package`. Also check the `include` line exists. |
-| Business regression (data wrong) | Apply "Restore vs forward-fix"; record the forward-fix as new changesets. |
-| Slow query after deploy | `pg_stat_statements`; check no `INVALID` index (`pg_index.indisvalid`). |
+| Startup reports `Missing APP_MIS_DB_URL`, `Invalid APP_MIS_DB_URL`, or `LLP SQL Server unavailable or incompatible schema` | The medication SQL Server datasource failed validation. Check with the operator that `APP_MIS_DB_URL`, `APP_MIS_DB_USERNAME`, `APP_MIS_DB_PASSWORD` exist in the environment (names only; never print values), the URL format matches the expected `jdbc:sqlserver://…;databaseName=DoctorEleks;encrypt=true` rules, and the DBA confirms `llp.schema_history` matches the expected version/connectivity. Do not bypass checks or weaken `llp-mssql-lab`. |
+| SQL Server `llp.schema_history` digest/version mismatch / `verify.sql` failure | STOP; DBA-owned schema drift or wrong package. Do not edit `schema_history`, do not run ad-hoc DDL, and do not let the app connect to an unexpected version; get the DBA to apply the SHA-256-verified package or restore their backup. |
+| Change does not seem to apply / old behavior after deploy | Suspect a stale fat JAR (nested Maven modules). Rebuild with `clean package`. Also check the `include` line exists (PostgreSQL) or that the DBA applied the correct SHA-256 `DoctorEleks.sql` package (SQL Server). |
+| Business regression (data wrong) | Apply "Restore vs forward-fix"; record the forward-fix as new changesets (PostgreSQL) or a new DBA package (SQL Server). |
+| Slow query after deploy | PostgreSQL modules: `pg_stat_statements`; check no `INVALID` index (`pg_index.indisvalid`). Medication sheet: ask the DBA for SQL Server query-store/DMV diagnostics; do not apply ad-hoc indexes. |
 
 ## Runbook reference and precedence
 
@@ -313,8 +447,12 @@ Read `docs/Production-Deployment-Runbook.md` for detail, by trigger:
   guidance; production is already live, so use it as reference when rebuilding a host or
   changing environment configuration.
 - systemd unit: Appendix B. nginx: Appendix C. Backup job/timer/pgBackRest: Appendix D
-  (not yet installed in production — only manual pre-deploy dumps exist).
+  (not yet installed in production — only manual pre-deploy dumps for the three PostgreSQL
+  DBs exist).
 - Rollback steps: Appendix E. Backup layers, retention, monthly drill: Part 3 (proposal).
+- Medication-sheet SQL Server contract/package: `docs/LLP-DBA.md`,
+  `db/mssql/llp/DoctorEleks.md`, `db/mssql/llp/README.md`, and `docker/mssql/README.md`
+  (local Docker lab, `APP_MIS_DB_*`, schema version 2, DBA package `DoctorEleks.sql`).
 
 **Use the stricter safety rule when this skill and the runbook disagree; do not treat this
 skill as overriding higher-level instructions.** Known runbook defects: example
@@ -322,11 +460,14 @@ changesets in 2.2 bundle several steps in one changeset; E.5 reuses `split-core:
 calls `pg_restore` "low risk" without mentioning the lost writes; §3.2 recommends WAL
 archiving but gives no PITR procedure; 1.3 lists the `APP_MIS_API_*`
 variables twice; and it says nothing on `DATABASECHANGELOGLOCK`, `runInTransaction:false`
-or `lock_timeout`. Appendix D.3 has an abbreviated pgBackRest time-target restore command,
-but not a validated end-to-end PITR procedure. The former first-deploy TLS mismatch
-(embedded HTTPS in the `prod` profile vs plain-HTTP nginx proxy) was resolved in
-epic #344/P0 #345: embedded SSL is off, TLS terminates at nginx, and the prod
-deploy was verified over that design — the blocker note is retired, not deleted,
+or `lock_timeout`. Older runbook sections still contain stale PostgreSQL-medication
+references (`my_fullstack_med`, `APP_DATASOURCE_MED_*`, `medLiquibase`, `data-med.sql`) —
+they are invalid for ЛЛП: use the SQL Server DBA package and `APP_MIS_DB_*` above and
+never `pg_dump`/`pg_restore` a medication PostgreSQL DB. Appendix D.3 has an abbreviated
+pgBackRest time-target restore command, but not a validated end-to-end PITR procedure. The
+former first-deploy TLS mismatch (embedded HTTPS in the `prod` profile vs plain-HTTP nginx
+proxy) was resolved in epic #344/P0 #345: embedded SSL is off, TLS terminates at nginx, and
+the prod deploy was verified over that design — the blocker note is retired, not deleted,
 as history. Retention (7d local / 4m NAS / 1y offsite, WAL 30d) is a proposal.
 
 ## Anti-patterns (reject these)
@@ -343,3 +484,14 @@ as history. Retention (7d local / 4m NAS / 1y offsite, WAL 30d) is a proposal.
 - Restoring a dump without stating which writes will be lost.
 - Implementing any MIS write method or any LDAP write.
 - Shipping a build that was not `clean package`.
+- Re-adding PostgreSQL `app.datasource.med` / `APP_DATASOURCE_MED_*` / `medLiquibase` or
+  `data-med.sql` for the medication sheet; ЛЛП is SQL Server-only via `APP_MIS_DB_*`.
+- `pg_dump`/`pg_restore`/`psql` against `my_fullstack_med` or any PostgreSQL medication DB.
+- Running ad-hoc T-SQL/SSMS DDL or DML on `DoctorEleks` outside the DBA
+  `db/mssql/llp/DoctorEleks.sql` package; touching `dbo`, MIS objects, `llp.schema_history`
+  or `llp_transfer`; creating/altering logins, users, roles or grants.
+- Hand-editing `DoctorEleks.sql`, `manifest.sha256`, a released `V00N__*.sql` or an applied
+  `DoctorEleks.sql`; applying a package whose SHA-256 differs from the recorded digest.
+- Connecting from local/test/agent code to real MIS `DoctorEleks` with saved production
+  `APP_MIS_DB_*` credentials, printing those values, or weakening `llp-mssql-lab` checks
+  (`LLPLab`, `llp_test`, `synthetic-v1`, local MIS stub) to make local start pass.

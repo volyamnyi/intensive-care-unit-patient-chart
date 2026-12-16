@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
  * Attaches request correlation and the current operation root, then appends to
  * the module-local durable outbox (feature modules) or the core store
  * (platform module) — always inside the caller's business transaction.
- * Never throws: a recording failure is logged so auditing cannot break
- * the business operation (policy §B4).
+ * Stores requiring atomic append propagate failures to the enclosing business
+ * transaction. Other modules retain their existing best-effort policy.
  */
 @Slf4j
 @Component
@@ -66,6 +66,10 @@ public class DomainAuditEmitter {
                     expectedModule, event == null ? null : event.action(),
                     exception.getClass().getSimpleName());
             auditMetrics.failed(expectedModule, exception.getClass().getSimpleName());
+            if (outboxStores.stream().anyMatch(store -> expectedModule.equals(store.module())
+                    && store.requiresAtomicAppend())) {
+                throw new IllegalStateException("Required local audit append failed", exception);
+            }
         }
     }
 

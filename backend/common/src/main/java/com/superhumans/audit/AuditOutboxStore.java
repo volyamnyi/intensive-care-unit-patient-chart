@@ -8,13 +8,17 @@ public interface AuditOutboxStore extends AuditEventWriter {
 
     String module();
 
+    default boolean requiresAtomicAppend() {
+        return false;
+    }
+
     List<ClaimedAuditEvent> claimBatch(int limit, int leaseSeconds);
 
-    void markDelivered(UUID auditId);
+    void markDelivered(UUID auditId, int attempts);
 
     void scheduleRetry(UUID auditId, int attempts, int maxAttempts, int delaySeconds, String errorCode);
 
-    void markDead(UUID auditId, String errorCode);
+    void markDead(UUID auditId, int attempts, String errorCode);
 
     long pendingCount();
 

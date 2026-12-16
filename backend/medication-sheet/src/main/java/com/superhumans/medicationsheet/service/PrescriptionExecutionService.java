@@ -81,7 +81,7 @@ public class PrescriptionExecutionService {
         return part.getDay().getItem().getMedicineCategoryId();
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionExecution execute(UUID dayPartId, Long currentUserId, String currentUserLogin, String actualDose, String secondPersonLogin, String secondPersonPassword,
             String administeredAtRaw, String dispensedAtRaw) {
         PrescriptionDayPart part = partRepository.findById(dayPartId)
@@ -234,7 +234,7 @@ public class PrescriptionExecutionService {
         return exec;
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public PrescriptionExecution updateActualTime(UUID executionId, Long currentUserId, String currentUserLogin,
             String administeredAtRaw, String dispensedAtRaw, String reason, Integer version) {
         PrescriptionExecution execution = executionRepository.findById(executionId)
@@ -334,13 +334,18 @@ public class PrescriptionExecutionService {
      * execution row per part, so a per-part query would be N+1. "Latest" =
      * newest {@code createdAt}, id as the deterministic tiebreak.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public Map<UUID, PrescriptionExecution> latestByDayPartIds(Collection<UUID> dayPartIds) {
         if (dayPartIds == null || dayPartIds.isEmpty()) {
             return Map.of();
         }
-        List<PrescriptionExecution> executions = new ArrayList<>(
-                executionRepository.findLiveByDayPartIds(dayPartIds));
+        // Keep each IN clause below SQL Server's parameter limit, including ORM padding.
+        List<UUID> ids = new ArrayList<>(dayPartIds);
+        List<PrescriptionExecution> executions = new ArrayList<>();
+        for (int start = 0; start < ids.size(); start += 1000) {
+            executions.addAll(executionRepository.findLiveByDayPartIds(
+                    ids.subList(start, Math.min(start + 1000, ids.size()))));
+        }
         executions.sort(Comparator
                 .comparing(PrescriptionExecution::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
                 .thenComparing(PrescriptionExecution::getId, Comparator.nullsFirst(Comparator.naturalOrder())));

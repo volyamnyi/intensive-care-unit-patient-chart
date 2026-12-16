@@ -64,9 +64,26 @@ public class VitalSignService {
      * Returns the existing grid or an empty one; callers that need the grid to
      * exist call {@link #getOrCreate(UUID)} through the POST endpoint.
      */
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public Optional<VitalSignList> findList(UUID prescriptionListId) {
         return vitalListRepository.findByPrescriptionListId(prescriptionListId);
+    }
+
+    @Transactional("medTransactionManager")
+    public void recordGridView(UUID prescriptionListId, UUID vitalListId, int days) {
+        auditEmitter.emit("medication", () -> AuditEvent.builder()
+                .actor(AuditActorResolver.fromCurrentContext())
+                .eventClass(EventClass.USER_ACTIVITY)
+                .module("medication")
+                .functionalArea("vitals")
+                .action("medication.vitals.grid.view")
+                .actionType(ActionType.VIEW)
+                .target(new AuditEvent.AuditTarget("VitalSignList", vitalListId.toString(), null))
+                .parentTarget(new AuditEvent.AuditTarget("PrescriptionList", prescriptionListId.toString(), null))
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .affectedRecords(days)
+                .source(AuditEvent.AuditSource.API)
+                .build());
     }
 
     // No @Transactional here (#382): the convergence catch must run OUTSIDE the
@@ -153,17 +170,17 @@ public class VitalSignService {
                     return vitalList;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public List<VitalSignDay> getDays(UUID vitalListId) {
         return vitalDayRepository.findByVitalListIdOrderByDayDateAsc(vitalListId);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public List<VitalSignEntry> getEntries(UUID dayId) {
         return vitalEntryRepository.findByDayId(dayId);
     }
 
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public VitalSignEntry updateEntry(UUID entryId, VitalSignEntry update) {
         VitalSignEntry entry = vitalEntryRepository.findById(entryId).orElseThrow();
         if (update.getTemperature() != null) entry.setTemperature(update.getTemperature());
@@ -239,7 +256,7 @@ public VitalSignEntry getOrCreateEntry(UUID dayId, String period) {
      * is created when absent, then the submitted values are written in place.
      * A double submit lands on the same row instead of the next empty slot.
      */
-    @Transactional
+    @Transactional("medCommandTransactionManager")
     public VitalSignEntry saveEntry(UUID dayId, String period, VitalSignEntry update) {
         VitalSignEntry entry = getOrCreateEntry(dayId, period);
         return updateEntry(entry.getId(), update);

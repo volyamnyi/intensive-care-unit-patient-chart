@@ -8,14 +8,12 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.superhumans.entity.core.SystemSettings;
 import com.superhumans.exception.BadRequestException;
 import com.superhumans.medicationsheet.dto.DrugInteractionCatalogResponse;
 import com.superhumans.medicationsheet.entity.DrugInteractionDrug;
 import com.superhumans.medicationsheet.entity.DrugInteractionPair;
 import com.superhumans.medicationsheet.repository.DrugInteractionDrugRepository;
 import com.superhumans.medicationsheet.repository.DrugInteractionPairRepository;
-import com.superhumans.repository.core.SystemSettingsRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +42,7 @@ class DrugInteractionCatalogServiceTest {
     private DrugInteractionPairRepository pairRepository;
 
     @Mock
-    private SystemSettingsRepository settingsRepository;
+    private CatalogMetadata catalogMetadata;
 
     @Mock
     private com.superhumans.audit.DomainAuditEmitter auditEmitter;
@@ -60,7 +58,7 @@ class DrugInteractionCatalogServiceTest {
         when(pairRepository.findCatalog(isNull(), eq(""), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PAGE, 0));
         when(pairRepository.countBySeverity()).thenReturn(List.of());
-        when(settingsRepository.findByKey(DrugInteractionImportService.LAST_IMPORT_KEY))
+        when(catalogMetadata.lastImport())
                 .thenReturn(Optional.empty());
 
         DrugInteractionCatalogResponse res = catalogService.getCatalog(null, "   ", PAGE);
@@ -84,11 +82,8 @@ class DrugInteractionCatalogServiceTest {
                 .thenReturn(new PageImpl<>(List.of(pair), PAGE, 1));
         when(pairRepository.countBySeverity()).thenReturn(List.<Object[]>of(new Object[]{"high", 1L}));
         when(pairRepository.count()).thenReturn(1L);
-        when(settingsRepository.findByKey(DrugInteractionImportService.LAST_IMPORT_KEY))
-                .thenReturn(Optional.of(SystemSettings.builder()
-                        .key(DrugInteractionImportService.LAST_IMPORT_KEY)
-                        .value("2026-09-23T10:00:00")
-                        .build()));
+        when(catalogMetadata.lastImport())
+                .thenReturn(Optional.of("2026-09-23T10:00:00"));
 
         DrugInteractionCatalogResponse res = catalogService.getCatalog("HIGH", "  парацетамол ", PAGE);
 

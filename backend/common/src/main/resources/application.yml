@@ -72,7 +72,8 @@ app:
 
   datasource:
     # Custom module pools do not use Boot's spring.datasource.hikari namespace.
-    # These values are applied to all four pools by MultiDatabaseSupport.
+    # These PostgreSQL values apply to core, icu and prosth. The medication
+    # sheet is SQL Server only and connects via APP_MIS_DB_URL/USERNAME/PASSWORD.
     pool-max: ${APP_DATASOURCE_POOL_MAX:10}
     pool-min-idle: ${APP_DATASOURCE_POOL_MIN_IDLE:1}
     core:
@@ -82,11 +83,6 @@ app:
       driver-class-name: org.postgresql.Driver
     icu:
       url: jdbc:postgresql://localhost:5432/my_fullstack_icu
-      username: postgres
-      password:
-      driver-class-name: org.postgresql.Driver
-    med:
-      url: jdbc:postgresql://localhost:5432/my_fullstack_med
       username: postgres
       password:
       driver-class-name: org.postgresql.Driver

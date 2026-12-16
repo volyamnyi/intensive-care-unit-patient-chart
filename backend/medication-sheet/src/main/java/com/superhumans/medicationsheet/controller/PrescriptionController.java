@@ -370,7 +370,7 @@ public class PrescriptionController {
                 .map(medicineCatalogMapper::toResponse)
                 .toList();
         final int resultCount = catalog.size();
-        auditEmitter.emit("medication", () -> AuditEvent.builder()
+        auditEmitter.emit("platform", () -> AuditEvent.builder()
                 .actor(AuditActorResolver.fromCurrentContext())
                 .eventClass(EventClass.USER_ACTIVITY)
                 .module("platform")

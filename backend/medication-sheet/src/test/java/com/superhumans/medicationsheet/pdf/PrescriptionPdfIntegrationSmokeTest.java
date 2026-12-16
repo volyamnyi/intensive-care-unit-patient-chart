@@ -6,6 +6,7 @@ import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfReader;
 import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
 import com.superhumans.medicationsheet.entity.PrescriptionExecution;
+import com.superhumans.medicationsheet.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
@@ -35,6 +36,16 @@ class PrescriptionPdfIntegrationSmokeTest {
 
     @MockitoBean
     MisService misService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void authenticatePdfActor() {
+        TestSecurityHelper.doctor().postProcessRequest(new org.springframework.mock.web.MockHttpServletRequest());
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void clearPdfActor() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
 
     @Test
     void emptyListReturnsNoPages() {

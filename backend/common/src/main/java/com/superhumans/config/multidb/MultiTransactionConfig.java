@@ -10,10 +10,11 @@ import org.springframework.data.transaction.ChainedTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * The default transaction manager for all four databases.
+ * The default transaction manager for the PostgreSQL module databases.
  *
- * <p><b>This is not 2PC.</b> {@link ChainedTransactionManager} begins the legs
- * core → icu → med → prosth and commits them in reverse. A runtime exception in a
+ * <p>The medication sheet is on SQL Server and uses {@code medTransactionManager}
+ * directly, never this chain. <b>This is not 2PC.</b>
+ * {@link ChainedTransactionManager} begins the legs core → icu → prosth and commits them in reverse. A runtime exception in a
  * method body rolls every leg back, but a failure <em>during</em> the commit phase
  * of a later leg leaves the earlier legs already committed — a cross-database
  * partial state between business data and its audit trail. The window is narrow
@@ -40,18 +41,27 @@ public class MultiTransactionConfig {
 
     private static final Logger log = LoggerFactory.getLogger(MultiTransactionConfig.class);
 
+    /**
+     * Medication sheet lives in SQL Server, so medication commands use the
+     * dedicated med transaction manager; PostgreSQL features stay on the chain.
+     */
+    @Bean
+    public PlatformTransactionManager medCommandTransactionManager(
+            @Qualifier("medTransactionManager") PlatformTransactionManager medication) {
+        return medication;
+    }
+
     @Bean
     @Primary
     public PlatformTransactionManager transactionManager(
             @Qualifier("coreTransactionManager") PlatformTransactionManager coreTransactionManager,
             @Qualifier("icuTransactionManager") PlatformTransactionManager icuTransactionManager,
-            @Qualifier("medTransactionManager") PlatformTransactionManager medTransactionManager,
             @Qualifier("prosthTransactionManager") PlatformTransactionManager prosthTransactionManager) {
-        log.info("Multi-DB transaction manager: chained (core -> icu -> med -> prosth), not 2PC. "
+        log.info("Multi-DB transaction manager: chained (core -> icu -> prosth), not 2PC. "
                 + "A commit-phase failure on a later leg leaves earlier legs committed - "
                 + "see Production-Deployment-Runbook section F.9. To shrink the window, disable the "
                 + "core-side legacy audit leg with app.audit.legacy-write-enabled=false.");
         return new ChainedTransactionManager(
-                coreTransactionManager, icuTransactionManager, medTransactionManager, prosthTransactionManager);
+                coreTransactionManager, icuTransactionManager, prosthTransactionManager);
     }
 }
