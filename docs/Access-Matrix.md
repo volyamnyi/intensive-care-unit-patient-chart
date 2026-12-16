@@ -62,9 +62,9 @@ Endpoint count (code): **224**
 
 | Module | Java sources | Endpoints |
 |---|---|---|
-| `common` | 183 | 24 |
+| `common` | 184 | 24 |
 | `icu-chart` | 88 | 54 |
-| `medication-sheet` | 77 | 32 |
+| `medication-sheet` | 76 | 32 |
 | `prosthesis-manufacturing` | 120 | 52 |
 | `shift-handover` | 55 | 62 |
 

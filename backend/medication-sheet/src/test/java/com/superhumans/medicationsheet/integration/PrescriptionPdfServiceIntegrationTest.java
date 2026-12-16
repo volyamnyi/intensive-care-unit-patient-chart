@@ -1,6 +1,7 @@
 package com.superhumans.medicationsheet.integration;
 
 import com.superhumans.exception.NotFoundException;
+import com.superhumans.medicationsheet.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.entity.PrescriptionDayPart;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
@@ -15,12 +16,15 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +51,7 @@ class PrescriptionPdfServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
         em = new TestEm(EntityManagerFactoryUtils.getTransactionalEntityManager(entityManagerFactory));
         PrescriptionList list = PrescriptionList.builder()
                 .patientId(1001L)
@@ -61,6 +66,11 @@ class PrescriptionPdfServiceIntegrationTest {
                 .fullName("Тестовий Пацієнт")
                 .room("7")
                 .build()));
+    }
+
+    @AfterEach
+    void clearActor() {
+        SecurityContextHolder.clearContext();
     }
 
     private void addDayWithParts(PrescriptionItem item, LocalDate date, boolean plannedMorning) {

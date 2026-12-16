@@ -1,17 +1,22 @@
 package com.superhumans.integration;
 
+import com.superhumans.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.dto.*;
 import com.superhumans.medicationsheet.entity.*;
 import com.superhumans.medicationsheet.repository.*;
 import com.superhumans.medicationsheet.service.PrescriptionItemService;
 import com.superhumans.medicationsheet.service.PrescriptionListService;
 import com.superhumans.repository.core.AuditLogRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.*;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -55,6 +60,16 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
             UUID.fromString("ffff0001-0001-0001-0001-000000000001");
     private static final UUID SEED_DAY_PART_ID =
             UUID.fromString("ffff0002-0002-0002-0002-000000000002");
+
+    @BeforeEach
+    void authenticateServiceCalls() {
+        TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
+    }
+
+    @AfterEach
+    void clearServiceActor() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void getByPatient_returnsSeedList() {

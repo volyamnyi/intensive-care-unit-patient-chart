@@ -2,6 +2,7 @@ package com.superhumans.medicationsheet.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.superhumans.medicationsheet.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
 import com.superhumans.medicationsheet.repository.PrescriptionItemRepository;
@@ -9,12 +10,15 @@ import com.superhumans.medicationsheet.repository.PrescriptionListRepository;
 import com.superhumans.medicationsheet.service.PrescriptionItemService;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -47,6 +51,7 @@ class PrescriptionItemPackageIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
         em = new TestEm(EntityManagerFactoryUtils.getTransactionalEntityManager(entityManagerFactory));
         PrescriptionList list = em.persistFlushFind(PrescriptionList.builder()
                 .patientId(990_474L)
@@ -54,6 +59,11 @@ class PrescriptionItemPackageIntegrationTest {
                 .status("Saved")
                 .build());
         listId = list.getId();
+    }
+
+    @AfterEach
+    void clearActor() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test

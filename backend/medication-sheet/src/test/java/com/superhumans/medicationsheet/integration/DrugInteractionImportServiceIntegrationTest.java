@@ -7,12 +7,14 @@ import com.superhumans.medicationsheet.repository.DrugInteractionDrugRepository;
 import com.superhumans.medicationsheet.repository.DrugInteractionPairRepository;
 import com.superhumans.medicationsheet.service.DrugInteractionImportService;
 import com.superhumans.medicationsheet.service.DrugInteractionImportService.ImportError;
-import com.superhumans.repository.core.SystemSettingsRepository;
+import jakarta.persistence.EntityManagerFactory;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,7 +56,8 @@ class DrugInteractionImportServiceIntegrationTest {
     private DrugInteractionDrugRepository drugRepository;
 
     @Autowired
-    private SystemSettingsRepository settingsRepository;
+    @Qualifier("medEntityManagerFactory")
+    private EntityManagerFactory medEntityManagerFactory;
 
     @BeforeEach
     void clearCatalog() {
@@ -80,11 +83,12 @@ class DrugInteractionImportServiceIntegrationTest {
                     assertThat(pair.getDrugBAtc()).isEqualTo("N02BE01");
                     assertThat(pair.getSeverity()).isEqualTo("high");
                 });
-        assertThat(settingsRepository.findByKey(DrugInteractionImportService.LAST_IMPORT_KEY))
-                .get()
-                .extracting(settings -> settings.getValue())
-                .asString()
-                .isNotBlank();
+        var med = SharedEntityManagerCreator.createSharedEntityManager(medEntityManagerFactory);
+        String importedAt = (String) med.createNativeQuery(
+                        "SELECT setting_value FROM llp.catalog_metadata WHERE setting_key=?1")
+                .setParameter(1, DrugInteractionImportService.LAST_IMPORT_KEY)
+                .getSingleResult();
+        assertThat(importedAt).isNotBlank();
     }
 
     @Test

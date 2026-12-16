@@ -3,6 +3,7 @@ package com.superhumans.medicationsheet.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.superhumans.exception.BusinessException;
+import com.superhumans.medicationsheet.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -53,11 +56,14 @@ class PrescriptionItemConcurrencyIntegrationTest {
             for (UUID dayId : List.of(ids[1], ids[2])) {
                 futures.add(pool.submit(() -> {
                     start.await();
+                    TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
                     try {
                         itemService.removeDay(ids[0], dayId, 7L);
                         return null;
                     } catch (Throwable failure) {
                         return failure;
+                    } finally {
+                        SecurityContextHolder.clearContext();
                     }
                 }));
             }

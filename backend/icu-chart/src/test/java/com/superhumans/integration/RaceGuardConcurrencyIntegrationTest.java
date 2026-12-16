@@ -3,6 +3,7 @@ package com.superhumans.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.superhumans.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.entity.VitalSignList;
 import com.superhumans.medicationsheet.repository.VitalSignListRepository;
 import com.superhumans.medicationsheet.service.VitalSignService;
@@ -14,11 +15,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -39,6 +44,16 @@ class RaceGuardConcurrencyIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     @Qualifier("medTransactionManager")
     private PlatformTransactionManager medTx;
+
+    @BeforeEach
+    void authenticateServiceCalls() {
+        TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
+    }
+
+    @AfterEach
+    void clearServiceActor() {
+        SecurityContextHolder.clearContext();
+    }
 
     private UUID createFreshList() {
         var res = restTemplate.exchange("/api/prescriptions", HttpMethod.POST,
@@ -63,7 +78,12 @@ class RaceGuardConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 for (int i = 0; i < 2; i++) {
                     futures.add(pool.submit(() -> {
                         start.await();
-                        return vitalSignService.getOrCreate(listId);
+                        TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
+                        try {
+                            return vitalSignService.getOrCreate(listId);
+                        } finally {
+                            SecurityContextHolder.clearContext();
+                        }
                     }));
                 }
                 start.countDown();

@@ -1,5 +1,6 @@
 package com.superhumans.medicationsheet.integration;
 
+import com.superhumans.medicationsheet.controller.TestSecurityHelper;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
 import com.superhumans.medicationsheet.entity.VitalSignDay;
 import com.superhumans.medicationsheet.entity.VitalSignEntry;
@@ -7,12 +8,15 @@ import com.superhumans.medicationsheet.entity.VitalSignList;
 import com.superhumans.medicationsheet.repository.VitalSignEntryRepository;
 import com.superhumans.medicationsheet.service.VitalSignService;
 import jakarta.persistence.EntityManagerFactory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -43,6 +47,7 @@ class VitalSignSlotIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        TestSecurityHelper.nurse().postProcessRequest(new MockHttpServletRequest());
         em = new TestEm(EntityManagerFactoryUtils.getTransactionalEntityManager(entityManagerFactory));
         // vital_sign_lists.prescription_list_id is NOT NULL, so the fixture needs
         // a real parent list (the test used to persist a bare VitalSignList and
@@ -60,6 +65,11 @@ class VitalSignSlotIntegrationTest {
                 .dayDate(java.time.LocalDate.now())
                 .build());
         dayId = day.getId();
+    }
+
+    @AfterEach
+    void clearActor() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
