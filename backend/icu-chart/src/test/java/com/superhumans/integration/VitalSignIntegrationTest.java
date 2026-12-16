@@ -56,8 +56,14 @@ UUID.fromString("bbbb0004-0004-0004-0004-000000000001");
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(res.getBody()).isNotNull().hasSize(2);
-        assertThat(res.getBody().get(0).getTemperature()).isEqualTo(36.6);
-        assertThat(res.getBody().get(0).getPulse()).isEqualTo(72);
+        // Entry order is not part of the API contract (clients key by period);
+        // PostgreSQL insertion order must not be assumed after the SQL Server move.
+        var morning = res.getBody().stream()
+                .filter(entry -> "morning".equals(entry.getPeriod()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(morning.getTemperature()).isEqualTo(36.6);
+        assertThat(morning.getPulse()).isEqualTo(72);
     }
 
     @Test
