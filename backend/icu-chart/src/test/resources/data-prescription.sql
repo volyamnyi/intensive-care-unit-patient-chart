@@ -1,6 +1,9 @@
 -- Seed: 20 surgery (2001-2020) + 20 rehabilitation (2021-2040) patients
 -- with randomly planned/completed prescription lists in SQL Server llp.
-SET NOCOUNT ON;
+-- No SET NOCOUNT ON here: these scripts run on pooled medDataSource
+-- connections, and a leaked NOCOUNT ON makes later Hibernate inserts return
+-- update count -1 (false optimistic-lock failures).
+SET NOCOUNT OFF;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 SET ANSI_PADDING ON;
