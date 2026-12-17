@@ -3,7 +3,9 @@ package com.superhumans.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.superhumans.equipment.EquipmentFeatureGate;
-import java.time.LocalDate;
+import com.superhumans.equipment.EquipmentReportService;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -14,6 +16,9 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -27,6 +32,17 @@ import tools.jackson.databind.ObjectMapper;
  * the frontend control example (1/3/1/2) is covered by the UI tests.
  */
 class EquipmentReportIntegrationTest extends AbstractIntegrationTest {
+
+    @TestConfiguration
+    static class ReportTime {
+        @Bean
+        @Primary
+        EquipmentReportService fixedDateReport(@Qualifier("coreJdbcTemplate") JdbcTemplate jdbc) {
+            // Only the report sees the fixture Sunday. Authentication keeps the real clock.
+            Clock sunday = Clock.fixed(Instant.parse("2026-12-13T10:00:00Z"), ZoneId.of("Europe/Kyiv"));
+            return new EquipmentReportService(jdbc, sunday);
+        }
+    }
 
     private static final int ROOM_A = 981;
     private static final int ROOM_B = 982;
@@ -191,7 +207,7 @@ class EquipmentReportIntegrationTest extends AbstractIntegrationTest {
 
             // After 01.12 the plan uses Sunday; 06.12 is on time, 08.12 is late,
             // the extra check does not close 981, and 13.12 waits for today.
-            ReportView december = report(admin, "2026-12-01", todayIso());
+            ReportView december = report(admin, "2026-12-01", "2026-12-13");
             List<PlanView> planA = december.mondays().stream()
                     .filter(row -> row.room().equals("Тестова кімната 981")).toList();
             List<PlanView> planB = december.mondays().stream()
@@ -332,10 +348,6 @@ class EquipmentReportIntegrationTest extends AbstractIntegrationTest {
                 WHERE action='platform.equipment.report.view'
                 """, Integer.class);
         return value == null ? 0 : value;
-    }
-
-    private String todayIso() {
-        return LocalDate.now(ZoneId.of("Europe/Kyiv")).toString();
     }
 
     private HttpEntity<Void> equipmentGet(String token) {
