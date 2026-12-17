@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "note": "Branch-gated equipment actions (epic #519). Loaded only when the exact-branch provenance gate is ON; the base registry stays unchanged for OFF.",
+  "actions": [
+    {
+      "action": "platform.equipment.access.change",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentAccessIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.check.create",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentCheckIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.check.history.view",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentCheckIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.check.correct",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentCorrectionIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.inventory.change",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentInventoryIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.inventory.retire",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentRetirementIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.schedule.change",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentScheduleIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.report.view",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentReportIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.recipients.change",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentRecipientsIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.notifications.preview",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentNotificationPreviewIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    },
+    {
+      "action": "platform.equipment.notification.test",
+      "tests": [
+        {
+          "class": "com.superhumans.integration.EquipmentNotificationTestIntegrationTest",
+          "module": "icu-chart"
+        }
+      ],
+      "level": "emission"
+    }
+  ]
+}

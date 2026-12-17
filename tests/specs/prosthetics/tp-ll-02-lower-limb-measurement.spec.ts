@@ -143,8 +143,19 @@ test.describe('TP-LL-02 — Lower Limb Measurement Form (КРОК 1)', () => {
 
   test('allows text and select inputs with proper interaction', async ({ page, request }) => {
     const { id: instanceId } = await createAndStartLowerInstance(request);
+    // The MIS prefill is asynchronous; let it settle before typing so it can
+    // never overwrite the values this test enters.
+    const prefillResponse = page.waitForResponse(
+      (response) => response.url().includes('/prosthesis-manufacturing/orders/documents'),
+      { timeout: 10000 },
+    ).catch(() => null);
     await page.goto(`/prosthetics/process/${instanceId}/wizard`);
     await expect(page.getByText('Бланк замірів №')).toBeVisible({ timeout: 10000 });
+    await prefillResponse;
+    await expect.poll(
+      async () => (await page.getByLabel('П.І.Б').inputValue()).length,
+      { timeout: 3000 },
+    ).toBeGreaterThan(0).catch(() => undefined);
 
     await page.getByLabel('Номер бланку замірів').fill('123');
     await expect(page.getByLabel('Номер бланку замірів')).toHaveValue('123');

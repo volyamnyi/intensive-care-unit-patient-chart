@@ -1,7 +1,10 @@
 package com.superhumans.service;
 
+import com.superhumans.entity.core.PermissionCodes;
 import com.superhumans.entity.core.RolePermission;
 import com.superhumans.entity.core.UserRole;
+import com.superhumans.equipment.EquipmentFeatureGate;
+import com.superhumans.exception.BadRequestException;
 import com.superhumans.repository.core.PermissionRepository;
 import com.superhumans.repository.core.RolePermissionRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -17,10 +20,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -42,6 +48,9 @@ class PermissionServiceTest {
     @Mock
     private com.superhumans.audit.AuditEventRecorder auditEventRecorder;
 
+    @Mock
+    private EquipmentFeatureGate equipmentGate;
+
     private PermissionService permissionService;
 
     /** Backing store of the mock repository; grows/shrinks on save/delete. */
@@ -50,7 +59,8 @@ class PermissionServiceTest {
     @BeforeEach
     void setUp() {
         permissionService = new PermissionService(permissionRepository, rolePermissionRepository,
-                auditService, auditEventRecorder);
+                auditService, auditEventRecorder, equipmentGate);
+        lenient().when(equipmentGate.enabled()).thenReturn(true);
         lenient().when(rolePermissionRepository.count()).thenAnswer(inv -> (long) grants.size());
         lenient().when(rolePermissionRepository.findAll()).thenAnswer(inv -> new ArrayList<>(grants));
         lenient().when(rolePermissionRepository.save(any(RolePermission.class))).thenAnswer(inv -> {
@@ -217,7 +227,10 @@ class PermissionServiceTest {
 
     @Test
     void catalog_containsAllDefinedCodes() {
-        assertThat(permissionService.catalog()).hasSize(36);
+        assertThat(permissionService.catalog()).hasSize(40);
+        assertThat(permissionService.catalog().stream().map(PermissionCatalog.Def::category).distinct())
+                .hasSize(6)
+                .contains("Обладнання");
         assertThat(PermissionCatalog.allCodes())
                 .contains(PermissionCatalog.EPISODE_CREATE, PermissionCatalog.AUDIT_ACCESS,
                         PermissionCatalog.AUDIT_SECURITY_ACCESS,
@@ -230,7 +243,9 @@ class PermissionServiceTest {
                         PermissionCatalog.PROSTHETICS_PRODUCTION_VIEW_ALL,
                         PermissionCatalog.PROSTHETICS_PRODUCTION_PATIENT_VIEW,
                         PermissionCatalog.PROSTHETICS_PRODUCTION_QUALITY_VIEW,
-                        PermissionCatalog.MODULE_HANDOVER_ACCESS);
+                        PermissionCatalog.MODULE_HANDOVER_ACCESS,
+                        PermissionCodes.EQUIPMENT_MANAGE, PermissionCodes.EQUIPMENT_CHECK,
+                        PermissionCodes.EQUIPMENT_CORRECT, PermissionCodes.EQUIPMENT_HISTORY);
     }
 
     @Test
@@ -342,5 +357,121 @@ class PermissionServiceTest {
                         PermissionCatalog.PROSTHETICS_PRODUCTION_VIEW_ALL,
                         PermissionCatalog.PROSTHETICS_PRODUCTION_PATIENT_VIEW,
                         PermissionCatalog.PROSTHETICS_PRODUCTION_QUALITY_VIEW);
+    }
+
+    @Test
+    void permissionsForUser_mergesWorkerLevelWithoutMutatingTheRole() {
+        grants.add(RolePermission.builder().role(UserRole.DOCTOR)
+                .permissionCode(PermissionCatalog.PATIENT_VIEW).build());
+        when(permissionRepository.equipmentAccess(7L)).thenReturn(Optional.of("WORKER"));
+
+        Set<String> effective = permissionService.permissionsForUser(UserRole.DOCTOR, 7L);
+
+        assertThat(effective).contains(PermissionCatalog.PATIENT_VIEW, PermissionCodes.EQUIPMENT_CHECK)
+                .doesNotContain(PermissionCodes.EQUIPMENT_HISTORY,
+                        PermissionCodes.EQUIPMENT_MANAGE, PermissionCodes.EQUIPMENT_CORRECT);
+        assertThat(permissionService.permissionsFor(UserRole.DOCTOR))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+    }
+
+    @Test
+    void permissionsForUser_managerLevelGetsAllFourEquipmentCodes() {
+        when(permissionRepository.equipmentAccess(8L)).thenReturn(Optional.of("MANAGER"));
+
+        assertThat(permissionService.permissionsForUser(UserRole.NURSE, 8L))
+                .contains(PermissionCodes.EQUIPMENT_CHECK, PermissionCodes.EQUIPMENT_HISTORY,
+                        PermissionCodes.EQUIPMENT_MANAGE, PermissionCodes.EQUIPMENT_CORRECT);
+    }
+
+    @Test
+    void permissionsForUser_noneLevelAndGuestAddNothing() {
+        when(permissionRepository.equipmentAccess(9L)).thenReturn(Optional.of("NONE"));
+
+        assertThat(permissionService.permissionsForUser(UserRole.NURSE, 9L))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+        assertThat(permissionService.permissionsForUser(UserRole.GUEST, 9L)).isEmpty();
+    }
+
+    @Test
+    void administratorOwnsEveryEquipmentOperationWithoutAPersonalLevel() {
+        authenticate(UserRole.ADMINISTRATOR);
+
+        assertThat(permissionService.hasAny(PermissionCodes.EQUIPMENT_MANAGE)).isTrue();
+        assertThat(permissionService.has(PermissionCodes.EQUIPMENT_HISTORY)).isTrue();
+        assertThat(permissionService.permissionsForUser(UserRole.ADMINISTRATOR, 5L))
+                .contains(PermissionCodes.EQUIPMENT_CHECK, PermissionCodes.EQUIPMENT_HISTORY,
+                        PermissionCodes.EQUIPMENT_MANAGE, PermissionCodes.EQUIPMENT_CORRECT);
+        verify(permissionRepository, never()).equipmentAccess(anyLong());
+    }
+
+    @Test
+    void twoUsersOfTheSameRoleSeeDifferentPersonalLevels() {
+        when(permissionRepository.equipmentAccess(21L)).thenReturn(Optional.of("MANAGER"));
+        when(permissionRepository.equipmentAccess(22L)).thenReturn(Optional.of("WORKER"));
+
+        Set<String> manager = permissionService.permissionsForUser(UserRole.NURSE, 21L);
+        Set<String> worker = permissionService.permissionsForUser(UserRole.NURSE, 22L);
+
+        assertThat(manager).contains(PermissionCodes.EQUIPMENT_CHECK, PermissionCodes.EQUIPMENT_HISTORY,
+                PermissionCodes.EQUIPMENT_MANAGE, PermissionCodes.EQUIPMENT_CORRECT);
+        assertThat(worker).contains(PermissionCodes.EQUIPMENT_CHECK)
+                .doesNotContain(PermissionCodes.EQUIPMENT_HISTORY,
+                        PermissionCodes.EQUIPMENT_MANAGE, PermissionCodes.EQUIPMENT_CORRECT);
+        // The personal level never leaks into the role snapshot.
+        assertThat(permissionService.permissionsFor(UserRole.NURSE))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+
+        // MANAGER -> NONE leaves only the role matrix for that user.
+        when(permissionRepository.equipmentAccess(21L)).thenReturn(Optional.of("NONE"));
+        assertThat(permissionService.permissionsForUser(UserRole.NURSE, 21L))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+        assertThat(worker).contains(PermissionCodes.EQUIPMENT_CHECK);
+    }
+
+    @Test
+    void permissionsForUser_auditorStaysOutsideTheEquipmentCeiling() {
+        assertThat(PermissionService.isEquipmentEligible(UserRole.AUDITOR)).isFalse();
+        assertThat(PermissionService.isEquipmentEligible(UserRole.GUEST)).isFalse();
+        assertThat(PermissionService.isEquipmentEligible(UserRole.NURSE)).isTrue();
+
+        assertThat(permissionService.permissionsForUser(UserRole.AUDITOR, 11L))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+        verify(permissionRepository, never()).equipmentAccess(anyLong());
+    }
+
+    @Test
+    void hasAny_equipmentCodesConsultTheActualUserId() {
+        authenticate(UserRole.DOCTOR);
+        when(permissionRepository.equipmentAccess(1L)).thenReturn(Optional.of("MANAGER"));
+
+        assertThat(permissionService.hasAny(PermissionCodes.EQUIPMENT_HISTORY)).isTrue();
+        assertThat(permissionService.has(PermissionCodes.EQUIPMENT_CORRECT)).isTrue();
+    }
+
+    @Test
+    void hasAny_withoutEquipmentCodesDoesNotReadThePersonalLevel() {
+        authenticate(UserRole.DOCTOR);
+
+        assertThat(permissionService.has(PermissionCatalog.PATIENT_VIEW)).isFalse();
+        verify(permissionRepository, never()).equipmentAccess(anyLong());
+    }
+
+    @Test
+    void gateOff_hidesAndRejectsEquipmentPermissionsEvenWithStaleRows() {
+        when(equipmentGate.enabled()).thenReturn(false);
+        grants.add(RolePermission.builder().role(UserRole.DOCTOR)
+                .permissionCode(PermissionCodes.EQUIPMENT_CHECK).build());
+
+        assertThat(permissionService.hasForRole(UserRole.DOCTOR, PermissionCodes.EQUIPMENT_CHECK)).isFalse();
+        assertThat(permissionService.permissionsFor(UserRole.DOCTOR))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+        assertThat(permissionService.permissionsForUser(UserRole.DOCTOR, 7L))
+                .doesNotContain(PermissionCodes.EQUIPMENT_CHECK);
+        assertThat(permissionService.catalog()).hasSize(36)
+                .noneMatch(def -> PermissionCodes.isEquipment(def.code()));
+        assertThatThrownBy(() -> permissionService.setRolePermission(
+                UserRole.DOCTOR, PermissionCodes.EQUIPMENT_CHECK, true))
+                .isInstanceOf(BadRequestException.class);
+        verify(permissionRepository, never()).equipmentAccess(anyLong());
     }
 }

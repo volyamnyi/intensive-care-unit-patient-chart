@@ -4,6 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import AppSelectorPage from '../../pages/AppSelectorPage';
 import { ThemeModeProvider } from '../../styles/ThemeContext';
 
+const equipmentGate = vi.hoisted(() => ({ EQUIPMENT_ENABLED: true }));
+vi.mock('../../equipment/featureGate', () => equipmentGate);
+
 const authState: {
   user: { fullName: string } | null;
   selectApp: (...args: unknown[]) => void;
@@ -63,5 +66,24 @@ describe('AppSelectorPage guest empty state', () => {
     renderPage();
     expect(screen.getByText('Адміністративна панель')).toBeInTheDocument();
     expect(screen.queryByText(NO_MODULES_TEXT)).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])('gates the equipment card for CHECK, HISTORY or MANAGE (enabled=%s)', (enabled) => {
+    equipmentGate.EQUIPMENT_ENABLED = enabled;
+    for (const permission of ['EQUIPMENT_CHECK', 'EQUIPMENT_HISTORY', 'EQUIPMENT_MANAGE']) {
+      authState.hasPermission = (p) => p === permission;
+      const rendered = renderPage();
+      expect(screen.queryAllByText('Перевірка обладнання')).toHaveLength(enabled ? 1 : 0);
+      expect(screen.queryAllByText(NO_MODULES_TEXT)).toHaveLength(enabled ? 0 : 1);
+      rendered.unmount();
+    }
+  });
+
+  it('does not show the equipment card for CORRECT without HISTORY', () => {
+    equipmentGate.EQUIPMENT_ENABLED = true;
+    authState.hasPermission = (p) => p === 'EQUIPMENT_CORRECT';
+    renderPage();
+    expect(screen.queryByText('Перевірка обладнання')).not.toBeInTheDocument();
+    expect(screen.getByText(NO_MODULES_TEXT)).toBeInTheDocument();
   });
 });

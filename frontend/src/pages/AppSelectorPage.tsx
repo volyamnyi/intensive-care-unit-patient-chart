@@ -4,6 +4,7 @@ import { FileText, Hospital, Shield, Wrench } from 'lucide-react';
 import { Card, CardContent, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '../services/AuthContext';
+import { equipmentCapabilities } from '../equipment/access';
 
 const cards = [
   {
@@ -54,7 +55,8 @@ export default function AppSelectorPage() {
 
   const visibleCards = cards.filter((card) => hasPermission(card.permission));
   const showAdminCard = hasPermission('MODULE_ADMIN_ACCESS');
-  const hasNoModules = visibleCards.length === 0 && !showAdminCard;
+  const showEquipment = equipmentCapabilities(hasRole, hasPermission).visible;
+  const hasNoModules = !showEquipment && visibleCards.length === 0 && !showAdminCard;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background p-3">
@@ -77,6 +79,17 @@ export default function AppSelectorPage() {
             </CardContent>
           </Card>
         ))}
+        {showEquipment && (
+          <Card className="w-[300px] cursor-pointer" onClick={() => navigate('/equipment-checks')}>
+            <CardContent className="flex flex-col items-center p-4 text-center">
+              <div className="mb-1" style={{ color: '#0f766e' }}>
+                <Wrench className="size-12" />
+              </div>
+              <CardTitle className="font-rubik text-base font-semibold">Перевірка обладнання</CardTitle>
+              <CardDescription>Центр реабілітації</CardDescription>
+            </CardContent>
+          </Card>
+        )}
         {showAdminCard && (
           <Card className="w-[300px] cursor-pointer" onClick={() => navigate('/admin', { replace: true })}>
             <CardContent className="flex flex-col items-center p-4 text-center">

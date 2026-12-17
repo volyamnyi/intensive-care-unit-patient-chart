@@ -75,6 +75,12 @@ public final class PermissionCatalog {
     public static final String HANDOVER_VIEW = PermissionCodes.HANDOVER_VIEW;
     public static final String HANDOVER_SUBMIT_ACCEPT = PermissionCodes.HANDOVER_SUBMIT_ACCEPT;
 
+    // Equipment checks (branch feature-equipment-checks, epic #519)
+    public static final String EQUIPMENT_MANAGE = PermissionCodes.EQUIPMENT_MANAGE;
+    public static final String EQUIPMENT_CHECK = PermissionCodes.EQUIPMENT_CHECK;
+    public static final String EQUIPMENT_CORRECT = PermissionCodes.EQUIPMENT_CORRECT;
+    public static final String EQUIPMENT_HISTORY = PermissionCodes.EQUIPMENT_HISTORY;
+
     /** A single permission definition shown in the admin matrix UI. */
     public record Def(String code, String label, String description, String category) {
     }
@@ -84,6 +90,7 @@ public final class PermissionCatalog {
     private static final String PROSTHETICS = "Протезування";
     private static final String MODULES = "Модулі";
     private static final String HANDOVER = "Передача зміни";
+    private static final String EQUIPMENT = "Обладнання";
 
     private static final List<Def> DEFINITIONS = List.of(
             new Def(EPISODE_CREATE, "Створення епізоду",
@@ -158,7 +165,15 @@ public final class PermissionCatalog {
             new Def(HANDOVER_VIEW, "Перегляд передачі зміни",
                     "Перегляд передач і клінічного змісту модуля", HANDOVER),
             new Def(HANDOVER_SUBMIT_ACCEPT, "Здача та прийняття",
-                    "Здача та прийняття передачі зміни", HANDOVER));
+                    "Здача та прийняття передачі зміни", HANDOVER),
+            new Def(EQUIPMENT_MANAGE, "Обладнання кабінетів",
+                    "Додавання та переміщення обладнання", EQUIPMENT),
+            new Def(EQUIPMENT_CHECK, "Перевірка обладнання",
+                    "Заповнення чек-листа", EQUIPMENT),
+            new Def(EQUIPMENT_CORRECT, "Виправлення перевірок",
+                    "Виправлення записів у журналі перевірок", EQUIPMENT),
+            new Def(EQUIPMENT_HISTORY, "Журнал обладнання",
+                    "Перегляд перевірок напряму", EQUIPMENT));
 
     /**
      * Default role-permission matrix, aligned with the approved access table.

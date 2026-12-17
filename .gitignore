@@ -44,6 +44,7 @@ pixel-perfect-studio-main/
 *.png
 # Виняток: ілюстрації ЗІЗ для візарда «Виробництво протезів» мають жити в git (#293)
 !frontend/public/ppe/*.png
+!frontend/src/assets/equipment/*.png
 # Original clinical handover memo; copied byte-for-byte, no patient data (#478).
 !frontend/public/handover/algorithm.png
 # Виняток: Playwright screenshot baselines сповіщення про взаємодії (#352) —

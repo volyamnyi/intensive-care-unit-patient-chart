@@ -37,6 +37,32 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void responseStatus_mapsExpectedClientErrorsToTheCanonicalEnvelope() {
+        var handler = new GlobalExceptionHandler();
+
+        var bad = handler.handleResponseStatus(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "bad input"));
+        assertThat(bad.getStatusCode().value()).isEqualTo(400);
+        assertThat(bad.getBody().getCode()).isEqualTo(ErrorCode.BAD_REQUEST);
+
+        var missing = handler.handleResponseStatus(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.NOT_FOUND, "missing"));
+        assertThat(missing.getStatusCode().value()).isEqualTo(404);
+        assertThat(missing.getBody().getCode()).isEqualTo(ErrorCode.NOT_FOUND);
+
+        var conflict = handler.handleResponseStatus(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "stale"));
+        assertThat(conflict.getStatusCode().value()).isEqualTo(409);
+        assertThat(conflict.getBody().getCode()).isEqualTo(ErrorCode.VERSION_CONFLICT);
+
+        var server = handler.handleResponseStatus(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "raw detail"));
+        assertThat(server.getStatusCode().value()).isEqualTo(500);
+        assertThat(server.getBody().getCode()).isEqualTo(ErrorCode.INTERNAL_ERROR);
+        assertThat(server.getBody().getMessage()).isEqualTo("An internal error occurred.");
+    }
+
+    @Test
     void illegalArgument_usesFixedTemplateWithoutEcho() {
         var handler = new GlobalExceptionHandler();
 

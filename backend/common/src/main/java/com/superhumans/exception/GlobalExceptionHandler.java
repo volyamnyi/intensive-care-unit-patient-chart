@@ -20,6 +20,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -167,6 +168,34 @@ public class GlobalExceptionHandler {
                 new ErrorResponse(ErrorCode.BAD_REQUEST, ex.getMessage(), correlationId()));
     }
 
+    /**
+     * Equipment command adapters may raise {@link ResponseStatusException} for
+     * expected 400/401/403/404/409/422 outcomes. Map them to the canonical
+     * error envelope instead of the generic 500 catch-all; a real 5xx stays
+     * detail-free.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(ResponseStatusException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+        if (status == null || status.is5xxServerError()) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+                    new ErrorResponse(ErrorCode.INTERNAL_ERROR,
+                            "An internal error occurred.", correlationId()));
+        }
+        String code = switch (status) {
+            case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
+            case FORBIDDEN -> ErrorCode.FORBIDDEN;
+            case NOT_FOUND -> ErrorCode.NOT_FOUND;
+            case CONFLICT -> ErrorCode.VERSION_CONFLICT;
+            case UNPROCESSABLE_CONTENT -> ErrorCode.BUSINESS_RULE;
+            default -> ErrorCode.BAD_REQUEST;
+        };
+        String message = ex.getReason() == null || ex.getReason().isBlank()
+                ? status.getReasonPhrase() : ex.getReason();
+        return ResponseEntity.status(status).body(
+                new ErrorResponse(code, message, correlationId()));
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         String message = ex.getConstraintViolations().stream()
@@ -221,6 +250,33 @@ public class GlobalExceptionHandler {
         log.error("MIS upstream error", ex);
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(
                 new ErrorResponse(ErrorCode.MIS_UPSTREAM_ERROR, "MIS returned an error.", correlationId()));
+    }
+
+    /**
+     * Equipment test mail without a configured sender component/address. The
+     * rest of the module keeps working; the raw cause is not echoed.
+     */
+    @ExceptionHandler(com.superhumans.equipment.MailNotConfiguredException.class)
+    public ResponseEntity<ErrorResponse> handleMailNotConfigured(
+            com.superhumans.equipment.MailNotConfiguredException ex) {
+        log.warn("Equipment test mail is not configured");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(
+                new ErrorResponse(ErrorCode.MAIL_NOT_CONFIGURED,
+                        "Mail sender is not configured.", correlationId()));
+    }
+
+    /**
+     * The SMTP server failed the one manual test send. The response must not
+     * claim the recipient did not receive anything, and no retry is attempted
+     * automatically.
+     */
+    @ExceptionHandler(com.superhumans.equipment.MailDeliveryException.class)
+    public ResponseEntity<ErrorResponse> handleMailDelivery(
+            com.superhumans.equipment.MailDeliveryException ex) {
+        log.warn("Equipment test mail delivery failed");
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(
+                new ErrorResponse(ErrorCode.MAIL_DELIVERY_FAILED,
+                        "Mail delivery failed.", correlationId()));
     }
 
     /**

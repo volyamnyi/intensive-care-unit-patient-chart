@@ -10,7 +10,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql)](https://www.postgresql.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Supercare** is a full-stack electronic medical record platform. Its ICU chart module implements the Ukrainian standard form **003-15/о «Карта інтенсивної терапії»**. Enables doctors and nurses to digitally manage patient ICU charts — including hourly vital sign tracking, fluid balance monitoring, prescription management, clinical scale assessments, PDF generation (A4 landscape, Times New Roman), and digital signing workflows. The platform also hosts the medication sheet, prosthetics manufacturing, shift handover and administration modules.
+> **Supercare** is a full-stack electronic medical record platform. Its ICU chart module implements the Ukrainian standard form **003-15/о «Карта інтенсивної терапії»**. Enables doctors and nurses to digitally manage patient ICU charts — including hourly vital sign tracking, fluid balance monitoring, prescription management, clinical scale assessments, PDF generation (A4 landscape, Times New Roman), and digital signing workflows. The platform also hosts the medication sheet, prosthetics manufacturing, shift handover, branch-only equipment checks and administration modules.
 
 **Also includes: Prosthetics Manufacturing Module** — A workflow management system for prosthetics production (from order selection → template selection → step-by-step wizard → PDF reports), with role-based access (PROSTHETIST / PROSTHETICS_ADMINISTRATOR).
 
@@ -65,8 +65,18 @@ The [medication SQL Server lab](docker/mssql/README.md) exercises the existing m
 - **Evidence Upload** — Image/PDF uploads (10 MB limit) per step
 - **Production Monitoring** — Read-only manufacturing overview at `/prosthetics/production`: 9 KPI cards, status/assignee/overdue filters, work-item table with pagination, detail drawer, team workload, attention queue, editable overdue/stale normatives, throughput area chart (`recharts`)
 
+### For Equipment Workers / Managers (branch-only)
+- **Equipment check** - Mobile-first weekly/extra checklist per room: all active items for a weekly check, a partial selection for an extra check, fault note up to 1000 characters, immutable server-owned snapshot.
+- **Journal and A4 print** - Kyiv-day journal grouped by room, selected/period print of form ЗП-СОП-14-14/05, corrected-sheet print.
+- **Corrections** - Append-only revision with a mandatory reason, conflict detection between editors, history.
+- **Room inventory** - Add, move, return the latest movement, replace or retire an item; stable IDs and append-only movements/retirements.
+- **Schedule** - Europe/Kyiv check/reminder days and time, revisioned save, effective-day history, separate fault/missed recipient lists, read-only preview and one explicitly confirmed test letter per action.
+- **Manager report** - Current state, period faults, lateness/misses, weekly plan, per-item timeline.
+- **Personal access** - `NONE` / `WORKER` / `MANAGER` in addition to the role matrix; re-login applies a changed level.
+- **Local-only gate** - Only `refs/heads/feature-equipment-checks` with matching build/live SHA and repository root; no card, route, API, DB changes or mail in OFF builds.
+
 ### Global UI
-- **GlobalLayout** — Unified AppBar header with dynamic route-based titles for all pages
+- **GlobalLayout** - Unified AppBar header with dynamic route-based titles for all pages
 - **Dark/Light Theme** — Default light mode with global toggle in header
 - **App Selector** — Choose between ICU Chart, Prescription Sheet, and Prosthetics Manufacturing modules
 
@@ -236,6 +246,8 @@ app:
 
 Every PostgreSQL datasource can be overridden with environment variables: `APP_DATASOURCE_<CORE|ICU|PROSTH>_<URL|USERNAME|PASSWORD>`. Schema is managed by Liquibase (`db/changelog/db.changelog-master-{core,icu,prosth}.yaml`). The Medication Sheet is SQL Server only: it reads `APP_MIS_DB_URL`, `APP_MIS_DB_USERNAME`, `APP_MIS_DB_PASSWORD` and expects the versioned `llp`/`llp_transfer` schema (lab package for local Docker, DBA package for the real MIS).
 
+Equipment mail uses the existing Spring Mail component. Configure it only through environment names: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH`, `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE`. `SPRING_MAIL_USERNAME` is the sender address. Without it the preview works and the confirmed test letter returns `503`; an SMTP failure returns `502`; `204` means the server accepted the letter, not that the recipient read it. No automatic sending exists.
+
 Frontend API URL in `frontend/src/api/client.ts`:
 
 ```typescript
@@ -273,6 +285,27 @@ cd frontend && npm run build          # outputs to frontend/dist/
 cd ../backend && mvn clean package -DskipTests
 java -jar app/target/app-*.jar
 ```
+
+### Equipment checks — local ON/OFF
+
+The module is intentionally local-branch-only and is not announced as production-available.
+
+```bash
+# ON: exact branch, matching build/live SHA and repository root
+git symbolic-ref --quiet HEAD   # refs/heads/feature-equipment-checks
+cd backend && mvn -pl app -am clean package -DskipTests
+cd ../frontend && npm run build
+cd ../tests && npx playwright test --project=equipment-chromium
+
+# OFF: build with Git unavailable (or run from main/another ref); use fresh DBs
+# PATH contains no git -> provenance metadata enabled=false
+cd backend && mvn -pl app -am clean package -DskipTests
+# OFF backend: /api/equipment-checks/* -> 404, no equipment tables/permissions/mail
+# OFF frontend: no Equipment* chunks, no card/tab
+cd tests && npx playwright test -c equipment-off.config.ts
+```
+
+Prerequisites: PostgreSQL 16, four databases, `APP_LDAP_ENABLED=false` for isolated runs, `tests/mis-stub` on `:9099`, Mailpit/local SMTP only for transport checks, and the 9 `APP_TEST_USERNAME*`/`APP_TEST_PASSWORD*` accounts. Never use production, real MIS, corporate AD or real mail for automated runs.
 
 ---
 
@@ -455,6 +488,33 @@ java -jar app/target/app-*.jar
 | `POST` | `/api/prosthesis-manufacturing/delegations/{id}/cancel` | `DELEGATE` or `FORCE_DELEGATE` | Cancel a pending request (initiator; `FORCE_DELEGATE` may cancel any) |
 | `GET` | `/api/prosthesis-manufacturing/instances/{id}/transfers` | module access (owner or team reader) | Scoped canonical-audit history (no `AUDIT_ACCESS` needed) |
 
+### Equipment Checks (branch-only)
+> Available only with the exact local branch `refs/heads/feature-equipment-checks`, matching build/live SHA and repository root. OFF builds expose none of these routes. All requests need `X-Equipment-Build-Sha` equal to the build SHA; a mismatch is `409 CONFLICT`. Full contract and evidence: [`docs/Equipment-Checks-Implementation-UA.md`](docs/Equipment-Checks-Implementation-UA.md).
+
+| Method | URL | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/equipment-checks/access` | ADMINISTRATOR | Personal access directory |
+| `PUT` | `/api/equipment-checks/access/{id}` | ADMINISTRATOR | Set `NONE`/`WORKER`/`MANAGER` with revision |
+| `GET` | `/api/equipment-checks/catalog` | ADMIN or `EQUIPMENT_CHECK`/`EQUIPMENT_HISTORY` | Active room/item catalog |
+| `POST` | `/api/equipment-checks` | ADMIN or `EQUIPMENT_CHECK`/`EQUIPMENT_HISTORY` | Create immutable check snapshot (client UUID, weekly/extra, answers, notes) |
+| `GET` | `/api/equipment-checks?from&to` | ADMIN or `EQUIPMENT_HISTORY` | Kyiv-day journal |
+| `GET` | `/api/equipment-checks/{checkId}/corrections` | ADMIN or `EQUIPMENT_HISTORY` | Correction history |
+| `POST` | `/api/equipment-checks/{checkId}/corrections` | ADMIN or `EQUIPMENT_CORRECT` + `EQUIPMENT_HISTORY` | Append revision with reason |
+| `GET` | `/api/equipment-checks/inventory` | ADMIN or `EQUIPMENT_MANAGE` | Room inventory |
+| `GET` | `/api/equipment-checks/inventory/movements` | ADMIN or `EQUIPMENT_MANAGE` | Movement history |
+| `POST` | `/api/equipment-checks/inventory` | ADMIN or `EQUIPMENT_MANAGE` | Add/move/return (request UUID; return requires latest movement) |
+| `GET` | `/api/equipment-checks/inventory/retirements` | ADMIN or `EQUIPMENT_MANAGE` | Replacements/retirements |
+| `POST` | `/api/equipment-checks/inventory/retirements` | ADMIN or `EQUIPMENT_MANAGE` | Retire or replace (new ID for replacement) |
+| `GET` | `/api/equipment-checks/schedule` | ADMIN or CHECK/HISTORY/MANAGE | Saved schedule and next Kyiv dates |
+| `GET` | `/api/equipment-checks/schedule/preview?checkDay&reminderDay&time` | ADMIN or `EQUIPMENT_MANAGE` | Draft schedule preview |
+| `PUT` | `/api/equipment-checks/schedule` | ADMIN or `EQUIPMENT_MANAGE` | Revisioned save with effective-day history |
+| `GET` | `/api/equipment-checks/report?from&to` | ADMIN or `EQUIPMENT_HISTORY` | Manager report: state, faults, plan |
+| `GET` | `/api/equipment-checks/report/{item}/timeline` | ADMIN or `EQUIPMENT_HISTORY` | Per-item state timeline |
+| `GET` | `/api/equipment-checks/schedule/recipients` | ADMIN or `EQUIPMENT_MANAGE` | Fault/missed recipient lists |
+| `PUT` | `/api/equipment-checks/schedule/recipients` | ADMIN or `EQUIPMENT_MANAGE` | Normalize and save both lists |
+| `GET` | `/api/equipment-checks/schedule/notifications?day=` | ADMIN or `EQUIPMENT_MANAGE` | Read-only fault/missed preview |
+| `POST` | `/api/equipment-checks/schedule/notifications/test` | ADMIN or `EQUIPMENT_MANAGE` | One confirmed test letter to one address |
+
 ### Vital Signs
 | Method | URL | Auth | Description |
 |---|---|---|---|
@@ -514,17 +574,20 @@ Legacy MedicineList import (issues #285–#292) was cancelled by owner decision:
 
 ```
 icu-patient-chart/
-├── backend/                    ← Maven multi-module reactor (parent POM + 5 modules: common, icu-chart, medication-sheet, prosthesis-manufacturing, app)
+├── backend/                    ← Maven multi-module reactor (parent POM + 6 modules: common, icu-chart, medication-sheet, prosthesis-manufacturing, shift-handover, app)
 │   ├── common/                 ← shared platform leaf (no internal deps): `@SpringBootApplication` main class, auth/JWT,
 │   │   │                         security config, multi-DB wiring, platform controllers (auth/user/patient/admin/audit/
-│   │   │                         settings), `entity/base` + `entity/core` (User, Permission, RolePermission,
-│   │   │                         AuditLog, ...), `repository/core`, exception handlers, MIS client, services (Auth,
-│   │   │                         Audit, PermissionService/PermissionCatalog), Liquibase changelogs (master yamls + 60
-│   │   │                         SQL files in `db/changelog/{core (16), icu (11), med (13), prosth (20)}/`)
+│   │   │                         settings/equipment-checks), `entity/base` + `entity/core` (User, Permission,
+│   │   │                         RolePermission, AuditLog, ...), `repository/core`, exception handlers, MIS client,
+│   │   │                         services (Auth, Audit, PermissionService/PermissionCatalog, equipment checks),
+│   │   │                         Liquibase changelogs (master yamls + 61 SQL files in
+│   │   │                         `db/changelog/{core (17), icu (11), med (13), prosth (20)}/`; `033` is the
+│   │   │                         equipment-item identity fix)
 │   ├── icu-chart/              ← ICU chart feature: `com.superhumans.icu.*` (entities + repositories) + ICU domain
 │   │                             packages (controller ×13, service ×16, dto, mapper); depends on common
 │   ├── medication-sheet/       ← medication sheet feature (`com.superhumans.medicationsheet.*`); depends on common
 │   ├── prosthesis-manufacturing/ ← prosthetics feature (`com.superhumans.prosthesismanufacturing.*`); depends on common
+│   ├── shift-handover/         ← shift handover/PPR feature; depends on common
 │   └── app/                    ← deployable shell (no production code): repackages the runnable JAR (mainClass in
 │                                 common); hosts the ArchUnit `ModuleBoundaryTest`
 ├── frontend/                   ← React 19 + TypeScript + Vite + Tailwind CSS 4 + Base UI (single app, no feature subfolder roots)
@@ -534,20 +597,22 @@ icu-patient-chart/
 │   ├── index.html
 │   └── src/
 │       ├── App.tsx             # Root component + routing (Guard / LoginRoute / RoleRedirect)
-│       ├── pages/              # LoginPage, AppSelectorPage, doctor/, nurse/, prescription/, prosthetics/, admin/
+│       ├── pages/              # LoginPage, AppSelectorPage, doctor/, nurse/, prescription/, prosthetics/, admin/, equipment-checks pages
 │       ├── components/         # per-feature: icu/, monitoring/, prescription/, common/, prosthetics/, navigation/, ui/
 │       ├── api/                # client.ts + per-feature modules (platform, icu, medication, prosthetics)
 │       ├── types/              # shared DTO types: core.ts, icu.ts, medication.ts
+│       ├── equipment/          # typed equipment boundary (checkSheet, inventory, report, schedule, provenance, access)
 │       ├── prosthetics/        # isolated feature root (ProstheticsContext, types, validation, failureCategories)
 │       ├── services/           # AuthContext
 │       ├── layouts/            # Doctor, Nurse, Global layouts
 │       ├── lib/ utils/         # shared helpers (clinicalRanges, errorMessage)
-  │   └── test/               # Vitest tests (149 files)
-├── tests/                      # Playwright E2E (113 files, 10 projects)
-│   ├── playwright.config.ts
+  │   └── test/               # Vitest tests (159 files)
+├── tests/                      # Playwright E2E (118 files, 570 tests locally, 11 projects)
+│   ├── playwright.config.ts    # + equipment-chromium
+│   ├── equipment-off.config.ts # OFF-only verification
 │   ├── pages/                  # Page objects (7)
 │   ├── fixtures/               # Role-based test fixtures
-│   └── specs/                  # Test specs
+│   └── specs/                  # 117 tracked specs + equipment/ and equipment-off/
 ├── docs/                       # Технічне завдання (3026 lines), TESTING_GUIDE
 └── README.md
 ```
@@ -564,9 +629,9 @@ icu-patient-chart/
 | `mvn -pl app spring-boot:run` | Dev server on `:8085` |
 | `mvn clean package -DskipTests` | Build JAR |
 | `mvn compile` | Compile only |
-| `mvn test` | Run unit tests (292 test files) |
+| `mvn test` | Run unit tests (302 test files; 1635 tests) |
 | `mvn verify` | Unit tests + JaCoCo coverage floor (0.50 instruction / 0.40 branch per module) — the CI backend-test gate |
-| `mvn test -Pintegration-test` | Run integration tests (398) — requires Docker/PostgreSQL |
+| `mvn test -Pintegration-test` | Run integration tests (450) — requires Docker/PostgreSQL 16 |
 
 #### Frontend
 | Command | Action |
@@ -575,12 +640,12 @@ icu-patient-chart/
 | `npm run build` | `tsc -b && vite build` |
 | `npm run lint` | Oxlint |
 | `npx tsc --noEmit` | Type-check without build |
-| `npm t` | Run Vitest tests (1274 across 149 files) |
+| `npm t` | Run Vitest tests (1423 across 160 files) |
 
 #### E2E Tests (`cd tests`)
 | Command | Action |
 |---|---|
-| `npx playwright test` | Run all E2E tests (113 files, 556 tests) |
+| `npx playwright test` | Run all E2E tests (118 files, 570 tests locally; includes untracked exploratory specs) |
 | `npx playwright test --project=doctor-chromium --project=hod-chromium --workers=1` | Run only doctor + HOD tests |
 | `npx playwright test --ui` | Run with Playwright UI mode |
 | `npx playwright test --list` | List tests |
@@ -596,16 +661,17 @@ icu-patient-chart/
 | `backend-test` | `mvn clean test` (unit, PostgreSQL service) | Same |
 | `backend-integration` | `mvn test -Pintegration-test` | Same |
 | `frontend-test` | Vitest + production build | Same |
-| `e2e-test` | Playwright (113 files; `needs: backend-test, frontend-test`) | Same |
+| `e2e-test` | Playwright (117 tracked specs + setup; `needs: backend-test, frontend-test`) | Same |
 | `build` | JAR + frontend dist artifacts | Main push only; needs all 5 jobs |
 
 CI jobs run in parallel when triggered; if any fails, fix and repeat until every check passes.
 
 ### Testing Summary
-- **Backend tests**: 291 test files across the multi-module reactor — common (66) + icu-chart (97) + medication-sheet (33) + prosthesis-manufacturing (64) + shift-handover (29) + app (2, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn test`
-- **Backend integration tests**: 398 tests — `mvn test -Pintegration-test`
-- **Frontend Vitest tests**: 1263 tests (144 files) — includes responsive + prosthetics + shift-handover suites
-- **E2E Playwright tests**: 113 files (556 tests), 10 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, responsive-mobile, responsive-tablet)
+- **Backend tests**: 302 test files, **1635 unit tests** across the multi-module reactor — common (323 + 17 LDAP-gated skips) + icu-chart (459 + 9 skips) + medication-sheet (254) + prosthesis-manufacturing (405) + shift-handover (183 + 4 Postgres-gated skips) + app (11, ArchUnit `ModuleBoundaryTest` + `MultidbPackageStringsTest`) — `mvn verify`
+- **Backend integration tests**: **450** tests on PostgreSQL 16 (common 10, med 29, prosth 84, icu 327; 15 Ldap/Postgres-gated skips) — `mvn test -Pintegration-test`
+- **Frontend Vitest tests**: **1423 tests (160 files)** — includes responsive + prosthetics + shift-handover + equipment boundaries
+- **E2E Playwright tests**: **118 files / 570 tests locally**, 11 projects (setup, login, doctor, nurse, hod, admin, api, prosthetics, equipment, responsive-mobile, responsive-tablet). Tracked specs: 117 + setup; the local list may include untracked exploratory files. Equipment project: **29/29** (15 setup + 14 equipment); OFF config: **1/1**.
+- **Audit v2**: **171 ON / 160 OFF** actions (11 equipment); `docs/Access-Matrix.md`: **245** endpoints; core changesets: **33** (up to `033`).
 - **CI**: GitHub Actions — PostgreSQL service, JDK 25, Node 22, Playwright chromium, 40min timeout
 
 ### Resolved Issues (from exploratory testing — #71-#74)

@@ -2,6 +2,7 @@ package com.superhumans.audit;
 
 import com.superhumans.audit.AuditActionDefinition.EventClass;
 import com.superhumans.audit.AuditActionDefinition.Flag;
+import com.superhumans.equipment.EquipmentProvenance;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -18,8 +19,9 @@ class AuditActionCatalogTest {
 
     @Test
     void catalog_containsAllAtomicModuleActions() {
-        assertThat(AuditActionCatalog.definitions()).hasSize(160);
-        assertThat(AuditActionCatalog.forModule("platform")).hasSize(20);
+        int equipmentActions = EquipmentProvenance.current().enabled() ? 11 : 0;
+        assertThat(AuditActionCatalog.definitions()).hasSize(160 + equipmentActions);
+        assertThat(AuditActionCatalog.forModule("platform")).hasSize(20 + equipmentActions);
         assertThat(AuditActionCatalog.forModule("icu")).hasSize(43);
         assertThat(AuditActionCatalog.forModule("medication")).hasSize(26);
         assertThat(AuditActionCatalog.forModule("prosthetics")).hasSize(38);

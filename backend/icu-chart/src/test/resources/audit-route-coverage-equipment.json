@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "note": "Branch-gated equipment mutating routes (epic #519). Loaded only when the exact-branch provenance gate is ON; OFF must expose none of these routes.",
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/api/equipment-checks/access/{id}",
+      "actions": ["platform.equipment.access.change"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks",
+      "actions": ["platform.equipment.check.create"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/{checkId}/corrections",
+      "actions": ["platform.equipment.check.correct"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/inventory",
+      "actions": ["platform.equipment.inventory.change"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/inventory/retirements",
+      "actions": ["platform.equipment.inventory.retire"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/equipment-checks/schedule",
+      "actions": ["platform.equipment.schedule.change"]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/equipment-checks/schedule/recipients",
+      "actions": ["platform.equipment.recipients.change"]
+    },
+    {
+      "method": "POST",
+      "path": "/api/equipment-checks/schedule/notifications/test",
+      "actions": ["platform.equipment.notification.test"]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package com.superhumans.entity.core;
 
+import java.util.Set;
+
 /**
  * Canonical RBAC permission-code constants (#427 item 2). This class lives in
  * an allowlisted package ({@code entity.core}), so feature modules may import
@@ -60,4 +62,23 @@ public final class PermissionCodes {
     // Shift handover (Передача зміни)
     public static final String HANDOVER_VIEW = "HANDOVER_VIEW";
     public static final String HANDOVER_SUBMIT_ACCEPT = "HANDOVER_SUBMIT_ACCEPT";
+
+    // Equipment checks (branch feature-equipment-checks, epic #519)
+    public static final String EQUIPMENT_MANAGE = "EQUIPMENT_MANAGE";
+    public static final String EQUIPMENT_CHECK = "EQUIPMENT_CHECK";
+    public static final String EQUIPMENT_CORRECT = "EQUIPMENT_CORRECT";
+    public static final String EQUIPMENT_HISTORY = "EQUIPMENT_HISTORY";
+
+    private static final Set<String> EQUIPMENT_CODES = Set.of(
+            EQUIPMENT_MANAGE, EQUIPMENT_CHECK, EQUIPMENT_CORRECT, EQUIPMENT_HISTORY);
+
+    /** Whether the code belongs to the equipment feature. */
+    public static boolean isEquipment(String code) {
+        return code != null && EQUIPMENT_CODES.contains(code);
+    }
+
+    /** Immutable set of the four equipment codes. */
+    public static Set<String> equipmentCodes() {
+        return EQUIPMENT_CODES;
+    }
 }
