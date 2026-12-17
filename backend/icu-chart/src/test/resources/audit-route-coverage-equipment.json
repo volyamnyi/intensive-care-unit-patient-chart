@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Branch-gated equipment mutating routes (epic #519). Loaded only when the exact-branch provenance gate is ON; OFF must expose none of these routes.",
+  "note": "Build-gated equipment mutating routes (epic #519). Loaded only when the build provenance gate is ON; OFF must expose none of these routes.",
   "routes": [
     {
       "method": "PUT",

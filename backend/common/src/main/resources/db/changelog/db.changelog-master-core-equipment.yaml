@@ -1,5 +1,5 @@
 databaseChangeLog:
-  # Equipment module (branch feature-equipment-checks only). The base core
+  # Equipment module (matching build SHA and repository root). The base core
   # chain is included unchanged, so the schema identity up to 022 is stable.
   # The provenance gate selects this root only when ON; the base master keeps
   # the OFF chain at 022. The 023-032 files use the owner-approved real

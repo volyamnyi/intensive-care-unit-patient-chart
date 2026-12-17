@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Thin admin adapter for personal equipment access. Registered only when the
- * exact-branch provenance gate is ON; every method is restricted to
+ * build provenance gate is ON; every method is restricted to
  * ADMINISTRATOR. The service owns the transaction, history and Audit v2 fact.
  */
 @RestController

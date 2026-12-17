@@ -7,8 +7,8 @@ import { readEquipmentProvenance, writeEquipmentProvenanceMetadata } from './bui
 // Optional isolated-stack override; default keeps the documented local backend port.
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:8085'
 
-// Equipment is available only in the exact local branch and only when the
-// backend reports the same HEAD SHA through the build header. The marker is
+// Equipment uses the Git SHA regardless of branch. The client sends
+// this SHA in the build header for the backend to verify. The marker is
 // regenerated in node_modules (never committed) so a stale ON cannot survive.
 const equipmentProvenance = readEquipmentProvenance(__dirname)
 writeEquipmentProvenanceMetadata(

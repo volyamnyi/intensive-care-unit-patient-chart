@@ -14,7 +14,7 @@ class CoreDatabaseConfigTest {
 
     private EquipmentFeatureGate gate(boolean enabled) {
         return new EquipmentFeatureGate(new EquipmentProvenance.Decision(
-                enabled, EquipmentProvenance.BRANCH_REF, enabled ? SHA : "", enabled ? "OK" : "METADATA_OFF"));
+                enabled, "refs/heads/main", enabled ? SHA : "", enabled ? "OK" : "METADATA_OFF"));
     }
 
     @Test

@@ -8,28 +8,8 @@ import java.nio.file.Path;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Build/build-run provenance for the equipment module.
- *
- * <p>The feature is intentionally available only in the exact local branch
- * {@code refs/heads/feature-equipment-checks}. The decision is made from two
- * independent facts:
- * <ul>
- *   <li>the Maven-generated {@code equipment-provenance.properties} resource
- *       (branch, SHA, root, enabled) — regenerated on every build and never
- *       committed;</li>
- *   <li>the live git state of the working tree at startup — the same exact
- *       branch, the same HEAD SHA, the same repository root.</li>
- * </ul>
- *
- * <p>Any failure, missing metadata, detached HEAD, tag, similar branch name,
- * different SHA or a run outside git is OFF. No environment variable, URL
- * parameter, browser storage or directory name can turn the feature on.
- */
+/** Match the build SHA and repository root at startup. Branch names are diagnostic only. */
 public final class EquipmentProvenance {
-
-    /** Exact symbolic ref of the only branch allowed to run the feature. */
-    public static final String BRANCH_REF = "refs/heads/feature-equipment-checks";
 
     private static final String METADATA_RESOURCE = "/equipment-provenance.properties";
 
@@ -71,19 +51,12 @@ public final class EquipmentProvenance {
         if (metadata == null || !metadata.enabled()) {
             return off("METADATA_OFF");
         }
-        String buildBranch = strip(metadata.branch());
         String buildSha = strip(metadata.sha());
-        if (!BRANCH_REF.equals(buildBranch)) {
-            return off("METADATA_BRANCH_MISMATCH");
-        }
         if (!validSha(buildSha)) {
             return off("METADATA_SHA_INVALID");
         }
         if (git == null) {
             return off("GIT_UNAVAILABLE");
-        }
-        if (!BRANCH_REF.equals(strip(git.symbolicRef()))) {
-            return off("LIVE_BRANCH_MISMATCH");
         }
         if (!buildSha.equalsIgnoreCase(strip(git.headSha()))) {
             return off("LIVE_SHA_MISMATCH");
@@ -94,11 +67,11 @@ public final class EquipmentProvenance {
                 || !git.sentinels()) {
             return off("ROOT_MISMATCH");
         }
-        return new Decision(true, BRANCH_REF, buildSha.toLowerCase(), "OK");
+        return new Decision(true, git.symbolicRef(), buildSha.toLowerCase(), "OK");
     }
 
     private static Decision off(String reason) {
-        return new Decision(false, BRANCH_REF, "", reason);
+        return new Decision(false, "", "", reason);
     }
 
     private static boolean validSha(String value) {

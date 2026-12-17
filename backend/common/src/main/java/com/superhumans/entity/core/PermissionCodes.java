@@ -63,7 +63,7 @@ public final class PermissionCodes {
     public static final String HANDOVER_VIEW = "HANDOVER_VIEW";
     public static final String HANDOVER_SUBMIT_ACCEPT = "HANDOVER_SUBMIT_ACCEPT";
 
-    // Equipment checks (branch feature-equipment-checks, epic #519)
+    // Equipment checks (epic #519)
     public static final String EQUIPMENT_MANAGE = "EQUIPMENT_MANAGE";
     public static final String EQUIPMENT_CHECK = "EQUIPMENT_CHECK";
     public static final String EQUIPMENT_CORRECT = "EQUIPMENT_CORRECT";

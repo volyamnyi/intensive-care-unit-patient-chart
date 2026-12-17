@@ -135,9 +135,7 @@
                 </executions>
             </plugin>
             <!-- Equipment provenance (#521): regenerate the ON/OFF metadata
-                 from the exact git ref on every build. The generated resource
-                 is never committed. Default is OFF for any other branch,
-                 detached HEAD, tag, missing git or failed command. -->
+                 for each build. The branch is diagnostic only. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
@@ -202,8 +200,6 @@
                                 </condition>
                                 <condition property="equipment.enabled" value="true">
                                     <and>
-                                        <equals arg1="${equipment.branch}"
-                                                arg2="refs/heads/feature-equipment-checks"/>
                                         <length string="${equipment.sha}" trim="true"
                                                 length="40" when="eq"/>
                                         <available file="${project.basedir}/../../backend/pom.xml"/>

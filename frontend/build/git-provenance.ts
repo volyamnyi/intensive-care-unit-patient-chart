@@ -59,7 +59,7 @@ export function readEquipmentProvenance(
     && existsSync(join(expectedRoot, 'AGENTS.md'));
 
   return evaluateEquipmentProvenance({
-    metadataEnabled: Boolean(liveBranch && liveSha),
+    metadataEnabled: Boolean(liveSha),
     metadataBranch: liveBranch,
     buildSha: liveSha,
     liveBranch,

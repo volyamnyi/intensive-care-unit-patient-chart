@@ -1,14 +1,3 @@
-/**
- * Pure build-provenance decision for the equipment module.
- *
- * The feature exists only in the exact branch
- * `refs/heads/feature-equipment-checks`. Both the Vite build and the backend
- * build derive their decision from git; no environment variable, URL
- * parameter, browser storage or directory name can enable it. Any mismatch or
- * missing git information is OFF.
- */
-export const EQUIPMENT_BRANCH_REF = 'refs/heads/feature-equipment-checks';
-
 export interface EquipmentProvenanceInput {
   /** The Maven/Vite generated metadata says ON. */
   metadataEnabled: boolean;
@@ -50,20 +39,14 @@ export function evaluateEquipmentProvenance(
 ): EquipmentProvenanceResult {
   const off = (reason: string): EquipmentProvenanceResult => ({
     enabled: false,
-    branch: EQUIPMENT_BRANCH_REF,
+    branch: input.liveBranch ?? '',
     sha: '',
     root: '',
     reason,
   });
 
   if (!input.metadataEnabled) return off('METADATA_OFF');
-  if (!input.metadataBranch || input.metadataBranch.trim() !== EQUIPMENT_BRANCH_REF) {
-    return off('METADATA_BRANCH_MISMATCH');
-  }
   if (!input.buildSha || !SHA.test(input.buildSha.trim())) return off('METADATA_SHA_INVALID');
-  if (!input.liveBranch || input.liveBranch.trim() !== EQUIPMENT_BRANCH_REF) {
-    return off('LIVE_BRANCH_MISMATCH');
-  }
   if (!input.liveSha || input.liveSha.trim().toLowerCase() !== input.buildSha.trim().toLowerCase()) {
     return off('LIVE_SHA_MISMATCH');
   }
@@ -72,7 +55,7 @@ export function evaluateEquipmentProvenance(
   }
   return {
     enabled: true,
-    branch: EQUIPMENT_BRANCH_REF,
+    branch: input.liveBranch ?? '',
     sha: input.buildSha.trim().toLowerCase(),
     root: input.expectedRoot ?? '',
     reason: 'OK',

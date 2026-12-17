@@ -178,7 +178,7 @@ class EquipmentNotificationTestServiceTest {
         AuditActionCatalog.byCode();
         try (var provenance = mockStatic(EquipmentProvenance.class)) {
             provenance.when(EquipmentProvenance::current).thenReturn(
-                    new EquipmentProvenance.Decision(true, EquipmentProvenance.BRANCH_REF, "a".repeat(40), "OK"));
+                    new EquipmentProvenance.Decision(true, "refs/heads/main", "a".repeat(40), "OK"));
             var definition = AuditActionCatalog.definitions().stream()
                     .filter(action -> EquipmentAuditActions.NOTIFICATION_TEST.equals(action.code()))
                     .findFirst().orElseThrow();

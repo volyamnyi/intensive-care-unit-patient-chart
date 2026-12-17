@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readEquipmentProvenance, type GitRunner } from './git-provenance.ts';
-import { EQUIPMENT_BRANCH_REF } from '../src/equipment/provenance.ts';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const roots: string[] = [];
@@ -34,26 +33,26 @@ afterEach(() => {
 });
 
 describe('readEquipmentProvenance', () => {
-  it('turns ON on the exact branch with the same SHA and root', () => {
+  it('turns ON on main with the same SHA and root', () => {
     const root = repo();
-    const result = readEquipmentProvenance(root, runner(root, EQUIPMENT_BRANCH_REF, SHA));
+    const result = readEquipmentProvenance(root, runner(root, 'refs/heads/main', SHA));
     expect(result).toMatchObject({ enabled: true, sha: SHA, reason: 'OK' });
   });
 
-  it('turns OFF on main, a similar branch or a missing SHA', () => {
+  it('accepts other branches and detached HEAD but requires a SHA', () => {
     const root = repo();
-    expect(readEquipmentProvenance(root, runner(root, 'refs/heads/main', SHA)).reason)
-      .toBe('METADATA_BRANCH_MISMATCH');
-    expect(readEquipmentProvenance(root, runner(root, `${EQUIPMENT_BRANCH_REF}-extra`, SHA)).reason)
-      .toBe('METADATA_BRANCH_MISMATCH');
-    expect(readEquipmentProvenance(root, runner(root, EQUIPMENT_BRANCH_REF, null)).reason)
+    expect(readEquipmentProvenance(root, runner(root, null, SHA)).reason)
+      .toBe('OK');
+    expect(readEquipmentProvenance(root, runner(root, 'refs/heads/release', SHA)).reason)
+      .toBe('OK');
+    expect(readEquipmentProvenance(root, runner(root, 'refs/heads/main', null)).reason)
       .toBe('METADATA_OFF');
   });
 
   it('turns OFF when git metadata is absent', () => {
     const root = mkdtempSync(join(tmpdir(), 'equipment-no-git-'));
     roots.push(root);
-    expect(readEquipmentProvenance(root, runner(root, EQUIPMENT_BRANCH_REF, SHA)).enabled)
+    expect(readEquipmentProvenance(root, runner(root, 'refs/heads/main', SHA)).enabled)
       .toBe(false);
   });
 });

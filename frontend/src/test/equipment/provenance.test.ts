@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EQUIPMENT_BRANCH_REF,
   evaluateEquipmentProvenance,
   type EquipmentProvenanceInput,
 } from '../../equipment/provenance';
@@ -10,9 +9,9 @@ const SHA = '0123456789abcdef0123456789abcdef01234567';
 function input(overrides: Partial<EquipmentProvenanceInput> = {}): EquipmentProvenanceInput {
   return {
     metadataEnabled: true,
-    metadataBranch: EQUIPMENT_BRANCH_REF,
+    metadataBranch: 'refs/heads/main',
     buildSha: SHA,
-    liveBranch: EQUIPMENT_BRANCH_REF,
+    liveBranch: 'refs/heads/main',
     liveSha: SHA,
     repoRoot: 'C:/projects/intensive-care-unit-patient-chart',
     expectedRoot: 'C:\\projects\\intensive-care-unit-patient-chart',
@@ -22,33 +21,33 @@ function input(overrides: Partial<EquipmentProvenanceInput> = {}): EquipmentProv
 }
 
 describe('evaluateEquipmentProvenance', () => {
-  it('turns ON only for the exact branch, SHA and root', () => {
+  it('turns ON on main with matching metadata, SHA and root', () => {
     const result = evaluateEquipmentProvenance(input());
     expect(result).toMatchObject({
       enabled: true,
-      branch: EQUIPMENT_BRANCH_REF,
+      branch: 'refs/heads/main',
       sha: SHA,
       reason: 'OK',
     });
   });
 
-  it('is OFF for every metadata mismatch', () => {
+  it('requires enabled metadata and a valid SHA', () => {
     expect(evaluateEquipmentProvenance(input({ metadataEnabled: false })).reason)
       .toBe('METADATA_OFF');
-    expect(evaluateEquipmentProvenance(input({ metadataBranch: 'refs/heads/main' })).reason)
-      .toBe('METADATA_BRANCH_MISMATCH');
+    expect(evaluateEquipmentProvenance(input({ metadataBranch: 'refs/heads/release' })).reason)
+      .toBe('OK');
     expect(evaluateEquipmentProvenance(input({ buildSha: 'not-a-sha' })).reason)
       .toBe('METADATA_SHA_INVALID');
   });
 
-  it('is OFF for main, a similar branch, a tag/detached HEAD or missing git', () => {
+  it('allows any branch and detached HEAD but requires Git', () => {
     expect(evaluateEquipmentProvenance(input({ liveBranch: 'refs/heads/main' })).reason)
-      .toBe('LIVE_BRANCH_MISMATCH');
+      .toBe('OK');
     expect(evaluateEquipmentProvenance(input({
-      liveBranch: 'refs/heads/feature-equipment-checks-extra',
-    })).reason).toBe('LIVE_BRANCH_MISMATCH');
+      liveBranch: 'refs/heads/release',
+    })).reason).toBe('OK');
     expect(evaluateEquipmentProvenance(input({ liveBranch: null })).reason)
-      .toBe('LIVE_BRANCH_MISMATCH');
+      .toBe('OK');
     expect(evaluateEquipmentProvenance(input({ liveSha: null })).reason)
       .toBe('LIVE_SHA_MISMATCH');
   });

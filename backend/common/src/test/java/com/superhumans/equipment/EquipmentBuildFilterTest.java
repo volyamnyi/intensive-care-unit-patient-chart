@@ -13,12 +13,12 @@ class EquipmentBuildFilterTest {
 
     private EquipmentFeatureGate enabledGate() {
         return new EquipmentFeatureGate(new EquipmentProvenance.Decision(
-                true, EquipmentProvenance.BRANCH_REF, SHA, "OK"));
+                true, "refs/heads/main", SHA, "OK"));
     }
 
     private EquipmentFeatureGate disabledGate() {
         return new EquipmentFeatureGate(new EquipmentProvenance.Decision(
-                false, EquipmentProvenance.BRANCH_REF, "", "METADATA_OFF"));
+                false, "refs/heads/main", "", "METADATA_OFF"));
     }
 
     private boolean passes(EquipmentFeatureGate gate, String path, String header) throws Exception {

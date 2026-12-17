@@ -10,7 +10,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql)](https://www.postgresql.org/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Supercare** is a full-stack electronic medical record platform. Its ICU chart module implements the Ukrainian standard form **003-15/о «Карта інтенсивної терапії»**. Enables doctors and nurses to digitally manage patient ICU charts — including hourly vital sign tracking, fluid balance monitoring, prescription management, clinical scale assessments, PDF generation (A4 landscape, Times New Roman), and digital signing workflows. The platform also hosts the medication sheet, prosthetics manufacturing, shift handover, branch-only equipment checks and administration modules.
+> **Supercare** is a full-stack electronic medical record platform. Its ICU chart module implements the Ukrainian standard form **003-15/о «Карта інтенсивної терапії»**. Enables doctors and nurses to digitally manage patient ICU charts — including hourly vital sign tracking, fluid balance monitoring, prescription management, clinical scale assessments, PDF generation (A4 landscape, Times New Roman), and digital signing workflows. The platform also hosts the medication sheet, prosthetics manufacturing, shift handover, equipment checks and administration modules.
 
 **Also includes: Prosthetics Manufacturing Module** — A workflow management system for prosthetics production (from order selection → template selection → step-by-step wizard → PDF reports), with role-based access (PROSTHETIST / PROSTHETICS_ADMINISTRATOR).
 
@@ -65,7 +65,7 @@ The [medication SQL Server lab](docker/mssql/README.md) exercises the existing m
 - **Evidence Upload** — Image/PDF uploads (10 MB limit) per step
 - **Production Monitoring** — Read-only manufacturing overview at `/prosthetics/production`: 9 KPI cards, status/assignee/overdue filters, work-item table with pagination, detail drawer, team workload, attention queue, editable overdue/stale normatives, throughput area chart (`recharts`)
 
-### For Equipment Workers / Managers (branch-only)
+### For Equipment Workers / Managers
 - **Equipment check** - Mobile-first weekly/extra checklist per room: all active items for a weekly check, a partial selection for an extra check, fault note up to 1000 characters, immutable server-owned snapshot.
 - **Journal and A4 print** - Kyiv-day journal grouped by room, selected/period print of form ЗП-СОП-14-14/05, corrected-sheet print.
 - **Corrections** - Append-only revision with a mandatory reason, conflict detection between editors, history.
@@ -73,7 +73,7 @@ The [medication SQL Server lab](docker/mssql/README.md) exercises the existing m
 - **Schedule** - Europe/Kyiv check/reminder days and time, revisioned save, effective-day history, separate fault/missed recipient lists, read-only preview and one explicitly confirmed test letter per action.
 - **Manager report** - Current state, period faults, lateness/misses, weekly plan, per-item timeline.
 - **Personal access** - `NONE` / `WORKER` / `MANAGER` in addition to the role matrix; re-login applies a changed level.
-- **Local-only gate** - Only `refs/heads/feature-equipment-checks` with matching build/live SHA and repository root; no card, route, API, DB changes or mail in OFF builds.
+- **Build verification** - All branches including main with matching build/live SHA and repository root; no card, route, API, DB changes or mail in OFF builds.
 
 ### Global UI
 - **GlobalLayout** - Unified AppBar header with dynamic route-based titles for all pages
@@ -288,16 +288,16 @@ java -jar app/target/app-*.jar
 
 ### Equipment checks — local ON/OFF
 
-The module is intentionally local-branch-only and is not announced as production-available.
+The module runs on main and other Git checkouts. Build and run the backend from the same checkout at the same commit.
 
 ```bash
-# ON: exact branch, matching build/live SHA and repository root
-git symbolic-ref --quiet HEAD   # refs/heads/feature-equipment-checks
+# ON: matching build/live SHA and repository root
+git rev-parse HEAD
 cd backend && mvn -pl app -am clean package -DskipTests
 cd ../frontend && npm run build
 cd ../tests && npx playwright test --project=equipment-chromium
 
-# OFF: build with Git unavailable (or run from main/another ref); use fresh DBs
+# OFF: build with Git unavailable; use fresh DBs
 # PATH contains no git -> provenance metadata enabled=false
 cd backend && mvn -pl app -am clean package -DskipTests
 # OFF backend: /api/equipment-checks/* -> 404, no equipment tables/permissions/mail
@@ -488,8 +488,8 @@ Prerequisites: PostgreSQL 16, four databases, `APP_LDAP_ENABLED=false` for isola
 | `POST` | `/api/prosthesis-manufacturing/delegations/{id}/cancel` | `DELEGATE` or `FORCE_DELEGATE` | Cancel a pending request (initiator; `FORCE_DELEGATE` may cancel any) |
 | `GET` | `/api/prosthesis-manufacturing/instances/{id}/transfers` | module access (owner or team reader) | Scoped canonical-audit history (no `AUDIT_ACCESS` needed) |
 
-### Equipment Checks (branch-only)
-> Available only with the exact local branch `refs/heads/feature-equipment-checks`, matching build/live SHA and repository root. OFF builds expose none of these routes. All requests need `X-Equipment-Build-Sha` equal to the build SHA; a mismatch is `409 CONFLICT`. Full contract and evidence: [`docs/Equipment-Checks-Implementation-UA.md`](docs/Equipment-Checks-Implementation-UA.md).
+### Equipment Checks
+> Available on main and other branches with matching build/live SHA and repository root. OFF builds expose none of these routes. All requests need `X-Equipment-Build-Sha` equal to the build SHA; a mismatch is `409 CONFLICT`. Full contract and evidence: [`docs/Equipment-Checks-Implementation-UA.md`](docs/Equipment-Checks-Implementation-UA.md).
 
 | Method | URL | Auth | Description |
 |---|---|---|---|

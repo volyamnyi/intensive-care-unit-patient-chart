@@ -515,8 +515,8 @@ public final class AuditActionCatalog {
                     false, Flag.MANDATORY, Flag.WRITE, Flag.SECURITY));
 
     /**
-     * Branch-gated equipment actions. They are not part of the base catalog
-     * when the exact-branch provenance gate is OFF, and each is added here
+     * Build-gated equipment actions. They are not part of the base catalog
+     * when the build provenance gate is OFF, and each is added here
      * together with its route, registry entry and test (epic #519).
      */
     private static final List<AuditActionDefinition> EQUIPMENT_DEFINITIONS = List.of(
