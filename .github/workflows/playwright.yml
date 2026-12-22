@@ -495,21 +495,6 @@ jobs:
           npx playwright install --with-deps chromium
         working-directory: tests
       
-      - name: Capture Linux interaction alert candidates for review
-        working-directory: tests
-        run: npx playwright test specs/doctor/prescription-interactions.spec.ts --project=doctor-chromium --update-snapshots=changed
-
-      - name: Upload interaction alert candidates
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: interaction-alert-candidates
-          path: tests/specs/doctor/prescription-interactions.spec.ts-snapshots/*.png
-          retention-days: 1
-
-      - name: Require approved snapshots before continuing
-        run: git diff --exit-code -- tests/specs/doctor/prescription-interactions.spec.ts-snapshots
-
       - name: Run Playwright tests
         run: npx playwright test
         working-directory: tests
