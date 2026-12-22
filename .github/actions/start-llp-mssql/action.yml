@@ -120,7 +120,7 @@ runs:
           INSERT INTO llp.prescription_items
             (id, list_id, medicine_name, medicine_method, regime, status, sort_order, created_at, created_by, updated_at, updated_by, version, is_deleted)
           VALUES
-            ('40f40760-4807-997e-d706-7293273f0769', 'bbbb1001-1001-1001-1001-000000000001', N'Морфін', N'В/В', N'10 мг 4 р/д', N'Active', 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+            ('40f40760-4807-997e-d706-7293273f0769', 'bbbb1001-1001-1001-1001-000000000001', N'Морфін', N'Внутрішньовенний', N'10 мг 4 р/д', N'Active', 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
 
           IF NOT EXISTS (SELECT 1 FROM llp.prescription_item_days WHERE id = '138b0217-910b-6b52-75e5-2af782041333')
           INSERT INTO llp.prescription_item_days
