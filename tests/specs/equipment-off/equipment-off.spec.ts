@@ -3,6 +3,7 @@ import {
   ADMIN,
   EQUIPMENT_API,
   apiLogin,
+  mailpitAvailable,
   mailpitMessages,
   openAs,
 } from '../../helpers/equipment';
@@ -38,7 +39,8 @@ test.describe('equipment OFF mode', () => {
     });
     expect(grant.status()).toBe(400);
 
-    const mailBefore = (await mailpitMessages()).total;
+    const mailBefore = await mailpitAvailable() ? (await mailpitMessages()).total : undefined;
+    if (mailBefore === undefined) test.info().annotations.push({ type: 'Mailpit unavailable' });
     const admin = await openAs(browser, login.token);
     await expect(admin.page.getByText('Перевірка обладнання')).toHaveCount(0);
     await admin.page.goto('/equipment-checks');
@@ -48,7 +50,7 @@ test.describe('equipment OFF mode', () => {
     await admin.page.goto('/admin');
     await expect(admin.page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(admin.page.getByRole('tab', { name: 'Доступ до обладнання' })).toHaveCount(0);
-    expect((await mailpitMessages()).total).toBe(mailBefore);
+    if (mailBefore !== undefined) expect((await mailpitMessages()).total).toBe(mailBefore);
     await admin.context.close();
   });
 });

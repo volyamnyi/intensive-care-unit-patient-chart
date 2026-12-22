@@ -262,9 +262,9 @@ export default function ShiftHandoverPage() {
   }
 
   return (
-    <PageContainer className="py-4 sm:py-6">
+    <PageContainer className="px-0 py-2 sm:px-0">
       <div className="mb-5">
-        <h1 className="text-2xl font-semibold">Передача зміни</h1>
+        <h1 className="text-2xl font-bold">Передача зміни</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Робоча сторінка поточної зміни 09:00–09:00 · Europe/Kyiv. Без автоматичного створення чи підтвердження.
         </p>
@@ -277,7 +277,7 @@ export default function ShiftHandoverPage() {
             <Label htmlFor="handover-department">Відділення</Label>
             <select id="handover-department" value={department} disabled={loadingDepartments}
               onChange={event => setDepartment(event.target.value)}
-              className="min-h-11 w-full rounded border bg-background p-2">
+              className="min-h-11 w-full rounded-lg border border-control bg-card px-3">
               <option value="">{loadingDepartments ? 'Завантаження відділень…' : 'Оберіть відділення'}</option>
               {departments.map(option => <option key={option.id} value={option.id}>
                 {option.parentName ? `${option.parentName} → ${option.name}` : option.name}
@@ -392,7 +392,7 @@ export default function ShiftHandoverPage() {
                   <div><Label htmlFor="recipient-id">Новий приймач</Label>
                     <select id="recipient-id" value={recipientDoctor} disabled={loadingDoctors}
                       onChange={event => setRecipientDoctor(event.target.value)}
-                      className="min-h-11 w-full rounded border bg-background p-2">
+                      className="min-h-11 w-full rounded-lg border border-control bg-card px-3">
                       <option value="">{loadingDoctors ? 'Завантаження лікарів…' : 'Оберіть лікаря'}</option>
                       {doctors.filter(doctor => doctor.userId !== handover.outgoingDoctorId
                         && doctor.userId !== handover.incomingDoctorId).map(doctor => <option key={doctor.userId}

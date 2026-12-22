@@ -198,9 +198,9 @@ describe('PrescriptionDetailPage — per-item day actions', () => {
     await userEvent.click(btn);
 
     await waitFor(() => expect(mockAddItemDay).toHaveBeenCalledTimes(1));
-    expect(mockAddItemDay).toHaveBeenCalledWith('item-1');
+    expect(mockAddItemDay).toHaveBeenCalledWith('item-1', { count: 1, expectedEnd: new Date().toISOString().slice(0, 10) });
     await waitFor(() => expect(mockGetItems).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith('День додано'));
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith(expect.stringContaining('Dopamine · Додано')));
     expect(screen.queryByText(/Не вдалося додати день/)).not.toBeInTheDocument();
   });
 

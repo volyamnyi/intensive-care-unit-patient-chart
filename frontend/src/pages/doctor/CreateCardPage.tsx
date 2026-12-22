@@ -57,14 +57,14 @@ export default function CreateCardPage() {
         Нова карта інтенсивної терапії
       </h1>
       {error && <Alert variant="destructive" className="mb-2">{error}</Alert>}
-      <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 mb-3">
+      <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-4 sm:p-6 mb-3">
         <h2 className="font-rubik text-lg font-semibold mb-2 text-foreground">
           Пошук пацієнта
         </h2>
         <PatientSearch onSelect={setSelectedPatient} />
       </div>
       {selectedPatient && (
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 mb-3">
+        <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-4 sm:p-6 mb-3">
           <h2 className="font-rubik text-lg font-semibold mb-2 text-foreground">
             Дані пацієнта (з МІС)
           </h2>
@@ -93,7 +93,7 @@ export default function CreateCardPage() {
         </div>
       )}
       {selectedPatient && departments.length > 0 && (
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 mb-3">
+        <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-4 sm:p-6 mb-3">
           <h2 className="font-rubik text-lg font-semibold mb-2 text-foreground">
             Відділення для передачі зміни
           </h2>
@@ -114,12 +114,12 @@ export default function CreateCardPage() {
         </div>
       )}
       {selectedPatient && (
-        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-6 mb-3">
+        <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-4 sm:p-6 mb-3">
           <h2 className="font-rubik text-lg font-semibold mb-2 text-foreground">
             Деталі госпіталізації
           </h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-6">
-            <div className="col-span-3 sm:col-span-2">
+            <div className="col-span-2 sm:col-span-2">
               <label className="text-sm font-medium text-muted-foreground mb-1 block">Палата</label>
               <Input value={ward} onChange={e => setWard(e.target.value)} placeholder="напр. ВАІТ-1" />
             </div>
@@ -127,7 +127,7 @@ export default function CreateCardPage() {
               <label className="text-sm font-medium text-muted-foreground mb-1 block">Ліжко</label>
               <Input value={bedNumber} onChange={e => setBedNumber(e.target.value)} placeholder="напр. 101A" />
             </div>
-            <div className="col-span-3 sm:col-span-3">
+            <div className="col-span-2 sm:col-span-3">
               <label className="text-sm font-medium text-muted-foreground mb-1 block">Діагноз при госпіталізації</label>
               <Input value={admissionDiagnosis} onChange={e => setAdmissionDiagnosis(e.target.value)}
                 placeholder="напр. Позалікарняна пневмонія" />
@@ -136,7 +136,7 @@ export default function CreateCardPage() {
         </div>
       )}
       {selectedPatient && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="lg" onClick={handleCreate}>
             Створити карту
           </Button>

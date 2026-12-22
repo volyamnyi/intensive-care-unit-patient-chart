@@ -64,6 +64,8 @@ function deferred<T>() {
 let failDecode = false;
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 15, 12));
   vi.clearAllMocks();
   failDecode = false;
   Object.defineProperty(HTMLImageElement.prototype, 'decode', {
@@ -73,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

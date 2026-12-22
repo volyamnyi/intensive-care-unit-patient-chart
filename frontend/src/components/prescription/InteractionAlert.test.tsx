@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import InteractionAlert from './InteractionAlert';
 import type { PairInteractionWarning, PrescriptionInteractionsResponse } from '../../types/medication';
@@ -66,8 +66,7 @@ describe('InteractionAlert', () => {
     const alert = screen.getByTestId('interaction-alert');
     expect(alert).toHaveAttribute('role', 'alert');
     await screen.findByText('помірно');
-    await new Promise((resolve) => { setTimeout(resolve, 800); });
-    expect(alert).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(alert).toHaveAttribute('role', 'status'));
   });
 
   it('uses an assertive role for critical', () => {

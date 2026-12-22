@@ -17,7 +17,6 @@ import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,9 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class HandoverAmendmentPostgresTest {
     @Test
     void immutableAmendmentWithReassignmentConcurrentAcknowledgementAndUnchangedParent() throws Exception {
-        String url = System.getProperty("handover.postgres.url", "");
-        assertTrue(url.matches("jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/it_handover_[a-zA-Z0-9_]+"));
-        var ds = new DriverManagerDataSource(url, "postgres", "");
+        var ds = HandoverPostgresFixture.open(getClass());
         var migration = new SpringLiquibase();
         migration.setDataSource(ds);
         migration.setChangeLog("classpath:/db/handover/db.changelog-master.yaml");

@@ -1,5 +1,8 @@
 package com.superhumans.service;
 
+import com.superhumans.audit.AuditActionDefinition.DataClass;
+import com.superhumans.audit.AuditEvent;
+import com.superhumans.controller.TestSecurityHelper;
 import com.superhumans.dto.OrderExecutionCreateRequest;
 import com.superhumans.dto.OrderExecutionFinishRequest;
 import com.superhumans.dto.OrderExecutionPatchRequest;
@@ -22,12 +25,15 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,6 +70,23 @@ class OrderExecutionServiceTest {
 
     @Captor
     private ArgumentCaptor<OrderExecution> execCaptor;
+
+    @Captor
+    private ArgumentCaptor<Supplier<AuditEvent>> eventCaptor;
+
+    private void assertFinishAudit(String action, String field) {
+        verify(auditEmitter).emit(eq("icu"), eventCaptor.capture());
+        try {
+            TestSecurityHelper.nurse().postProcessRequest(new MockHttpServletRequest());
+            AuditEvent event = eventCaptor.getValue().get();
+            assertThat(event.action()).isEqualTo(action);
+            assertThat(event.target().entityId()).isEqualTo(executionId.toString());
+            assertThat(event.changes()).containsExactly(
+                    AuditEvent.AuditChange.fieldOnly(field, AuditEvent.ChangeType.SET, DataClass.IDENTIFIER));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
 
     private UUID executionId;
     private UUID orderId;
@@ -225,6 +248,7 @@ class OrderExecutionServiceTest {
         verify(orderExecutionRepository).save(execCaptor.capture());
         assertThat(execCaptor.getValue().isPlannedFinished()).isTrue();
         verify(auditService).logAction("OrderExecution", executionId, "PLAN_FINISH", userId);
+        assertFinishAudit("icu.order_execution.plan.finish", "plannedFinished");
     }
 
     @Test
@@ -386,6 +410,7 @@ class OrderExecutionServiceTest {
         verify(orderExecutionRepository).save(execCaptor.capture());
         assertThat(execCaptor.getValue().isCompletedFinished()).isTrue();
         verify(auditService).logAction("OrderExecution", executionId, "EXECUTE_FINISH", userId);
+        assertFinishAudit("icu.order_execution.execute.finish", "completedFinished");
     }
 
     @Test

@@ -463,6 +463,20 @@ class MisServiceImplTest {
     }
 
     @Test
+    void readsLowerLimbRepairDocumentsSeparately() {
+        when(client.callMethod("spiDocumentLowerRepProsthesCheck",
+                new MisApiClient.Param("PatientID", "42"))).thenReturn(json("""
+                {"spiDocumentLowerRepProsthesCheck":[{"patientId":42,"documentTemplateId":346,
+                "documentId":17,"documentUrl":"https://mis.example/doc?x=1&y=2"}]}
+                """));
+        assertThat(service.getLowerLimbRepairDocuments(42L)).singleElement().satisfies(doc -> {
+            assertThat(doc.getPatientId()).isEqualTo(42L);
+            assertThat(doc.getDocumentTemplateId()).isEqualTo(346L);
+            assertThat(doc.getDocumentUrl()).isEqualTo("https://mis.example/doc?x=1&y=2");
+        });
+    }
+
+    @Test
     void getPatientDocuments_callsBothLimbProcedures_andCombinesTheirResults() {
         when(client.callMethod(eq(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE),
                 any(MisApiClient.Param.class)))

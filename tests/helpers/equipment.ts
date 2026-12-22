@@ -89,14 +89,19 @@ export async function openAs(
   options: Parameters<Browser['newContext']>[0] = {},
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ locale: 'uk', ...options });
+  const page = await context.newPage();
+  await openEquipmentPage(page, token);
+  return { context, page };
+}
+
+export async function openEquipmentPage(page: Page, token: string): Promise<void> {
+  const context = page.context();
   await context.addCookies([{ name: 'jwt', value: token, domain: 'localhost', path: '/' }]);
   await context.addInitScript(() => {
     window.localStorage.setItem('auth:session', '1');
   });
-  const page = await context.newPage();
   await page.goto('/select');
   await expect(page).toHaveURL(/\/select/);
-  return { context, page };
 }
 
 export async function uiLogin(
@@ -108,7 +113,7 @@ export async function uiLogin(
   const page = await context.newPage();
   await page.goto('/login');
   await page.getByLabel('Логін').fill(user.login);
-  await page.getByLabel('Пароль').fill(user.password);
+  await page.getByLabel('Пароль', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Увійти' }).click();
   await page.waitForURL(
     /\/(select|doctor|nurse|admin|prescriptions|prosthetics)/,
@@ -266,14 +271,6 @@ export async function mailpitAvailable(): Promise<boolean> {
   }
 }
 
-export async function clearMailpit(): Promise<void> {
-  try {
-    await fetch('http://127.0.0.1:8025/api/v1/messages', { method: 'DELETE' });
-  } catch {
-    // The local receiver is optional in generic CI; the send test is skipped.
-  }
-}
-
 export async function mailpitMessages(): Promise<{
   total: number;
   messages: {
@@ -285,11 +282,7 @@ export async function mailpitMessages(): Promise<{
     Text: string;
   }[];
 }> {
-  try {
-    const response = await fetch('http://127.0.0.1:8025/api/v1/messages');
-    if (!response.ok) return { total: 0, messages: [] };
-    return (await response.json()) as never;
-  } catch {
-    return { total: 0, messages: [] };
-  }
+  const response = await fetch('http://127.0.0.1:8025/api/v1/messages');
+  if (!response.ok) throw new Error(`Mailpit messages: HTTP ${response.status}`);
+  return response.json();
 }

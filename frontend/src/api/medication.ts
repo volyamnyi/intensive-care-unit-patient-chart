@@ -1,6 +1,6 @@
 import client from './client';
 import type {
-  PrescriptionList, PrescriptionListCreateRequest,
+  AntibioticSnapshot, PrescriptionList, PrescriptionListCreateRequest,
   PrescriptionItem, PrescriptionItemAddRequest,
   PrescriptionDayPart, PrescriptionExecutionCreateRequest, PrescriptionActualTimeUpdateRequest,
   PrescriptionPdfInfo, PrescriptionInteractionsResponse, DrugInteractionImportReport,
@@ -10,6 +10,8 @@ import type {
 } from '../types/medication';
 
 export const prescriptionApi = {
+  antibiotics: (listId: string, signal?: AbortSignal) =>
+    client.get<AntibioticSnapshot>(`/prescriptions/${listId}/antibiotics`, { signal }),
   getByPatient: (patientId: number, signal?: AbortSignal) =>
     client.get<PrescriptionList[]>('/prescriptions', { params: { patientId }, signal }),
   getById: (id: string) =>
@@ -26,8 +28,10 @@ export const prescriptionApi = {
     client.post<PrescriptionItem>(`/prescriptions/${listId}/items`, data),
   removeItem: (itemId: string) =>
     client.delete(`/prescriptions/items/${itemId}`),
-  addItemDay: (itemId: string) =>
-    client.post<PrescriptionItem>(`/prescriptions/items/${itemId}/days`),
+  addItemDay: (itemId: string, extension?: { count: number; expectedEnd: string }) => {
+    const url = `/prescriptions/items/${itemId}/days`;
+    return extension ? client.post<PrescriptionItem>(url, extension) : client.post<PrescriptionItem>(url);
+  },
   removeItemDay: (itemId: string, dayId: string) =>
     client.delete<void>(`/prescriptions/items/${itemId}/days/${dayId}`),
   planDose: (dayPartId: string, dose: string) =>

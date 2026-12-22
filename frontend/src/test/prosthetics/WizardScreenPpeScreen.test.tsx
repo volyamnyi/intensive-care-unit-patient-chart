@@ -169,6 +169,35 @@ describe('WizardScreen — standalone PPE screen (upper limb)', () => {
     });
   });
 
+  it.each([
+    ['Обробка тестової гільзи', 'e0000121-0000-0000-0000-000000000121'],
+    ['Обробка постійної внутрішньої гільзи', 'e0000122-0000-0000-0000-000000000122'],
+  ])('omits the TP-UL-02 list for %s but keeps the photo and confirmation', async (name, id) => {
+    const step = {
+      ...ppeStep,
+      id,
+      name,
+      stepType: 'CHECKLIST',
+      elements: ['захисні окуляри', 'респіратор', 'захисні навушники'].map((label, index) => ({
+        ...ppeStep.elements[0],
+        id: 'ppe-' + index,
+        label: 'Засоби індивідуального захисту: ' + label,
+      })),
+    };
+    flowInstanceApiMock.getById.mockResolvedValue({
+      data: inProgressInstance({ templateName: 'TP-UL-02', currentStepId: step.id, currentStepName: step.name }),
+    });
+    flowInstanceApiMock.getSnapshot.mockResolvedValue({ data: { ...snapshotWith(step), name: 'TP-UL-02' } });
+    renderWizard();
+    const panel = await screen.findByTestId('ppe-screen');
+    expect(panel).not.toHaveTextContent('Використайте:');
+    expect(panel.querySelector('ul')).toBeNull();
+    expect(panel.querySelector('img')).toHaveAttribute('src', '/ppe/goggles_resp_ears.png');
+    fireEvent.click(screen.getByRole('button', { name: 'Готово' }));
+    expect(await screen.findByText('КРОК 1: ' + name)).toBeInTheDocument();
+    expect(flowInstanceApiMock.completeStep).not.toHaveBeenCalled();
+  });
+
   it('shows the PPE screen before the step, without the step card or checkboxes', async () => {
     renderWizard();
 
@@ -255,6 +284,7 @@ describe('WizardScreen — standalone PPE screen (upper limb)', () => {
       expect(screen.getByTestId('ppe-screen')).toBeInTheDocument();
     });
     expect(screen.getByAltText(/нітрилові рукавички/i)).toBeInTheDocument();
+    expect(screen.queryByText('Використайте:')).not.toBeInTheDocument();
     // The measurement blank is not rendered before the confirmation.
     expect(screen.queryByTestId('upper-limb-form1-panel')).not.toBeInTheDocument();
 

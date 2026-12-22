@@ -1,4 +1,8 @@
 SET NOCOUNT ON;
+IF NOT EXISTS (SELECT 1 FROM llp.schema_history WHERE schema_version=3 AND script_digest='$(MethodDigest)')
+    OR NOT EXISTS (SELECT 1 FROM sys.triggers WHERE object_id=OBJECT_ID(N'llp.require_medicine_method')
+        AND parent_id=OBJECT_ID(N'llp.prescription_items') AND is_disabled=0)
+    THROW 52032, 'Missing V003 administration route validation', 1;
 IF NOT EXISTS (SELECT 1 FROM llp.schema_history WHERE schema_version=1 AND script_digest='$(ScriptDigest)')
     THROW 51001, 'Unexpected baseline digest', 1;
 IF NOT EXISTS (SELECT 1 FROM llp.schema_history WHERE schema_version=2 AND script_digest='$(TransferDigest)')
@@ -44,6 +48,7 @@ WITH structure AS (
     FROM sys.tables t JOIN sys.columns c ON t.object_id=c.object_id
     LEFT JOIN sys.default_constraints d ON d.object_id=c.default_object_id
     WHERE t.schema_id=SCHEMA_ID('llp')
+      AND NOT (t.name='prescription_items' AND c.name='medicine_category_name') -- checked by verify-category.sql
     UNION ALL
     SELECT CONCAT('key|',t.name,'|',IIF(i.is_primary_key=1,'PK',i.name),'|',i.is_unique,'|',i.type_desc,'|',
                   i.filter_definition,'|',k.key_ordinal,'|',c.name,'|',k.is_descending_key,'|',k.is_included_column)

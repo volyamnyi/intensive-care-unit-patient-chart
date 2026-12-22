@@ -284,7 +284,7 @@ test.describe('delegation access and lifecycle', () => {
 
       const oldOwnerWrite = await request.post(`${BASE}/instances/${instanceId}/pause`, {
         headers: auth(token7),
-        data: { category: 'WENT_ABROAD' },
+        data: { category: 'FAMILY_CIRCUMSTANCES' },
       });
       expect(oldOwnerWrite.status()).toBe(404);
 

@@ -17,12 +17,16 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.*;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.jdbc.SqlConfig;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -69,6 +73,21 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
     @AfterEach
     void clearServiceActor() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @Transactional("medTransactionManager")
+    @Sql(scripts = "classpath:data-prescription.sql", config = @SqlConfig(
+            dataSource = "medLazyDataSource", transactionManager = "medTransactionManager", separator = "GO"))
+    void departmentQuerySeparatesTheTwoTwentyPatientCohorts() {
+        for (long department : new long[]{1L, 2L}) {
+            long firstPatient = department == 2L ? 2001L : 2021L;
+            var lists = listRepository.findByDepartmentIdAndDeletedFalseAndStatusNotOrderByCreatedAtDescIdDesc(
+                    department, "Finished");
+            assertThat(lists).extracting(PrescriptionList::getPatientId)
+                    .containsExactlyInAnyOrderElementsOf(LongStream.range(firstPatient, firstPatient + 20)
+                            .boxed().toList());
+        }
     }
 
     @Test
@@ -187,7 +206,7 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
     void addItem_asDoctor_returnsCreated() {
         PrescriptionItemAddRequest req = new PrescriptionItemAddRequest();
         req.setMedicineName("Paracetamol");
-        req.setMedicineMethod("PO");
+        req.setMedicineMethod("Пероральний");
         req.setRegime("TID");
 
         var res = restTemplate.exchange(
@@ -204,7 +223,7 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
     void addItem_asNurse_returnsForbidden() {
         PrescriptionItemAddRequest req = new PrescriptionItemAddRequest();
         req.setMedicineName("Ibuprofen");
-        req.setMedicineMethod("PO");
+        req.setMedicineMethod("Пероральний");
         req.setRegime("BID");
 
         var res = restTemplate.exchange(
@@ -319,7 +338,7 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
         // The MIS category is resolved by the controller before the write; this
         // integration helper passes null ("category unknown"), which keeps the
         // second-nurse confirmation mandatory (#467).
-        return itemService.addItem(list.getId(), "IT-Drug", null, "IV", "test", null).getId();
+        return itemService.addItem(list.getId(), "IT-Drug", null, "Внутрішньовенний", "test", null).getId();
     }
 
     /**
@@ -491,7 +510,7 @@ class PrescriptionIntegrationTest extends AbstractIntegrationTest {
     void removeDay_lastDay_returnsUnprocessableEntity() {
         closeOpenListsForTestPatient();
         PrescriptionList list = listService.create(1003L);
-        UUID itemId = itemService.addItem(list.getId(), "IT-Single", null, "IV", "test", null).getId();
+        UUID itemId = itemService.addItem(list.getId(), "IT-Single", null, "Внутрішньовенний", "test", null).getId();
         List<PrescriptionItemDay> days = itemService.getDays(itemId);
         for (PrescriptionItemDay d : days.subList(1, days.size())) {
             itemService.removeDay(itemId, d.getId(), 1L);

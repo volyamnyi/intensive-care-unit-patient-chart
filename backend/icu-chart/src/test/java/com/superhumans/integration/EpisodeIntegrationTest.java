@@ -2,9 +2,13 @@ package com.superhumans.integration;
 
 import com.superhumans.dto.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -17,9 +21,22 @@ class EpisodeIntegrationTest extends AbstractIntegrationTest {
             UUID.fromString("a1111111-1111-1111-1111-111111111111");
     private static final long SEED_PATIENT_ID = 1001L;
 
+    @Autowired
+    @Qualifier("icuDataSource")
+    private DataSource icuDataSource;
+
+    private long viewCount(String action, String field, String value) {
+        return new JdbcTemplate(icuDataSource).queryForObject("""
+                SELECT count(*) FROM audit_outbox
+                WHERE payload->>'action' = ? AND payload->>'outcome' = 'SUCCESS'
+                  AND payload #>> string_to_array(?, '.') = ?
+                """, Long.class, action, field, value);
+    }
+
     @Test
     void getExistingEpisode_returnsEpisode() {
         var entity = authGet(getDoctorToken());
+        long before = viewCount("icu.episode.record.view", "target.entityId", SEED_EPISODE_ID.toString());
 
         var res = restTemplate.exchange(
                 "/api/episodes/{id}", HttpMethod.GET, entity,
@@ -30,6 +47,8 @@ class EpisodeIntegrationTest extends AbstractIntegrationTest {
         assertThat(res.getBody().getId()).isEqualTo(SEED_EPISODE_ID);
         assertThat(res.getBody().getPatientId()).isEqualTo(SEED_PATIENT_ID);
         assertThat(res.getBody().getStatus()).isNotNull();
+        assertThat(viewCount("icu.episode.record.view", "target.entityId", SEED_EPISODE_ID.toString()))
+                .isEqualTo(before + 1);
     }
 
     @Test
@@ -47,6 +66,7 @@ class EpisodeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void searchEpisodes_byPatientId_returnsResults() {
         var entity = authGet(getDoctorToken());
+        long before = viewCount("icu.roster.view", "affectedRecords", "1");
 
         var res = restTemplate.exchange(
                 "/api/episodes?patientId={patientId}", HttpMethod.GET, entity,
@@ -54,7 +74,8 @@ class EpisodeIntegrationTest extends AbstractIntegrationTest {
                 SEED_PATIENT_ID);
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(res.getBody()).isNotEmpty();
+        assertThat(res.getBody()).hasSize(1);
+        assertThat(viewCount("icu.roster.view", "affectedRecords", "1")).isEqualTo(before + 1);
     }
 
     @Test

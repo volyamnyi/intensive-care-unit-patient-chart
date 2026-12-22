@@ -145,7 +145,7 @@ export async function ensureActualTimeItem(
 
   const addRes = await request.post(`${API}/prescriptions/${listId}/items`, {
     headers,
-    data: { medicineName },
+    data: { medicineName, medicineMethod: 'Пероральний' },
   });
   expect(addRes.ok(), `failed to add item ${medicineName}: ${addRes.status()}`).toBeTruthy();
   const itemId = (await addRes.json()).id as string;

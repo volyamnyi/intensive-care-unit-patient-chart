@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { plusDays } from './prescriptionDateMeta';
 import type { PrescriptionItem, PrescriptionDayPart, MedicineCatalogItem, PrescriptionInteractionsResponse } from '../../types/medication';
 import MedicineSearchInput from './MedicineSearchInput';
 import PrescriptionSpreadsheet from './PrescriptionSpreadsheet';
@@ -21,7 +22,7 @@ export interface GridProps {
   onCancelMedication: (dayPartId: string) => Promise<void>;
   onRestoreToPlanned: (dayPartId: string) => Promise<void>;
   onCancelAssignment: (dayPartId: string) => Promise<void>;
-  onAddDay?: (itemId: string) => Promise<void> | void;
+  onAddDay?: (itemId: string, count: number, expectedEnd: string) => Promise<boolean | void> | void;
   onRemoveDay?: (itemId: string, dayId: string) => Promise<void> | void;
   onExecute?: (
     dayPartId: string,
@@ -31,7 +32,7 @@ export interface GridProps {
     administeredAt?: string,
     dispensedAt?: string,
   ) => Promise<void>;
-  onAddItem: (data: { medicineName: string; medicineMethod?: string; regime?: string; medicineAtcCode?: string | null }) => Promise<void>;
+  onAddItem: (data: { medicineName: string; medicineMethod: string; regime?: string; medicineAtcCode?: string | null }) => Promise<void>;
   onRemoveItem: (itemId: string) => Promise<void>;
   onSearchMedicine: (keyword: string, signal?: AbortSignal) => Promise<MedicineCatalogItem[]>;
   loading?: boolean;
@@ -63,9 +64,27 @@ export default function PrescriptionGrid({
   const startIdx = Math.max(0, allDates.indexOf(
     allDates.find(d => d >= today) ?? allDates[0] ?? ''
   ));
-  const [viewStart, setViewStart] = useState(startIdx);
+  const [pageStart, setViewStart] = useState(startIdx);
   const daysToShow = 7;
+  const viewStart = pageStart < allDates.length ? pageStart : Math.max(0, allDates.length - daysToShow);
   const visibleDates = allDates.slice(viewStart, viewStart + daysToShow);
+  const [extending, setExtending] = useState(false);
+  const [revealDate, setRevealDate] = useState<string>();
+  const extend = async (itemId: string, count: number, end: string) => {
+    if (!onAddDay || extending) return;
+    setExtending(true);
+    try {
+      if (await onAddDay(itemId, count, end) === false) return;
+      const added = Array.from({ length: count }, (_, i) => plusDays(end, i + 1));
+      const dates = [...new Set([...allDates, ...added])].sort();
+      if (!visibleDates.includes(added[0]) || !visibleDates.includes(added[count - 1])) {
+        setViewStart(Math.min(dates.indexOf(added[0]), Math.max(0, dates.length - daysToShow)));
+      }
+      setRevealDate(added[0]);
+    } finally {
+      setExtending(false);
+    }
+  };
 
   const shiftLeft = () => setViewStart(Math.max(0, viewStart - daysToShow));
   const shiftRight = () => {
@@ -238,7 +257,9 @@ export default function PrescriptionGrid({
         loading={loading}
         onShiftLeft={shiftLeft}
         onShiftRight={shiftRight}
-        onAddDay={onAddDay}
+        onAddDay={onAddDay ? extend : undefined}
+        extending={extending}
+        revealDate={revealDate}
         onRemoveDay={onRemoveDay}
         onPlan={onPlan}
         onCancelMedication={onCancelMedication}
@@ -254,6 +275,7 @@ export default function PrescriptionGrid({
       <ExecuteDosePopover
         execAnchor={execAnchor}
         execDp={execDp}
+        execItem={execItem}
         execDose={execDose}
         onExecDoseChange={setExecDose}
         execAdministeredAt={execAdministeredAt}

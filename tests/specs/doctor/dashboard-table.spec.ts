@@ -413,13 +413,11 @@ test.describe('Doctor Dashboard Table — Exploratory E2E', () => {
       await expect(header).toBeAttached();
     });
 
-    test('open buttons have correct orange color styling', async ({ page }) => {
+    test('open buttons use the action color in light mode and secondary orange in dark mode', async ({ page }) => {
       const openBtn = page.getByRole('button', { name: 'Відкрити' }).first();
-      const color = await openBtn.evaluate((el) => {
-        return window.getComputedStyle(el).color;
-      });
-      // Should be some form of orange/reddish color (#FF8C66 or rgb equivalent)
-      expect(color).toMatch(/255.*140.*102|rgb\(255,\s*140,\s*102\)/);
+      await expect(openBtn).toHaveCSS('color', 'rgb(184, 56, 18)');
+      await page.getByRole('button', { name: 'Переключити тему' }).click();
+      await expect(openBtn).toHaveCSS('color', 'rgb(255, 140, 102)');
     });
   });
 

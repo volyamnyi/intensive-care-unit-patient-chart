@@ -36,6 +36,7 @@ public class ProductionWorkItemDto {
     String prosthetistFullName;
 
     String orderNumber;
+    String misOrderNumber;
     String productCode;
     String productType;
     String prosthesisType;

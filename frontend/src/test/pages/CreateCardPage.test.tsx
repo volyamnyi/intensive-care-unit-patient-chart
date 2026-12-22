@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { ThemeModeProvider } from '../../styles/ThemeContext';
@@ -9,7 +9,6 @@ import type { PatientDto } from '../../types/core';
 const mockNavigate = vi.fn();
 const mockCreate = vi.fn();
 const mockDepartments = vi.fn();
-const mockPatientSearch = vi.fn();
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -26,8 +25,7 @@ vi.mock('../../api/shiftHandover', () => ({
 
 vi.mock('../../components/common/PatientSearch', () => ({
   default: ({ onSelect }: { onSelect: (p: PatientDto) => void }) => {
-    mockPatientSearch(onSelect);
-    return <div data-testid="patient-search">PatientSearch</div>;
+    return <button type="button" onClick={() => onSelect(testPatient)}>Обрати пацієнта</button>;
   },
 }));
 
@@ -48,13 +46,15 @@ const testPatient: PatientDto = {
 };
 
 function renderPage() {
-  return render(
-    <ThemeModeProvider>
-      <MemoryRouter>
-        <CreateCardPage />
-      </MemoryRouter>
-    </ThemeModeProvider>
-  );
+  return act(async () => {
+  render(
+      <ThemeModeProvider>
+        <MemoryRouter>
+          <CreateCardPage />
+        </MemoryRouter>
+      </ThemeModeProvider>
+    );
+  });
 }
 
 describe('CreateCardPage', () => {
@@ -66,25 +66,24 @@ describe('CreateCardPage', () => {
     }]);
   });
 
-  it('renders the page title', () => {
-    renderPage();
+  it('renders the page title', async () => {
+    await renderPage();
     expect(screen.getByText('Нова карта інтенсивної терапії')).toBeInTheDocument();
   });
 
-  it('sets document title on mount', () => {
-    renderPage();
+  it('sets document title on mount', async () => {
+    await renderPage();
     expect(document.title).toBe('ВАІТ — Нова карта');
   });
 
-  it('renders PatientSearch component', () => {
-    renderPage();
-    expect(screen.getByTestId('patient-search')).toBeInTheDocument();
+  it('renders PatientSearch component', async () => {
+    await renderPage();
+    expect(screen.getByRole('button', { name: 'Обрати пацієнта' })).toBeInTheDocument();
   });
 
   it('shows patient data fields when a patient is selected', async () => {
-    renderPage();
-    const onSelect = mockPatientSearch.mock.calls[0][0];
-    onSelect(testPatient);
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Обрати пацієнта' }));
     await waitFor(() => {
       expect(screen.getByLabelText('ПІП')).toBeInTheDocument();
       expect(screen.getByLabelText('Дата народження')).toBeInTheDocument();
@@ -95,9 +94,8 @@ describe('CreateCardPage', () => {
   });
 
   it('shows patient data values when patient is selected', async () => {
-    renderPage();
-    const onSelect = mockPatientSearch.mock.calls[0][0];
-    onSelect(testPatient);
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Обрати пацієнта' }));
     await waitFor(() => {
       expect(screen.getByDisplayValue('Сидоренко Василь Тестович')).toBeInTheDocument();
       expect(screen.getByDisplayValue('1962-07-08T00:00:00')).toBeInTheDocument();
@@ -108,9 +106,8 @@ describe('CreateCardPage', () => {
   });
 
   it('shows create and cancel buttons when patient is selected', async () => {
-    renderPage();
-    const onSelect = mockPatientSearch.mock.calls[0][0];
-    onSelect(testPatient);
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Обрати пацієнта' }));
     await waitFor(() => {
       expect(screen.getByText('Створити карту')).toBeInTheDocument();
       expect(screen.getByText('Скасувати')).toBeInTheDocument();
@@ -119,9 +116,8 @@ describe('CreateCardPage', () => {
 
   it('calls episodeApi.create and navigates on create', async () => {
     mockCreate.mockResolvedValue({ data: { id: 'ep-1' } });
-    renderPage();
-    const onSelect = mockPatientSearch.mock.calls[0][0];
-    onSelect(testPatient);
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Обрати пацієнта' }));
     await waitFor(() => expect(screen.getByText('Створити карту')).toBeInTheDocument());
     await userEvent.click(screen.getByText('Створити карту'));
     await waitFor(() => {
@@ -136,9 +132,8 @@ describe('CreateCardPage', () => {
 
   it('shows error alert on create failure', async () => {
     mockCreate.mockRejectedValue(new Error('fail'));
-    renderPage();
-    const onSelect = mockPatientSearch.mock.calls[0][0];
-    onSelect(testPatient);
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Обрати пацієнта' }));
     await waitFor(() => expect(screen.getByText('Створити карту')).toBeInTheDocument());
     await userEvent.click(screen.getByText('Створити карту'));
     await waitFor(() => {
@@ -147,9 +142,8 @@ describe('CreateCardPage', () => {
   });
 
   it('navigates to /icu/doctor on cancel', async () => {
-    renderPage();
-    const onSelect = mockPatientSearch.mock.calls[0][0];
-    onSelect(testPatient);
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Обрати пацієнта' }));
     await waitFor(() => expect(screen.getByText('Скасувати')).toBeInTheDocument());
     await userEvent.click(screen.getByText('Скасувати'));
     expect(mockNavigate).toHaveBeenCalledWith('/icu/doctor');

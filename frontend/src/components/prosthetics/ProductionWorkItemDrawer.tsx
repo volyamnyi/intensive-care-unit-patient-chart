@@ -1,3 +1,4 @@
+import { localNumber, matchedNumber } from '@/prosthetics/orderNumber';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRightLeft, ExternalLink, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ function formatDateTime(iso: string | null | undefined): string {
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex min-w-0 flex-col gap-0.5">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className="text-sm">{value ?? '—'}</span>
     </div>
@@ -73,12 +74,15 @@ export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenPr
   }, [fetchDetail]);
 
   const workItem = detail?.workItem ?? null;
+  const order = detail?.order ?? workItem;
+  const orderNumber = localNumber(order) ?? localNumber(workItem) ??
+    (order && detail?.patientDetailsVisible ? matchedNumber(order, detail.documents) : null);
   const forceInstanceId = workItem?.instanceId ?? null;
   const statusInfo = workItem?.status ? STATUS_LABELS[workItem.status] : null;
 
   return (
     <Sheet open={instanceId !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent side="right" className="w-[92vw] max-w-[560px] overflow-y-auto">
+      <SheetContent side="right" className="w-[92vw] max-w-[560px] overflow-y-auto wrap-anywhere p-4 sm:p-6">
         <SheetHeader className="pr-8 text-left">
           <SheetTitle>{workItem?.productCode ?? 'Виріб'}</SheetTitle>
           <SheetDescription>
@@ -185,7 +189,7 @@ export default function ProductionWorkItemDrawer({ instanceId, onClose, onOpenPr
                 <CardTitle className="text-base">Замовлення</CardTitle>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-3">
-                <Field label="Номер" value={detail.order?.orderNumber} />
+                <Field label="Номер" value={orderNumber} />
                 <Field label="Код виробу" value={detail.order?.productCode} />
                 <Field label="Назва виробу" value={detail.matchedDocument?.productName} />
                 <Field

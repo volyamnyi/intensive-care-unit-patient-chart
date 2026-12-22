@@ -31,6 +31,19 @@ class MedicineCategoryResolverTest {
 
     private MedicineCategoryResolver resolver;
 
+    @Test
+    void snapshotsOnlyAnUnambiguousCompleteCategoryPair() {
+        var first = catalogItem(1, "Test", 7L);
+        first.setMedicineCategoryName("Антибіотики");
+        var partial = catalogItem(2, "Test", 7L);
+        when(misService.searchMedicineCatalog("Test")).thenReturn(List.of(first))
+                .thenReturn(List.of(first, partial));
+        assertThat(resolver.resolveMedicine("Test").medicineCategoryName()).isEqualTo("Антибіотики");
+        assertThat(resolver.resolveMedicine("Test").medicineCategoryName()).isNull();
+        partial.setMedicineCategoryName("Інша");
+        assertThat(resolver.resolveMedicine("Test").medicineCategoryName()).isNull();
+    }
+
     @BeforeEach
     void setUp() {
         resolver = new MedicineCategoryResolver(misService);

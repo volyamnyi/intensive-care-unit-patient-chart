@@ -1,3 +1,4 @@
+import { useOrderNumber } from '@/prosthetics/useOrderNumber';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Circle, ArrowLeft } from 'lucide-react';
@@ -53,6 +54,7 @@ export default function ProcessOverview() {
     return h > 0 ? `${h} год ${m} хв` : `${m} хв`;
   };
 
+  const orderNumber = useOrderNumber(instance);
   if (loading) {
     return (
       <div className="max-w-page-wide mx-auto px-6 py-8">
@@ -153,7 +155,7 @@ export default function ProcessOverview() {
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Замовлення</div>
-              <div className="font-medium">{instance.orderNumber ?? instance.orderId}</div>
+              <div className="font-medium">{orderNumber ?? '—'}</div>
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Виконавець</div>

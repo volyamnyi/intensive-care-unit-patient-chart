@@ -227,7 +227,7 @@ public class BrakNotificationDeliveryService {
             List<BrakHistoryEntry> history = collectHistory(instance.getOrderId(), snapshot, cutoff);
             BrakNotificationData data = new BrakNotificationData(
                     instance.getPatientId(),
-                    order == null ? null : order.getOrderNumber(),
+                    order == null ? null : order.displayOrderNumber(),
                     instance.getOrderId(),
                     instance.getId(),
                     brakEvent.getNewInstanceId(),
@@ -251,7 +251,7 @@ public class BrakNotificationDeliveryService {
         } else {
             BrakNotificationData data = new BrakNotificationData(
                     instance.getPatientId(),
-                    order == null ? null : order.getOrderNumber(),
+                    order == null ? null : order.displayOrderNumber(),
                     instance.getOrderId(),
                     instance.getId(),
                     brakEvent.getNewInstanceId(),

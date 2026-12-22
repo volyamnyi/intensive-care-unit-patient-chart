@@ -206,6 +206,12 @@ class ProsthesisRepositoryTest {
         assertThat(upperDraftStages).hasSize(10);
         assertThat(upperDraftStages).extracting(TemplateStage::getOrderIndex)
                 .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+        List<TemplateStep> outerSocket = stepRepository.findByStageIdOrderByOrderIndex(upperDraftStages.get(5).getId());
+        assertThat(outerSocket).extracting(TemplateStep::getOrderIndex).containsExactly(1, 2, 3);
+        assertThat(outerSocket).extracting(TemplateStep::getId).containsExactly(
+                UUID.fromString("e0000112-0000-0000-0000-000000000112"),
+                UUID.fromString("e0000113-0000-0000-0000-000000000113"),
+                UUID.fromString("e0000123-0000-0000-0000-000000000123"));
         // 24 steps: prosth/041 added the three «Обробка …» steps (e0000121–e0000123)
         // to stages 3, 5 and 6 of the operation card.
         assertThat(upperDraftStages.stream()

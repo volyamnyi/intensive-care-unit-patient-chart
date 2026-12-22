@@ -86,3 +86,39 @@
 .eq-chart-dates {justify-content:space-between}
 .eq-chart-legend span {display:inline-flex;gap:4px;align-items:center;font-size:.85rem}
 .eq-chart-legend i {width:10px;height:10px;border-radius:2px}
+
+@media screen {
+  .equipment {
+    padding-inline: clamp(.75rem, 3vw, 2rem);
+    overflow-wrap: anywhere;
+    font-size: .9375rem;
+  }
+  .equipment h1 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.025em; }
+  .eq-brand { border-color: var(--color-border); }
+  .equipment :is(.eq-settings, .eq-inventory-form, .eq-journal-room, article) {
+    border-color: var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-card);
+    box-shadow: var(--shadow-panel);
+    min-width: 0;
+  }
+  .equipment :is(nav, .eq-filters) { gap: .5rem; }
+  .equipment :is(button, select, input:not([type=radio], [type=checkbox]), textarea) {
+    max-width: 100%;
+    border-color: var(--color-control);
+    border-radius: var(--radius-md);
+    min-height: var(--spacing-control);
+  }
+  .equipment nav button { margin: 0; }
+  .equipment nav button, .equipment .eq-submit { border-radius: 999px; padding-inline: 1rem; }
+  .equipment button:enabled:hover { border-color: var(--color-primary); }
+  .equipment nav button[aria-pressed=true], .equipment .eq-submit {
+    background: var(--color-brand);
+    color: var(--color-brand-ink);
+  }
+  .equipment .eq-room-content { overflow-x: auto; }
+  .equipment .eq-room-toggle, .eq-row, .eq-brand, .eq-list-title { flex-wrap: wrap; }
+  .equipment :is(.eq-row, .eq-room-toggle, .eq-item) :is(span, small) { white-space: normal; }
+  .equipment .eq-room-content :is(td, th) { border-color: var(--color-border); padding: .5rem; }
+  .equipment .eq-room-content th { background: var(--color-table-head); text-align: left; }
+}

@@ -1,3 +1,4 @@
+import { useOrderNumbers } from '@/prosthetics/useOrderNumber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -85,20 +86,20 @@ const DEFAULT_FILTERS: Filters = {
 
 type Section = 'items' | 'team' | 'attention';
 
-function WorkItemCells({ item, showFlags }: { item: ProductionWorkItem; showFlags: boolean }) {
+function WorkItemCells({ item, showFlags, number }: { item: ProductionWorkItem; showFlags: boolean; number: string | null }) {
   const statusInfo = item.status ? STATUS_LABELS[item.status] : null;
   return (
     <>
-      <TableCell className="sticky left-0 bg-card font-medium">
+      <TableCell className="sticky left-0 bg-card person-cell font-medium">
         {item.prosthetistFullName ?? '—'}
       </TableCell>
       <TableCell>
         <div className="font-medium">{item.productCode ?? '—'}</div>
-        {item.orderNumber && (
-          <div className="font-mono text-xs text-muted-foreground">{item.orderNumber}</div>
+        {number && (
+          <div className="font-mono text-xs text-muted-foreground">{number}</div>
         )}
       </TableCell>
-      <TableCell>{item.patientPib ?? '—'}</TableCell>
+      <TableCell className="person-cell">{item.patientPib ?? '—'}</TableCell>
       <TableCell>{item.prosthesisType ?? item.productType ?? '—'}</TableCell>
       <TableCell>{item.currentStageName ?? '—'}</TableCell>
       <TableCell>{item.currentStepName ?? '—'}</TableCell>
@@ -274,16 +275,18 @@ export default function ProductionPage() {
     ];
   }, [summary]);
 
+  const activeItems = section === 'attention' ? attention : section === 'items' ? page?.content : null;
+  const orderNumber = useOrderNumbers(hasPermission('PROSTHETICS_PRODUCTION_PATIENT_VIEW') ? activeItems : null);
   const rows = page?.content ?? [];
   const totalPages = page?.totalPages ?? 0;
   const totalElements = page?.totalElements ?? 0;
 
   return (
-    <div className="max-w-page-wide mx-auto w-full px-4 py-6 sm:px-6">
+    <div className="max-w-page-wide mx-auto w-full py-2">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <Activity className="size-8 text-mint" />
-          <h1 className="font-display text-2xl font-bold">Моніторинг виробництва</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <Activity className="size-8 shrink-0 text-mint" />
+          <h1 className="font-brand text-2xl font-bold">Моніторинг виробництва</h1>
         </div>
         <Button variant="ghost" size="sm" onClick={() => {
           if (section === 'team') void fetchTeam();
@@ -324,16 +327,16 @@ export default function ProductionPage() {
         </Alert>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3">
+      <div className="mb-6 grid grid-cols-1 min-[420px]:grid-cols-2 gap-4 md:grid-cols-3">
         {summaryCards.map((card) =>
           summaryLoading ? (
             <Skeleton key={card.key} className="h-[76px] w-full" />
           ) : (
             <Card key={card.key}>
-              <CardContent className="flex items-center gap-3 py-4">
-                <card.icon className={`size-8 ${card.color}`} />
+              <CardContent className="metric flex min-w-0 items-center gap-3">
+                <card.icon className={`size-9 shrink-0 ${card.color}`} />
                 <div>
-                  <div className="font-display text-2xl font-bold leading-none">{card.value}</div>
+                  <div className="font-brand text-2xl font-bold leading-none">{card.value}</div>
                   <div className="mt-1 text-xs text-muted-foreground">{card.label}</div>
                 </div>
               </CardContent>
@@ -457,16 +460,16 @@ export default function ProductionPage() {
                 <Skeleton className="h-10 w-full" />
               </div>
             ) : error || denied ? null : rows.length === 0 ? (
-              <div className="py-12 text-center">
+              <div className="rounded-xl border border-dashed bg-card py-12 text-center">
                 <p className="text-muted-foreground">Немає виробів за поточними фільтрами</p>
               </div>
             ) : (
               <>
                 <div className="overflow-x-auto touch-pan-x">
-                  <Table>
+                  <Table className="data-list production-list">
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="sticky left-0 bg-card">Протезист</TableHead>
+                        <TableHead className="sticky left-0 bg-card person-cell">Протезист</TableHead>
                         <TableHead>Виріб</TableHead>
                         <TableHead>Пацієнт</TableHead>
                         <TableHead>Тип</TableHead>
@@ -484,7 +487,7 @@ export default function ProductionPage() {
                     <TableBody>
                       {rows.map((item) => (
                         <TableRow key={item.instanceId}>
-                          <WorkItemCells item={item} showFlags={false} />
+                          <WorkItemCells item={item} number={orderNumber(item)} showFlags={false} />
                           <TableCell className="text-right">
                             <Button variant="ghost" size="sm" onClick={() => setSelectedId(item.instanceId)}>
                               Відкрити
@@ -499,7 +502,7 @@ export default function ProductionPage() {
                   <p className="text-sm text-muted-foreground">
                     Сторінка {filters.page + 1} з {Math.max(totalPages, 1)} · Всього {totalElements}
                   </p>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Select
                       value={String(filters.size)}
                       onValueChange={(v) => patchFilters({ size: Number(v) })}
@@ -546,15 +549,15 @@ export default function ProductionPage() {
               <Skeleton className="h-10 w-full" />
             </div>
           ) : team === null ? null : team.length === 0 ? (
-            <div className="py-12 text-center">
+            <div className="rounded-xl border border-dashed bg-card py-12 text-center">
               <p className="text-muted-foreground">Немає даних про навантаження команди</p>
             </div>
           ) : (
             <div className="overflow-x-auto touch-pan-x">
-              <Table>
+              <Table className="data-list production-list">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="sticky left-0 bg-card">Протезист</TableHead>
+                    <TableHead className="sticky left-0 bg-card person-cell">Протезист</TableHead>
                     <TableHead className="text-right">В роботі</TableHead>
                     <TableHead className="text-right">На паузі</TableHead>
                     <TableHead className="text-right">Завершені</TableHead>
@@ -568,7 +571,7 @@ export default function ProductionPage() {
                 <TableBody>
                   {team.map((row) => (
                     <TableRow key={row.userId}>
-                      <TableCell className="sticky left-0 bg-card font-medium">
+                      <TableCell className="sticky left-0 bg-card person-cell font-medium">
                         {row.fullName ?? `ID ${row.userId}`}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{row.inWork}</TableCell>
@@ -599,15 +602,15 @@ export default function ProductionPage() {
               <Skeleton className="h-10 w-full" />
             </div>
           ) : attention === null ? null : attention.length === 0 ? (
-            <div className="py-12 text-center">
+            <div className="rounded-xl border border-dashed bg-card py-12 text-center">
               <p className="text-muted-foreground">Проблемних виробів немає — усе в нормі</p>
             </div>
           ) : (
             <div className="overflow-x-auto touch-pan-x">
-              <Table>
+              <Table className="data-list production-list">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="sticky left-0 bg-card">Протезист</TableHead>
+                    <TableHead className="sticky left-0 bg-card person-cell">Протезист</TableHead>
                     <TableHead>Виріб</TableHead>
                     <TableHead>Пацієнт</TableHead>
                     <TableHead>Тип</TableHead>
@@ -626,7 +629,7 @@ export default function ProductionPage() {
                 <TableBody>
                   {attention.map((item) => (
                     <TableRow key={item.instanceId}>
-                      <WorkItemCells item={item} showFlags />
+                      <WorkItemCells item={item} number={orderNumber(item)} showFlags />
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" onClick={() => setSelectedId(item.instanceId)}>
                           Відкрити

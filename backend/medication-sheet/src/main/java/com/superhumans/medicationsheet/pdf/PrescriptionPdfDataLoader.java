@@ -36,7 +36,7 @@ public class PrescriptionPdfDataLoader {
             Медичний центр БО «БФ «СУПЕРЛЮДИ»
             79495, Львівська область, Львівський район,
             м. Винники, вул. Івасюка, буд. 31""";
-    // Quoted 'true'/'false' literals convert to both PostgreSQL boolean and SQL Server bit.
+    // SQL Server converts the quoted 'true'/'false' literals to bit.
     // Count sibling parts BEFORE joining events: keep even a blank contributor to a key collision.
     private static final String CLINICAL = """
             WITH days AS (

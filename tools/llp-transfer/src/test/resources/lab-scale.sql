@@ -6,8 +6,8 @@ WITH numbered AS (
     SELECT id, row_number() OVER (ORDER BY id) AS rn
     FROM public.prescription_lists
 )
-INSERT INTO public.prescription_items(id, list_id, medicine_name, status, medicine_category_id)
-SELECT gen_random_uuid(), n.id, 'Scale ' || g, 'Active', (g % 10)
+INSERT INTO public.prescription_items(id, list_id, medicine_name, medicine_method, status, medicine_category_id)
+SELECT gen_random_uuid(), n.id, 'Scale ' || g, 'Пероральний', 'Active', (g % 10)
 FROM generate_series(1, 631) g
 JOIN numbered n ON n.rn = 1 + (g % 407);
 

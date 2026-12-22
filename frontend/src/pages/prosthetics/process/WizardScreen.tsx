@@ -1,3 +1,5 @@
+import { pauseDescription, pauseReasons } from '@/prosthetics/pauseReasons';
+import { useOrderNumber } from '@/prosthetics/useOrderNumber';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -68,6 +70,7 @@ import {
   isPpeCheckbox,
   resolvePpeScreen,
   UL01_MEASUREMENT_STEP_ID,
+  UL02_MEASUREMENT_STEP_ID,
   PPE_MEASUREMENT_GLOVES_KEY,
   PPE_MEASUREMENT_GLOVES_LABEL,
   type PpeScreenPlan,
@@ -89,13 +92,6 @@ import type {
   SnapshotTemplate,
 } from '@/prosthetics/types';
 
-const PAUSE_OPTIONS: { value: PauseCategory; label: string }[] = [
-  { value: 'OPERATIVE_INTERVENTION', label: 'Оперативне втручання у пацієнта' },
-  { value: 'VLC_PASSING', label: 'Проходження ВЛК' },
-  { value: 'WENT_ABROAD', label: 'Поїхав за кордон' },
-  { value: 'REAMPUTATION', label: 'Реампутація' },
-];
-
 // The «Зняття мірок (з пацієнтом)» step renders its ЗІЗ confirmation as a
 // hardcoded wizard field (not a DB element), so it is validated explicitly.
 const MEASUREMENT_STEP_ID = UL01_MEASUREMENT_STEP_ID;
@@ -110,7 +106,7 @@ const LOWER_LIMB_MEASUREMENT_STEP_ID = LOWER_LIMB_STEP_ID;
 // (MeasurementForms.tsx) now renders a three-panel form, the amputation side
 // and four millimetre fields. ≥3 diagram values are enforced by the backend
 // validator (#463/#488); PPE is informational only.
-const UPPER_LIMB_MEASUREMENT_STEP_ID = 'e0000100-0000-0000-0000-000000000100';
+const UPPER_LIMB_MEASUREMENT_STEP_ID = UL02_MEASUREMENT_STEP_ID;
 const UPPER_LIMB_REVIEW_STEP_ID = 'e0000104-0000-0000-0000-000000000104';
 
 const STEP_TYPE_LABEL: Record<string, string> = {
@@ -238,6 +234,7 @@ function renderElements(
     out.push(
       <MeasurementForms
         key="measurement-forms"
+        shareStumpValues
         values={values}
         onChange={(k, v) => onChange(k, v)}
       />,
@@ -258,7 +255,7 @@ function renderElements(
     return out;
   }
   // TP-UL-02 measurement step (issue #464): reuse the upper-limb blank —
-  // 17 diagram keys across three panels plus the side selector and 4 mm fields
+  // 22 diagram keys across three panels plus the side selector and 4 mm fields
   // (#488/#489).
   if (stepId === UPPER_LIMB_MEASUREMENT_STEP_ID) {
     const stepMessage = els.find((el) => el.elementType === 'STEP_MESSAGE' && isVisible(el.id));
@@ -912,7 +909,12 @@ export default function WizardScreen() {
   const [touched, setTouched] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [pauseOpen, setPauseOpen] = useState(false);
-  const [pauseCategory, setPauseCategory] = useState<PauseCategory>('OPERATIVE_INTERVENTION');
+  const [pauseCategory, setPauseCategory] = useState<PauseCategory | null>(null);
+  const [pauseNote, setPauseNote] = useState('');
+  const { options: pauseOptions, initial: initialPauseCategory } = pauseReasons(
+    snapshot?.name ?? instance?.templateName ?? null,
+  );
+  const canPause = pauseCategory !== null && (pauseCategory !== 'OTHER' || !!pauseNote.trim());
   const [failOpen, setFailOpen] = useState(false);
   const [validationAlertDismissed, setValidationAlertDismissed] = useState(false);
   const [failCategory, setFailCategory] = useState('');
@@ -926,7 +928,8 @@ export default function WizardScreen() {
   const [brakReturnStageId, setBrakReturnStageId] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [orderInfo, setOrderInfo] = useState<{ orderNumber: string; patientPib: string } | null>(null);
+  const [orderInfo, setOrderInfo] = useState<{ patientId: string; orderNumber: string; misOrderNumber?: string | null; patientPib: string } | null>(null);
+  const orderNumber = useOrderNumber(instance?.orderNumber ? instance : orderInfo);
   const restoredKey = useRef<string | null>(null);
   const prevStepId = useRef<string | null>(null);
   // Settles to the execution key once the draft-restore attempt finishes
@@ -997,12 +1000,12 @@ export default function WizardScreen() {
         const order = await prostheticsOrderApi.getById(instance.orderId);
         if (cancelled) return;
         if (instance.patientPib) {
-          setOrderInfo({ orderNumber: order.data.orderNumber, patientPib: instance.patientPib });
+          setOrderInfo({ ...order.data, patientPib: instance.patientPib });
           return;
         }
         const patient = await prostheticsPatientApi.getById(order.data.patientId);
         if (!cancelled) {
-          setOrderInfo({ orderNumber: order.data.orderNumber, patientPib: patient.data.pib });
+          setOrderInfo({ ...order.data, patientPib: patient.data.pib });
         }
       } catch {
         // header info is non-critical
@@ -1124,20 +1127,15 @@ export default function WizardScreen() {
       try {
         const patientId = instance.patientId;
         if (!patientId) return;
-        let orderNumber: string | null = null;
-        try {
-          const orderRes = await prostheticsOrderApi.getById(instance.orderId);
-          if (cancelled) return;
-          orderNumber = orderRes.data?.orderNumber ?? null;
-        } catch {
-          // order number only refines document matching; continue without it
-        }
+        const linkedNumber = instance.orderNumber ??
+          (await prostheticsOrderApi.getById(instance.orderId)).data.orderNumber;
+        if (cancelled) return;
         const docsRes = await prostheticsOrderApi.listMisDocuments(patientId);
         if (cancelled) return;
         const doc = selectMisDocumentForPrefill(
-          docsRes.data ?? [],
+          (docsRes.data ?? []).filter(doc => doc.patientId == null || String(doc.patientId) === patientId),
           readDraftMisDocumentId(),
-          orderNumber,
+          linkedNumber,
         );
         if (!doc) return;
         prefillAppliedRef.current = key;
@@ -1312,10 +1310,13 @@ export default function WizardScreen() {
   };
 
   const confirmPause = async () => {
-    if (!instance) return;
+    if (!instance || !canPause || !pauseCategory || submitting) return;
     setSubmitting(true);
     try {
-      const res = await flowInstanceApi.pause(instance.id, { category: pauseCategory });
+      const res = await flowInstanceApi.pause(instance.id, {
+        category: pauseCategory,
+        ...(pauseCategory === 'OTHER' ? { note: pauseNote.trim() } : {}),
+      });
       setInstance(res.data);
       setPauseOpen(false);
       toast.info('Роботу призупинено');
@@ -1445,8 +1446,8 @@ export default function WizardScreen() {
       <div className="mx-auto max-w-xl py-16 text-center">
         <PauseCircle className="mx-auto size-12 text-warning" />
         <h1 className="mt-4 font-display text-xl font-semibold">Процес призупинено</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Причина: {PAUSE_OPTIONS.find((o) => o.value === instance.pauseCategory)?.label ?? '—'}
+        <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          Причина: {pauseDescription(instance) ?? '—'}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Button variant="outline" onClick={() => navigate(`/prosthetics/process/${instance.id}`)}>
@@ -1525,7 +1526,7 @@ export default function WizardScreen() {
           <div>
             <div className="font-display text-sm font-semibold">{snapshot.name}</div>
             <div className="text-xs text-muted-foreground">
-              {orderInfo ? `${orderInfo.patientPib} · ${orderInfo.orderNumber} · ` : ''}
+              {orderInfo ? `${orderInfo.patientPib} · ${orderNumber ?? '—'} · ` : ''}
               {snapshot.productType} · {snapshot.amputationLevel ?? ''} {snapshot.limbSide ?? ''} · #{instance.id.slice(0, 8)}
             </div>
           </div>
@@ -1648,6 +1649,7 @@ export default function WizardScreen() {
                       негатива → КРОК 1: Зняття мірок (з пацієнтом)»:
                     </p>
                     <MeasurementForms
+                      shareStumpValues
                       values={savedMeasurementValues}
                       onChange={() => {}}
                       disabled
@@ -1716,7 +1718,11 @@ export default function WizardScreen() {
         <Button variant="outline" className="min-h-11" disabled={!canGoBack || submitting} onClick={() => void goBack()}>
           <ArrowLeft className="size-4" /> Попередній
         </Button>
-        <Button variant="ghost" className="min-h-11" onClick={() => setPauseOpen(true)}>
+        <Button variant="ghost" className="min-h-11" onClick={() => {
+          setPauseCategory(initialPauseCategory);
+          setPauseNote('');
+          setPauseOpen(true);
+        }}>
           <PauseCircle className="size-4" /> Пауза
         </Button>
         {!showPpeScreen && (
@@ -1755,22 +1761,40 @@ export default function WizardScreen() {
           <DialogHeader>
             <DialogTitle>Призупинення роботи</DialogTitle>
             <DialogDescription>
-              Оберіть причину паузи — вона буде зафіксована в журналі аудиту.
+              Оберіть причину паузи.
             </DialogDescription>
           </DialogHeader>
-          <RadioGroup value={pauseCategory} onValueChange={(v) => setPauseCategory(v as PauseCategory)} className="gap-3">
-            {PAUSE_OPTIONS.map((o) => (
-              <div key={o.value} className="flex items-center gap-2">
-                <RadioGroupItem value={o.value} id={o.value} />
-                <Label htmlFor={o.value}>{o.label}</Label>
+          <RadioGroup
+            aria-label="Причина паузи"
+            value={pauseCategory ?? ''}
+            onValueChange={(value) => setPauseCategory(value as PauseCategory)}
+            className="gap-3"
+          >
+            {pauseOptions.map((o) => (
+              <div key={o.value} className="flex items-start gap-2">
+                <RadioGroupItem className="mt-0.5 shrink-0" value={o.value} id={o.value} />
+                <Label className="cursor-pointer leading-5" htmlFor={o.value}>{o.label}</Label>
               </div>
             ))}
           </RadioGroup>
+          {pauseCategory === 'OTHER' && (
+            <div className="space-y-2">
+              <Label htmlFor="pause-note">Уточніть причину паузи</Label>
+              <Textarea
+                id="pause-note"
+                required
+                rows={3}
+                maxLength={1000}
+                value={pauseNote}
+                onChange={(event) => setPauseNote(event.target.value)}
+              />
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPauseOpen(false)}>
               Скасувати
             </Button>
-            <Button disabled={submitting} onClick={() => void confirmPause()}>
+            <Button disabled={submitting || !canPause} onClick={() => void confirmPause()}>
               Призупинити
             </Button>
           </DialogFooter>

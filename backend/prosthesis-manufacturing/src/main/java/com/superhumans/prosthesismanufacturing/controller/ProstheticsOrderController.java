@@ -74,6 +74,22 @@ public class ProstheticsOrderController {
     }
 
     /**
+     * Lists the lower-limb repair order documents MIS holds for the patient
+     * ({@code spiDocumentLowerRepProsthesCheck}, template 346). Shown in the
+     * same setup step 2 order block as the prosthesis documents; picking one
+     * only switches the review to the repair document.
+     */
+    @GetMapping("/repair-documents")
+    @PreAuthorize("@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')")
+    @Operation(summary = "List MIS lower-limb repair order documents for a patient")
+    public List<DocumentMisDTO> repairDocuments(
+            @org.springframework.web.bind.annotation.RequestParam
+            @jakarta.validation.constraints.Pattern(regexp = "\\d+",
+                    message = "ID пацієнта має містити лише цифри") String patientId) {
+        return orderService.getLowerLimbRepairDocumentsForPatient(patientId);
+    }
+
+    /**
      * Provisions (find-or-create) the local order for an MIS
      * limb-prosthesis document. Setup step 2 calls this when the
      * prosthetist picks an MIS document, so order selection never depends
@@ -101,6 +117,23 @@ public class ProstheticsOrderController {
     @org.springframework.transaction.annotation.Transactional
     public OrderDocumentResponse getDocumentUrl(@PathVariable UUID id) {
         OrderDocumentResponse document = orderService.resolveDocumentUrl(id);
+        auditDocumentView(id);
+        return document;
+    }
+
+    @GetMapping("/{id}/lower-limb-repairs")
+    @PreAuthorize("@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')")
+    @Operation(summary = "List MIS lower-limb repair documents for the order's patient")
+    @org.springframework.transaction.annotation.Transactional
+    public List<ProstheticsOrderService.RepairDocument> lowerLimbRepairs(@PathVariable UUID id) {
+        var documents = orderService.lowerLimbRepairs(id);
+        if (!documents.isEmpty()) {
+            auditDocumentView(id);
+        }
+        return documents;
+    }
+
+    private void auditDocumentView(UUID id) {
         auditEmitter.emit("prosthetics", () -> AuditEvent.builder()
                 .actor(AuditActorResolver.fromCurrentContext())
                 .eventClass(EventClass.USER_ACTIVITY)
@@ -112,6 +145,5 @@ public class ProstheticsOrderController {
                 .outcome(AuditEvent.AuditOutcome.SUCCESS)
                 .source(AuditEvent.AuditSource.API)
                 .build());
-        return document;
     }
 }

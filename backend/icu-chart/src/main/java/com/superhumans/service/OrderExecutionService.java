@@ -119,8 +119,8 @@ public class OrderExecutionService {
         auditService.logAction("OrderExecution", execution.getId(), "PLAN_FINISH", userId);
         emitExecution(orderId, execution.getId(), "icu.order_execution.plan.finish",
                 ActionType.PLAN_FINISH,
-                List.of(new AuditEvent.AuditChange("plannedFinished", AuditEvent.ChangeType.SET,
-                        DataClass.IDENTIFIER, false, true)));
+                List.of(AuditEvent.AuditChange.fieldOnly("plannedFinished", AuditEvent.ChangeType.SET,
+                        DataClass.IDENTIFIER)));
         return orderExecutionMapper.toResponse(execution);
     }
 
@@ -206,8 +206,8 @@ public class OrderExecutionService {
         auditService.logAction("OrderExecution", execution.getId(), "EXECUTE_FINISH", userId);
         emitExecution(orderId, execution.getId(), "icu.order_execution.execute.finish",
                 ActionType.EXECUTE_FINISH,
-                List.of(new AuditEvent.AuditChange("completedFinished", AuditEvent.ChangeType.SET,
-                        DataClass.IDENTIFIER, false, true)));
+                List.of(AuditEvent.AuditChange.fieldOnly("completedFinished", AuditEvent.ChangeType.SET,
+                        DataClass.IDENTIFIER)));
         return orderExecutionMapper.toResponse(execution);
     }
 

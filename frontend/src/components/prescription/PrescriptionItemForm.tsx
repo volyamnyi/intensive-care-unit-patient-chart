@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { AdministrationRouteSelect } from './AdministrationRouteSelect';
 import { useState, useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -14,6 +16,7 @@ interface PrescriptionItemFormProps {
 
 export default function PrescriptionItemForm({ onSubmit, onSearchMedicine, disabled }: PrescriptionItemFormProps) {
   const [medicine, setMedicine] = useState<MedicineCatalogItem | null>(null);
+  const methodRef = useRef<HTMLSelectElement>(null);
   const [medicineMethod, setMedicineMethod] = useState('');
   const [regime, setRegime] = useState('');
   const [inputValue, setInputValue] = useState('');
@@ -38,9 +41,14 @@ export default function PrescriptionItemForm({ onSubmit, onSearchMedicine, disab
 
   const handleSubmit = () => {
     if (!medicine) return;
+    if (!medicineMethod) {
+      toast.error('Оберіть спосіб введення препарату');
+      methodRef.current?.focus();
+      return;
+    }
     onSubmit({
       medicineName: medicine.name,
-      medicineMethod: medicineMethod || undefined,
+      medicineMethod,
       regime: regime || undefined,
     });
     setMedicine(null);
@@ -55,7 +63,7 @@ export default function PrescriptionItemForm({ onSubmit, onSearchMedicine, disab
   return (
     <div>
       <div className="grid grid-cols-12 gap-2 items-start">
-        <div className="col-span-12 sm:col-span-4 relative" ref={wrapperRef}>
+        <div className="col-span-12 min-w-0 lg:col-span-4 relative" ref={wrapperRef}>
           <div className="relative">
             <Input
               value={inputValue}
@@ -69,7 +77,7 @@ export default function PrescriptionItemForm({ onSubmit, onSearchMedicine, disab
             )}
           </div>
           {open && (
-            <div className="absolute z-50 mt-1 w-full rounded-lg border bg-popover text-popover-foreground shadow-md max-h-48 overflow-auto">
+            <div className="absolute z-50 mt-1 w-full rounded-lg border bg-popover text-popover-foreground shadow-floating max-h-48 overflow-auto">
               {loading && (
                 <div className="flex min-h-11 items-center gap-1 px-2 text-xs text-muted-foreground">
                   <Loader2 className="size-4 animate-spin" /> Завантаження каталогу…
@@ -118,15 +126,10 @@ export default function PrescriptionItemForm({ onSubmit, onSearchMedicine, disab
             </div>
           )}
         </div>
-        <div className="col-span-6 sm:col-span-3">
-          <Input
-            placeholder="Спосіб введення"
-            value={medicineMethod}
-            onChange={(e) => setMedicineMethod(e.target.value)}
-            disabled={disabled}
-          />
+        <div className="col-span-6 min-w-0 lg:col-span-3">
+          <AdministrationRouteSelect ref={methodRef} value={medicineMethod} onChange={setMedicineMethod} disabled={disabled} />
         </div>
-        <div className="col-span-6 sm:col-span-3">
+        <div className="col-span-6 min-w-0 lg:col-span-3">
           <Input
             placeholder="Режим"
             value={regime}
@@ -134,7 +137,7 @@ export default function PrescriptionItemForm({ onSubmit, onSearchMedicine, disab
             disabled={disabled}
           />
         </div>
-        <div className="col-span-12 sm:col-span-2">
+        <div className="col-span-12 min-w-0 lg:col-span-2">
           <Button variant="default" size="sm" className="min-h-11" disabled={disabled || !medicine} onClick={handleSubmit}>
             Додати
           </Button>

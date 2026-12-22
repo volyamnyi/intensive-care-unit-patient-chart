@@ -103,6 +103,36 @@ class ProstheticsOrderControllerTest {
     }
 
     @Test
+    void repairDocuments_returnsLowerLimbRepairsForPatient() throws Exception {
+        when(orderService.getLowerLimbRepairDocumentsForPatient("13373")).thenReturn(List.of(
+                DocumentMisDTO.builder()
+                        .documentId(816937L)
+                        .documentTemplateId(346L)
+                        .documentTemplateName("Замовлення на ремонт ( нижні кінцівки )")
+                        .orderNumber("РПН-26-13373-1538")
+                        .productCode("06 24 09")
+                        .documentUrl("https://mis.example/document?request=repair")
+                        .build()));
+
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/prosthesis-manufacturing/orders/repair-documents")
+                        .param("patientId", "13373"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].documentTemplateId").value(346))
+                .andExpect(jsonPath("$[0].orderNumber").value("РПН-26-13373-1538"))
+                .andExpect(jsonPath("$[0].documentUrl")
+                        .value("https://mis.example/document?request=repair"));
+    }
+
+    @Test
+    void repairDocuments_rejectsNonNumericPatientId() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get(
+                        "/api/prosthesis-manufacturing/orders/repair-documents")
+                        .param("patientId", "abc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void provision_returnsLocalOrderForMisDocument() throws Exception {
         when(orderService.provisionFromMis(any())).thenReturn(
                 com.superhumans.prosthesismanufacturing.dto.ProstheticsOrderResponse.builder()

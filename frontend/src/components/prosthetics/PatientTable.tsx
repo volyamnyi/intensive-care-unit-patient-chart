@@ -57,7 +57,7 @@ export default function PatientTable({ patients, selectedId, onSelect, loading }
 
   return (
     <div className="overflow-x-auto touch-pan-x">
-      <Table>
+      <Table className="data-list">
         <TableHeader>
           <TableRow>
             <TableHead>
@@ -70,7 +70,7 @@ export default function PatientTable({ patients, selectedId, onSelect, loading }
                 Дата народження {sortIndicator('birthDate')}
               </Button>
             </TableHead>
-            <TableHead className="hidden sm:table-cell">
+            <TableHead className="table-cell">
               <Button variant="ghost" className="whitespace-nowrap p-0 font-semibold" onClick={() => toggleSort('gender')}>
                 Стать {sortIndicator('gender')}
               </Button>
@@ -85,11 +85,11 @@ export default function PatientTable({ patients, selectedId, onSelect, loading }
               className={(onSelect ? 'cursor-pointer ' : '') + 'pointer-coarse:min-h-11'}
               onClick={() => onSelect?.(patient)}
             >
-              <TableCell className="font-medium">{patient.pib}</TableCell>
+              <TableCell className="person-cell font-medium">{patient.pib}</TableCell>
               <TableCell className="whitespace-nowrap">
                 {new Date(patient.birthDate).toLocaleDateString('uk-UA')}
               </TableCell>
-              <TableCell className="hidden sm:table-cell">{patient.gender || '—'}</TableCell>
+              <TableCell className="table-cell">{patient.gender || '—'}</TableCell>
               <TableCell className="text-right">
                 <Button
                   size="sm"

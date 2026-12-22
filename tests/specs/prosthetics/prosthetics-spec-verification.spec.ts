@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { mkdirSync, existsSync, writeFileSync, appendFileSync } from 'fs';
-import { completeInstanceViaApi, dismissPpeScreen } from '../../helpers/prosthetics-flow';
+import { completeUpperLimbWizard } from '../../helpers/upper-limb-wizard';
 import { testUser } from '../../helpers/test-users';
 
 // ============== CONFIGURATION ==============
@@ -227,22 +227,12 @@ test.describe('Prosthetist Technical Chart — Specification Verification', () =
         log(`⚠ Only ${statsCards}/4 statistics cards found`);
       }
 
-      // Process table (Spec 2.2)
-      const table = page.getByRole('table').or(page.locator('table')).first();
-      const tableVisible = await table.isVisible({ timeout: 3000 }).catch(() => false);
-      if (tableVisible) {
-        log('✓ Process table visible');
-
-        // Verify table headers (Spec 2.2)
-        const expectedColumns = ['ID', 'Пацієнт', 'Замовлення', 'Шаблон', 'Статус'];
-        const headers = await page.locator('th').allTextContents();
-        log(`  Table headers: ${headers.join(', ')}`);
-      } else {
-        const emptyState = await page.getByText(/Немає процесів|Порожньо/i).isVisible({ timeout: 3000 }).catch(() => false);
-        if (emptyState) {
-          log('✓ Empty state visible (no processes yet)');
-        } else {
-          reportBug('Major', 'Neither process table nor empty state visible', 'Dashboard should show either a process table or an empty state message', 'No table or empty state found', await takeScreenshot(page, 'bug-dashboard-no-table'));
+      const table = page.getByRole('table');
+      const empty = page.getByText('Немає процесів за поточним фільтром');
+      await expect(table.or(empty)).toBeVisible({ timeout: 15000 });
+      if (await table.isVisible()) {
+        for (const name of ['Процес', 'Пацієнт', 'Замовлення', 'Шаблон', 'Статус']) {
+          await expect(table.getByRole('columnheader', { name, exact: true })).toBeVisible();
         }
       }
     });
@@ -343,39 +333,8 @@ test.describe('Prosthetist Technical Chart — Specification Verification', () =
       const searchInput = page.getByPlaceholder(/Пошук|ПІБ|ID/i).or(page.locator('input[type="text"], input[type="search"]').first());
       await searchInput.first().fill('Сніжко');
 
-      // Wait for debounce (300ms) + actual API response before asserting state
-      await page.waitForResponse(
-        (res) => res.url().includes('/prosthesis-manufacturing/patients') && res.request().method() === 'GET',
-        { timeout: 15000 }
-      ).catch(() => {});
-
+      await expect(page.getByRole('row').filter({ hasText: 'Сніжко Іван Петрович' })).toBeVisible();
       await takeScreenshot(page, '11-patient-search-results');
-
-      // Verify results table
-      const table = page.getByRole('table').or(page.locator('table')).first();
-      const tableVisible = await table.isVisible({ timeout: 5000 }).catch(() => false);
-
-      if (tableVisible) {
-        // Count rows
-        const rows = await page.locator('tbody tr').count();
-        log(`✓ Patient search returned ${rows} results`);
-
-        // Verify table columns (Spec 2.3.1)
-        const headers = await page.locator('th').allTextContents();
-        log(`  Table headers: ${headers.join(', ')}`);
-
-        if (rows === 0) {
-          reportBug('Critical', 'No patients found in search', 'Search should return patients from mock data (Сніжко Іван Петрович)', 'Zero results returned for valid patient name');
-        }
-      } else {
-        // Check for "no results" message
-        const noResults = await page.getByText(/не знайдено|Немає результатів/i).isVisible({ timeout: 3000 }).catch(() => false);
-        if (noResults) {
-          reportBug('Critical', 'No patients found - "не знайдено" message', 'Search should return patients from mock data', 'No results message displayed for valid search term');
-        } else {
-          reportBug('Major', 'No table or "no results" message displayed', 'Search results table or "no results" message should appear', 'Neither table nor message found');
-        }
-      }
     });
 
     await test.step('3.4 Test empty search result (Spec 2.3.1)', async () => {
@@ -384,75 +343,22 @@ test.describe('Prosthetist Technical Chart — Specification Verification', () =
       const searchInput = page.getByPlaceholder(/Пошук|ПІБ|ID/i).or(page.locator('input[type="text"], input[type="search"]').first());
       await searchInput.first().fill('ZZZZZZZZZZZ');
 
-      // Wait for debounce (300ms) + actual API response before asserting the empty state
-      await page.waitForResponse(
-        (res) => res.url().includes('/prosthesis-manufacturing/patients') && res.request().method() === 'GET',
-        { timeout: 15000 }
-      ).catch(() => {});
-
-      const noResults = await page.getByText(/не знайдено|Немає результатів/i).isVisible({ timeout: 5000 }).catch(() => false);
-      if (noResults) {
-        log('✓ "No results" message displayed correctly');
-      } else {
-        reportBug('Minor', '"No results" message should be displayed', 'System should show "За вказаним запитом пацієнтів не знайдено"', 'Message not found for empty search');
-      }
-
+      await expect(page.getByText('Пацієнтів не знайдено', { exact: true })).toBeVisible();
+      await expect(page.getByRole('row').filter({ hasText: 'Сніжко Іван Петрович' })).toHaveCount(0);
       await takeScreenshot(page, '12-patient-search-empty');
-
-      // Re-enter valid search
       await searchInput.first().fill('Сніжко');
-      await page.waitForResponse(
-        (res) => res.url().includes('/prosthesis-manufacturing/patients') && res.request().method() === 'GET',
-        { timeout: 15000 }
-      ).catch(() => {});
     });
 
     await test.step('3.5 Select patient (Spec 2.3.1)', async () => {
       logStep('Select patient from search results');
 
-      // Find and click "Обрати" button in the row containing "Сніжко"
-      const rows = page.locator('tbody tr');
-      const count = await rows.count();
-
-      for (let i = 0; i < count; i++) {
-        const row = rows.nth(i);
-        const text = await row.textContent();
-        if (text && text.includes('Сніжко')) {
-          const selectButton = row.getByRole('button', { name: /Обрати/i });
-          await selectButton.click();
-          log('✓ Patient "Сніжко" selected');
-          break;
-        }
-      }
-
+      const patient = page.getByRole('row').filter({ hasText: 'Сніжко Іван Петрович' });
+      await patient.getByRole('button', { name: 'Обрати' }).click();
+      await expect(page).toHaveURL(/select-order/);
       await takeScreenshot(page, '13-patient-selected');
-
-      // Verify "Далі" button becomes enabled (Hard Block released)
-      const nextButton = page.getByRole('button', { name: /Далі/i }).first();
-      const nextEnabled = await nextButton.isEnabled({ timeout: 3000 }).catch(() => false);
-      if (nextEnabled) {
-        log('✓ "Далі" button enabled after patient selection (Hard Block released)');
-      } else {
-        // In actual implementation, selecting patient may auto-navigate
-        log('⚠ "Далі" button still disabled or auto-navigation occurred');
-      }
     });
 
-    // ----- Screen 4: Order Selection (Spec 2.3.2) -----
     await test.step('3.6 Navigate to Order Selection (Spec 2.3.2)', async () => {
-      logStep('Navigate to order selection screen');
-
-      // Check if already navigated (auto-navigation after patient selection)
-      const currentUrl = page.url();
-      if (currentUrl.includes('select-order')) {
-        log('✓ Already on order selection screen (auto-navigation)');
-      } else {
-        // Click "Далі" to navigate
-        const nextButton = page.getByRole('button', { name: /Далі/i }).first();
-        await nextButton.click();
-        await page.waitForURL('**/select-order', { timeout: 10000 });
-      }
-
       await waitForPageLoad(page);
       await takeScreenshot(page, '14-order-selection');
     });
@@ -494,18 +400,9 @@ test.describe('Prosthetist Technical Chart — Specification Verification', () =
     await test.step('3.8 Select order (Spec 2.3.2)', async () => {
       logStep('Select order from the list');
 
-      // Find and click "Обрати" button for an order
-      const rows = page.locator('tbody tr');
-      const count = await rows.count();
-
-      if (count > 0) {
-        const firstRow = rows.first();
-        const selectButton = firstRow.getByRole('button', { name: /Обрати/i });
-        await selectButton.click();
-        log('✓ Order selected');
-      } else {
-        reportBug('Critical', 'No orders available to select', 'Orders table should have at least one active order', 'Zero orders in table');
-      }
+      await page.getByTestId('mis-order-documents').getByRole('row')
+        .filter({ hasText: 'Замовлення на протез верхньої кінцівки' })
+        .getByRole('button', { name: 'Обрати' }).click();
 
       await takeScreenshot(page, '16-order-selected');
     });
@@ -514,25 +411,9 @@ test.describe('Prosthetist Technical Chart — Specification Verification', () =
     await test.step('3.9 Navigate to Order Review (Spec 2.3.3)', async () => {
       logStep('Navigate to order review screen');
 
-const currentUrl = page.url();
-      if (currentUrl.includes('order-review') || currentUrl.includes('review')) {
-        log('✓ Already on order review screen');
-      } else {
-        const nextButton = page.getByRole('button', { name: /Далі/i }).first();
-        // "Далі" is disabled until a MIS document is selected
-        // (OrderSelectPage: disabled={!draft.orderId && !draft.misDocumentUrl}).
-        // An unconditional click() waits for the disabled button until the
-        // 10-minute test timeout - three attempts is 30 minutes, which is enough
-        // to blow the whole 40-minute E2E job budget and cancel the run. Fail fast
-        // and loudly instead, so the real cause is reported.
-        await expect(nextButton).toBeEnabled({ timeout: 15000 });
-        await nextButton.click({ timeout: 15000 });
-        await page.waitForURL('**/order-review**', { timeout: 10000 }).catch(() => {
-          log('⚠ URL did not match expected pattern, checking current state');
-        });
-      }
-
-      await waitForPageLoad(page);
+      // Provisioning the MIS order navigates automatically once the request succeeds.
+      await expect(page).toHaveURL(/\/prosthetics\/new\/review-order$/, { timeout: 15000 });
+      await expect(page.getByRole('heading', { name: 'Перевірка замовлення' })).toBeVisible();
       await takeScreenshot(page, '17-order-review');
     });
 
@@ -579,49 +460,11 @@ const currentUrl = page.url();
       logStep('Pick the route on the review screen, then click "Старт"');
 
       const routeGroup = page.getByRole('radiogroup', { name: 'Технологічні маршрути' });
-      const emptyState = page.getByText(/Для цього замовлення немає активного шаблону/);
-      const routeVisible = await routeGroup.isVisible({ timeout: 15000 }).catch(() => false);
-
-      if (!routeVisible) {
-        if (await emptyState.isVisible({ timeout: 3000 }).catch(() => false)) {
-          reportBug(
-            'Critical',
-            'No compatible technology route',
-            'Review should offer an active route for the order',
-            'Empty route state displayed',
-            await takeScreenshot(page, 'bug-no-routes'),
-          );
-        } else {
-          reportBug(
-            'Major',
-            'Route selection not rendered',
-            'Review should render the technology route card',
-            'Route card not found',
-            await takeScreenshot(page, 'bug-no-route-card'),
-          );
-        }
-        return;
-      }
-
-      const routeCount = await routeGroup.getByRole('radio').count();
-      log(`✓ Route candidates: ${routeCount}`);
-
-      const startButton = page.getByRole('button', { name: /Старт/i }).first();
-      const alreadyChosen = await startButton.isEnabled({ timeout: 1000 }).catch(() => false);
-      if (alreadyChosen) {
-        log('✓ A single exact route was auto-selected');
-      } else {
-        // Product-type fallback is a manual decision (decision #449).
-        const card = routeGroup.locator('label').filter({ hasText: 'TP-UL-01' }).first();
-        if (await card.isVisible({ timeout: 5000 }).catch(() => false)) {
-          await card.click();
-          log('✓ TP-UL-01 route selected');
-        } else {
-          await routeGroup.locator('label').first().click();
-          log('✓ First offered route selected');
-        }
-      }
-
+      const route = routeGroup.getByRole('radio', { name: /TP-UL-01/ });
+      await expect(route).toBeVisible({ timeout: 15000 });
+      await routeGroup.locator('label').filter({ has: page.getByRole('radio', { name: /TP-UL-01/ }) }).click();
+      await expect(route).toBeChecked();
+      const startButton = page.getByRole('button', { name: 'Старт', exact: true });
       await expect(startButton).toBeEnabled({ timeout: 15000 });
       await startButton.click();
       log('✓ "Старт" clicked');
@@ -632,7 +475,7 @@ const currentUrl = page.url();
     await test.step('3.12 Verify process creation from review (Spec 2.3.4)', async () => {
       logStep('Verify the process opened and the retired template screen is gone');
 
-      await page.waitForURL('**/prosthetics/process/**', { timeout: 15000 }).catch(() => {});
+      await expect(page).toHaveURL(/\/prosthetics\/process\/[0-9a-f-]+/, { timeout: 15000 });
       expect(page.url()).not.toContain('select-template');
       log(`✓ Process URL: ${page.url()}`);
 
@@ -701,98 +544,14 @@ const currentUrl = page.url();
     await test.step('4.3 Start process / Navigate to Wizard (Screen 8)', async () => {
       logStep('Start process to navigate to wizard execution');
 
-      const startProcessButton = page.getByRole('button', { name: /Розпочати|Почати/i }).first();
-      if (await startProcessButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-        await startProcessButton.click();
-        log('✓ Process started');
-      }
-
+      await page.getByRole('button', { name: 'Розпочати процес' }).click();
+      await expect(page).toHaveURL(/\/wizard$/);
       await takeScreenshot(page, '25-wizard-start');
     });
 
     await test.step('4.4 Execute Wizard Steps (Spec 2.4.2)', async () => {
-      logStep('Execute wizard steps per spec 2.4.2');
-
-      let stepsCompleted = 0;
-      let processComplete = false;
-
-      for (let i = 0; i < CONFIG.maxWizardSteps; i++) {
-        log(`\n--- Wizard iteration ${i + 1} ---`);
-
-        // Check if process is complete
-        const completeText = await page.getByText(/успішно завершено|Процес завершено|Завершено/i).isVisible({ timeout: 2000 }).catch(() => false);
-        const doneUrl = page.url().includes('/done');
-        if (completeText || doneUrl) {
-          log('Process completed');
-          processComplete = true;
-          break;
-        }
-
-        // Try to complete current step (CTA is «Готово →» or «Завершити процес» on the final step)
-        const completeButton = page.getByRole('button', { name: /Готово|Завершити процес|Завершити крок/i }).first();
-        if (await completeButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-          const enabled = await completeButton.isEnabled({ timeout: 2000 }).catch(() => false);
-          // The completion POST can be lost (proxy hiccup) leaving the UI stuck in "submitting".
-          // Verify the step actually completed via the API and retry the click when it did not.
-          const instanceId = page.url().match(/\/process\/([0-9a-f-]+)/)?.[1];
-          const countCompleted = async (): Promise<number> => {
-            if (!instanceId) return -1;
-            const res = await request.get(`http://localhost:8085/api/prosthesis-manufacturing/instances/${instanceId}/step-executions`).catch(() => null);
-            if (!res || !res.ok()) return -1;
-            const steps = (await res.json()) as Array<{ status: string }>;
-            return steps.filter((s) => s.status === 'COMPLETED').length;
-          };
-          if (enabled) {
-            // Fill any required fields before completing
-            await fillRequiredFields(page);
-            const before = await countCompleted();
-            await completeButton.click({ timeout: 5000 }).catch(() => {});
-            let stepDone = false;
-            for (let retry = 0; retry < 4 && !stepDone; retry++) {
-              // Deterministic completion signal: the API COMPLETED count rises
-              // or the wizard lands on /done — poll instead of sleeping.
-              await expect
-                .poll(countCompleted, { timeout: 2000, intervals: [250, 500] })
-                .toBeGreaterThan(before)
-                .catch(() => {});
-              stepDone = (await countCompleted()) > before || page.url().includes('/done');
-              if (!stepDone) {
-                await completeButton.click({ timeout: 5000, force: true }).catch(() => {});
-              }
-            }
-            stepsCompleted++;
-            log(`✓ Step ${i + 1} completed (${stepsCompleted} total)`);
-          } else {
-            // Fill required fields
-            await fillRequiredFields(page);
-
-            // Try clicking anyway
-            const before = await countCompleted();
-            await completeButton.click({ timeout: 5000, force: true }).catch(() => {});
-            let stepDone = false;
-            for (let retry = 0; retry < 4 && !stepDone; retry++) {
-              await expect
-                .poll(countCompleted, { timeout: 2000, intervals: [250, 500] })
-                .toBeGreaterThan(before)
-                .catch(() => {});
-              stepDone = (await countCompleted()) > before || page.url().includes('/done');
-              if (!stepDone) {
-                await completeButton.click({ timeout: 5000, force: true }).catch(() => {});
-              }
-            }
-            stepsCompleted++;
-            log(`⚠ Step ${i + 1} completed (forced click)`);
-          }
-        } else {
-          // No complete button - try filling fields and see if auto-advances
-          await fillRequiredFields(page);
-        }
-
-        await takeScreenshot(page, `26-wizard-step-${i + 1}`);
-      }
-
-      log(`✓ Completed ${stepsCompleted} wizard steps`);
-      log(`Process complete: ${processComplete}`);
+      await completeUpperLimbWizard(page, request, CONFIG.maxWizardSteps,
+        step => takeScreenshot(page, `26-wizard-step-${step}`));
     });
 
     // ============== PHASE 5: FINAL STEPS (linear flow) ==============
@@ -814,15 +573,9 @@ const currentUrl = page.url();
       await takeScreenshot(page, '28-mid-flow-done');
     });
 
-    await test.step('5.2 Complete the process via API (cleanup)', async () => {
-      // Drive the instance to COMPLETED through the backend API
-      // so no active process is left behind.
-      const instanceId = page.url().match(/\/process\/([0-9a-f-]+)/)?.[1];
-      if (instanceId) {
-        await completeInstanceViaApi(request, instanceId);
-        await page.reload();
-        log('✓ Process completed via API');
-      }
+    await test.step('5.2 Verify completion after reload', async () => {
+      await page.reload();
+      await expect(page).toHaveURL(/\/done$/);
     });
 
     // ============== PHASE 6: COMPLETION (Screens 11-15) ==============
@@ -891,102 +644,10 @@ const currentUrl = page.url();
       log(`  Critical: ${bugs.filter(b => b.severity === 'Critical').length}`);
       log(`  Major: ${bugs.filter(b => b.severity === 'Major').length}`);
       log(`  Minor: ${bugs.filter(b => b.severity === 'Minor').length}`);
+      expect(bugs.filter(bug => bug.severity !== 'Minor')).toEqual([]);
       log(`Console errors: ${consoleErrors.length}`);
       log(`Network errors: ${networkErrors.length}`);
       log('========================================');
     });
   });
 });
-
-// ============== HELPER: Fill Required Fields ==============
-async function fillRequiredFields(page: Page) {
-  // Upper-limb steps sit behind a standalone PPE screen (photos + «Готово»):
-  // confirm it first, otherwise the step fields are not rendered at all.
-  await dismissPpeScreen(page);
-
-  // Fill measurement form fields first (inputmode=decimal, sanitized to digits) —
-  // the «Зняття мірок (з пацієнтом)» step needs ≥3 non-blank values to advance.
-  const measurementInputs = page.locator('input.measurement-field:visible, input[inputmode="decimal"]:visible');
-  const measCount = await measurementInputs.count();
-  for (let i = 0; i < measCount; i++) {
-    const input = measurementInputs.nth(i);
-    const value = await input.inputValue();
-    if (!value) {
-      await input.scrollIntoViewIfNeeded().catch(() => {});
-      await input.fill('180');
-    }
-  }
-
-  // Fill text inputs (measurement fields excluded — handled above)
-  const textInputs = page.locator('input[type="text"]:not([inputmode]):visible, input:not([type]):visible');
-  const textCount = await textInputs.count();
-  for (let i = 0; i < textCount; i++) {
-    const input = textInputs.nth(i);
-    const value = await input.inputValue();
-    if (!value) {
-      // Resource inputs sit near the bottom of the viewport where Playwright's actionability
-      // check fails (elementFromPoint at the element center is null) — scroll them into view first.
-      await input.scrollIntoViewIfNeeded().catch(() => {});
-      await input.fill(`Test value ${i + 1}`);
-    }
-  }
-
-  // Fill numeric inputs (the «Вимірювання кукси» fields require 100–400 / 100–350; the inputs
-  // carry no HTML min attribute, so use a fixed value valid for this template)
-  const numericInputs = page.locator('input[type="number"]:visible');
-  const numCount = await numericInputs.count();
-  for (let i = 0; i < numCount; i++) {
-    const input = numericInputs.nth(i);
-    const value = await input.inputValue();
-    if (!value) {
-      await input.scrollIntoViewIfNeeded().catch(() => {});
-      await input.fill('200');
-    }
-  }
-
-  // Check unchecked checkboxes — Base UI renders span[data-slot="checkbox"] (no input element).
-  // JS click: the sticky bottom action bar overlays lower checkboxes, so pointer clicks would hit
-  // the bar instead of the checkbox. Skip hidden native inputs (Base UI also emits a hidden
-  // input[type=checkbox] whose JS click would stall).
-  const checkboxes = page.locator('[data-slot="checkbox"][aria-checked="false"], input[type="checkbox"]:not(:checked)');
-  const checkboxCount = await checkboxes.count();
-  for (let i = 0; i < checkboxCount; i++) {
-    const cb = checkboxes.nth(i);
-    if (!(await cb.isVisible().catch(() => false))) continue;
-    // The upper-limb side checkboxes are mutually exclusive — a generic
-    // click-all pass would leave a nondeterministic side. Leave them empty
-    // (the side is optional) and let the dedicated spec test exclusivity.
-    const inSideGroup = await cb
-      .evaluate((el: HTMLElement) => el.closest('[data-testid="upper-limb-side-group"]') !== null)
-      .catch(() => false);
-    if (inSideGroup) continue;
-    await cb.evaluate((el: HTMLElement) => el.click()).catch(() => {});
-  }
-
-  // Fill textareas
-  const textareas = page.locator('textarea:visible');
-  const textareaCount = await textareas.count();
-  for (let i = 0; i < textareaCount; i++) {
-    const textarea = textareas.nth(i);
-    await textarea.scrollIntoViewIfNeeded().catch(() => {});
-    const value = await textarea.inputValue();
-    if (!value) {
-      await textarea.fill(`Test note ${i + 1}`);
-    }
-  }
-
-  // Select dropdown options
-  const selects = page.locator('select:visible');
-  const selectCount = await selects.count();
-  for (let i = 0; i < selectCount; i++) {
-    const select = selects.nth(i);
-    // Read-only steps (e.g. the measurement review) render a disabled blank;
-    // selecting there would wait forever for the control to become enabled.
-    if (!(await select.isVisible().catch(() => false))) continue;
-    if (!(await select.isEnabled().catch(() => false))) continue;
-    const options = await select.locator('option').count();
-    if (options > 1) {
-      await select.selectOption({ index: 1 });
-    }
-  }
-}

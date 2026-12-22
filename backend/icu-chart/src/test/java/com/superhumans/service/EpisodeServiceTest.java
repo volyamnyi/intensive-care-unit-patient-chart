@@ -50,6 +50,9 @@ class EpisodeServiceTest {
     private com.superhumans.audit.DomainAuditEmitter auditEmitter;
 
     @Mock
+    private EpisodeReadAuditService readAudit;
+
+    @Mock
     private MisService misService;
 
     @Mock

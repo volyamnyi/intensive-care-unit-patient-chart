@@ -32,23 +32,22 @@ test.describe('Patient API', () => {
   });
 
   test('search returns patients', () => {
-    expect(Array.isArray(patients)).toBeTruthy();
+    expect(patients.length).toBeGreaterThan(0);
   });
 
   test('search by name fragment filters results', async ({ request }) => {
     const named = patients.find((p) => typeof p.fullName === 'string' && p.fullName.trim().length >= 2);
-    if (!named) {
-      test.skip(false, 'MIS roster has no patient with a fullName (>= 2 chars) to substring-search');
-      return;
-    }
-    // Use a middle fragment of the full name so the query is a real substring, not the whole name.
+    expect(named, 'The MIS fixture must include a named patient').toBeDefined();
     const query = named.fullName.trim().slice(0, 4);
+    const expectedIds = patients.filter(p =>
+      p.fullName?.toLowerCase().includes(query.toLowerCase()),
+    ).map(p => p.id).sort();
+    expect(expectedIds.length).toBeLessThan(patients.length);
     const res = await request.get(`${API}/patients?query=${encodeURIComponent(query)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    expect(res.ok()).toBeTruthy();
+    await expect(res).toBeOK();
     const body = await res.json();
-    expect(Array.isArray(body)).toBeTruthy();
-    expect(body.some((p: any) => (p.fullName ?? '').trim().includes(query))).toBeTruthy();
+    expect(body.map((p: { id: number }) => p.id).sort()).toEqual(expectedIds);
   });
 });

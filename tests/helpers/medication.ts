@@ -27,7 +27,7 @@ const LIST_HEADER = 'Листки призначень (';
 export async function getToken(request: APIRequestContext, slot = 1): Promise<string> {
   const { login, password } = testUser(slot);
   const res = await request.post(`${API}/auth/login`, { data: { login, password } });
-  expect(res.ok()).toBeTruthy();
+  await expect(res).toBeOK();
   return (await res.json()).token as string;
 }
 
@@ -37,7 +37,7 @@ export async function firstMedicationPatient(request: APIRequestContext, token: 
   const res = await request.get(`${API}/patients?module=medication`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  expect(res.ok()).toBeTruthy();
+  await expect(res).toBeOK();
   const patients = await res.json();
   const p = Array.isArray(patients)
     ? patients.find((x: any) => x?.id === STUB_MEDICATION_PATIENT_ID)
@@ -50,12 +50,17 @@ export async function firstMedicationPatient(request: APIRequestContext, token: 
   return p;
 }
 
+export async function openStubMedicationList(request: APIRequestContext, token: string): Promise<string> {
+  const patient = await firstMedicationPatient(request, token);
+  return ensureMedicationList(request, token, patient.id);
+}
+
 export function deptTabName(departmentId: number | null | undefined): string {
   return departmentId === 37 ? 'Реабілітація' : 'Хірургія';
 }
 
 export function rowForPatient(page: Page, patientId: number): Locator {
-  return page.locator('tbody tr', {
+  return page.getByRole('row').filter({
     has: page.getByRole('cell', { name: String(patientId), exact: true }),
   });
 }
@@ -76,6 +81,7 @@ export async function ensureMedicationList(
   const res = await request.get(`${API}/prescriptions?patientId=${patientId}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
+  await expect(res).toBeOK();
   const lists = await res.json();
   if (Array.isArray(lists) && lists.length > 0) {
     const open = lists.find((l: any) => l.status !== 'Finished');
@@ -109,7 +115,7 @@ export async function ensureMedicationItem(
   }
   const addRes = await request.post(`${API}/prescriptions/${listId}/items`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { medicineName },
+    data: { medicineName, medicineMethod: 'Пероральний' },
   });
   if (!addRes.ok()) throw new Error(`failed to add medicine item: status ${addRes.status()}`);
   return (await addRes.json()).id;
@@ -123,7 +129,7 @@ export async function firstCatalogMedicine(request: APIRequestContext, token: st
   const res = await request.get(`${API}/prescriptions/medicine-catalog`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  expect(res.ok()).toBeTruthy();
+  await expect(res).toBeOK();
   const catalog = await res.json();
   const items = Array.isArray(catalog) ? catalog : [];
   const med = items.find((m: any) => m?.name === STUB_CATALOG_MEDICINE

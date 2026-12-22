@@ -27,6 +27,11 @@ const DIAGRAM_KEYS = [
   'axilla_to_epicondyle',
   'epicondyle_to_styloid',
   'styloid_to_thumb_tip',
+  'stump_forearm_width',
+  'stump_cast_height_at_epicondyle',
+  'stump_proximal_forearm_circumference',
+  'stump_mid_forearm_circumference',
+  'stump_distal_forearm_circumference',
   'forearm_width',
   'cast_height_at_epicondyle',
   'proximal_circumference',
@@ -49,22 +54,25 @@ const FORM_2_LABELS = [
 function Harness({
   initialValues = {},
   disabled = false,
+  shareStumpValues = false,
 }: {
   initialValues?: Record<string, unknown>;
   disabled?: boolean;
+  shareStumpValues?: boolean;
 }) {
   const [values, setValues] = useState<Record<string, unknown>>(initialValues);
   return (
     <MeasurementForms
       values={values}
       onChange={(key, value) => setValues((prev) => ({ ...prev, [key]: value }))}
+      shareStumpValues={shareStumpValues}
       disabled={disabled}
     />
   );
 }
 
 describe('MeasurementForms — upper-limb blank (#489)', () => {
-  it('renders the side selector, three panels, 22 diagram inputs (17 keys) and 4 mm fields', () => {
+  it('renders the side selector, three panels, 22 independent diagram inputs and 4 mm fields', () => {
     render(<MeasurementForms values={{}} onChange={vi.fn()} />);
 
     expect(screen.getByRole('group', { name: 'Сторона ампутації' })).toBeInTheDocument();
@@ -176,8 +184,29 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
     expect(onChange).toHaveBeenCalledWith('contralateral_forearm_length_mm', '12,5');
   });
 
-  it('keeps the top and bottom right views in sync for the same keys', () => {
+  it('keeps each TP-UL-02 input independent when typing and clearing', () => {
     render(<Harness />);
+    const inputs = screen.getAllByRole('textbox');
+    expect(inputs).toHaveLength(26);
+    inputs.forEach((input, i) => fireEvent.change(input, { target: { value: String(i + 1) } }));
+    inputs.forEach((input, i) => expect(input).toHaveValue(String(i + 1)));
+    const top = screen.getByLabelText('Висота гіпсу на надвиростку (схема кукси)');
+    const bottom = screen.getByLabelText('Висота гіпсу на надвиростку');
+    fireEvent.change(top, { target: { value: '3' } });
+    fireEvent.change(bottom, { target: { value: '7' } });
+    expect(top).toHaveValue('3');
+    fireEvent.change(top, { target: { value: '' } });
+    expect(bottom).toHaveValue('7');
+  });
+
+  it('keeps legacy values on the lower panel only in TP-UL-02', () => {
+    render(<Harness initialValues={{ cast_height_at_epicondyle: '7' }} disabled />);
+    expect(screen.getByLabelText('Висота гіпсу на надвиростку')).toHaveValue('7');
+    expect(screen.getByLabelText('Висота гіпсу на надвиростку (схема кукси)')).toHaveValue('');
+  });
+
+  it('retains the original shared measurements for TP-UL-01', () => {
+    render(<Harness shareStumpValues />);
 
     const top = screen.getByLabelText('Ширина передпліччя (схема кукси)');
     const bottom = screen.getByLabelText('Ширина передпліччя');
@@ -219,10 +248,10 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
     );
   });
 
-  it('counts only the 17 diagram keys', () => {
+  it('counts only the 22 diagram keys', () => {
     const allDiagram = Object.fromEntries(DIAGRAM_KEYS.map((key, index) => [key, String(index + 1)]));
 
-    expect(countFilledMeasurementValues(allDiagram)).toBe(17);
+    expect(countFilledMeasurementValues(allDiagram)).toBe(22);
     expect(
       countFilledMeasurementValues({
         ...allDiagram,
@@ -232,7 +261,7 @@ describe('MeasurementForms — upper-limb blank (#489)', () => {
         epicondyle_cross_section_mm: '95',
         above_epicondyle_cross_section_mm: '100',
       }),
-    ).toBe(17);
+    ).toBe(22);
     expect(
       countFilledMeasurementValues({
         chest_circumference: '18',

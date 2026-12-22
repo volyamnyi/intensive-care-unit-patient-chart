@@ -1,5 +1,6 @@
 package com.superhumans.config;
 
+import com.superhumans.audit.AuditActionCatalog;
 import com.superhumans.audit.AuditActionDefinition.ActionType;
 import com.superhumans.audit.AuditActionDefinition.EventClass;
 import com.superhumans.audit.AuditActorResolver;
@@ -113,7 +114,7 @@ public class SecurityConfig {
                 .actor(actor)
                 .eventClass(EventClass.SECURITY)
                 .module("platform")
-                .functionalArea("authz")
+                .functionalArea(AuditActionCatalog.require(action).area())
                 .action(action)
                 .actionType(actionType)
                 .outcome(outcome)

@@ -1,3 +1,4 @@
+import { useOrderNumber } from '@/prosthetics/useOrderNumber';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Calendar, ClipboardList, FileText, Play, User, Wrench } from 'lucide-react';
@@ -32,6 +33,8 @@ export default function ProcessDetail() {
       : 'Перегляд процесу — Виробництво протезів';
   }, [instance]);
 
+  const orderNumber = useOrderNumber(instance);
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -60,7 +63,7 @@ export default function ProcessDetail() {
             Процес створення протезу
           </h1>
           <p className="text-sm text-muted-foreground">
-            {instance.id.slice(0, 8)} · {instance.orderNumber ?? instance.orderId} ·{' '}
+            {instance.id.slice(0, 8)} · {orderNumber && `${orderNumber} · `}
             {instance.patientPib ?? instance.patientId}
           </p>
         </div>
@@ -99,7 +102,7 @@ export default function ProcessDetail() {
               Замовлення
             </CardTitle>
             <CardDescription>
-              {instance.orderNumber ?? instance.orderId}
+              {orderNumber || '—'}
             </CardDescription>
           </CardContent>
         </Card>

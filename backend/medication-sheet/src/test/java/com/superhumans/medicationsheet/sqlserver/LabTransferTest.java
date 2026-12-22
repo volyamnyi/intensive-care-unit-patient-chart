@@ -7,12 +7,10 @@ import com.superhumans.config.multidb.MedicationDatabaseConfig;
 import com.superhumans.config.multidb.MedicationSqlServerLab;
 import java.sql.SQLException;
 import javax.sql.DataSource;
-import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
@@ -30,22 +28,23 @@ class LabTransferTest {
         if (password == null || !password.matches("LaB9![a-f0-9]{48}")) {
             throw new IllegalStateException("Missing fixture credentials");
         }
-        var fixture = new DriverManagerDataSource("jdbc:postgresql://127.0.0.1:15433/llp_fixture",
-                "llp_fixture", password);
-        // Only the ephemeral PG source uses the historical changelog.
-        var sourceSchema = new SpringLiquibase();
-        sourceSchema.setDataSource(fixture);
-        sourceSchema.setChangeLog("classpath:/db/changelog/db.changelog-master-med.yaml");
-        sourceSchema.afterPropertiesSet();
-        try (var pg = fixture.getConnection(); var sql = destination.getConnection()) {
+        try (var pg = LabPostgresFixture.open(password); var sql = destination.getConnection()) {
             pg.setAutoCommit(false);
             sql.setAutoCommit(false);
             try (var seed = pg.createStatement(); var tamper = sql.createStatement()) {
+                // The rehearsal compares whole tables. Isolate it from committed fixtures of
+                // other suites, restoring the original lab rows in the finally block below.
+                if (!"LLPLab".equals(sql.getCatalog()) || sql.getAutoCommit()) {
+                    throw new SQLException("Expected rollback-only LLPLab connection");
+                }
+                for (String table : LabSnapshotCopy.TABLES.reversed()) {
+                    tamper.executeUpdate("DELETE FROM llp." + table);
+                }
                 seed.execute("""
                         INSERT INTO prescription_lists(id,patient_id,document_name,version,is_deleted)
                         VALUES (gen_random_uuid(),-101,'Листок № 1',9,NULL);
-                        INSERT INTO prescription_items(id,list_id,medicine_name,medicine_category_id)
-                        SELECT id,id,'Синтетика',7 FROM prescription_lists;
+                        INSERT INTO prescription_items(id,list_id,medicine_name,medicine_method,medicine_category_id)
+                        SELECT id,id,'Синтетика','Пероральний',7 FROM prescription_lists;
                         INSERT INTO prescription_item_days(id,item_id,day_date)
                         SELECT id,id,DATE '2026-10-25' FROM prescription_items;
                         INSERT INTO prescription_item_days(id,item_id,day_date,is_deleted)

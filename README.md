@@ -446,6 +446,7 @@ Prerequisites: PostgreSQL 16, four databases, `APP_LDAP_ENABLED=false` for isola
 | `GET` | `/api/prosthesis-manufacturing/orders/{id}` | PROSTHETIST, PROSTHETICS_ADMIN | Get order by ID |
 | `POST` | `/api/prosthesis-manufacturing/orders/provision` | PROSTHETIST, PROSTHETICS_ADMIN | Provision order from MIS document |
 | `GET` | `/api/prosthesis-manufacturing/orders/{id}/document-url` | PROSTHETIST, PROSTHETICS_ADMIN | MIS document URL for the order |
+| `GET` | `/api/prosthesis-manufacturing/orders/repair-documents` | PROSTHETIST, PROSTHETICS_ADMIN | MIS lower-limb repair order documents for select-order (template 346, view-only) |
 | `GET` | `/api/prosthesis-manufacturing/templates` | PROSTHETIST, PROSTHETICS_ADMIN | List flow templates |
 | `GET` | `/api/prosthesis-manufacturing/templates/{id}` | PROSTHETIST, PROSTHETICS_ADMIN | Get template by ID |
 | `POST` | `/api/prosthesis-manufacturing/templates` | PROSTHETICS_ADMIN | Create template |

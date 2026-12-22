@@ -7,7 +7,7 @@ import java.util.function.Function;
 /** Local rehearsal only. Corporate destinations require a separately approved connection policy. */
 public final class MedicationSqlServerLab {
     public static final String PROFILE = "llp-mssql-lab";
-    static final int EXPECTED_SCHEMA_VERSION = 2;
+    static final int EXPECTED_SCHEMA_VERSION = 4;
     static final String URL = "jdbc:sqlserver://127.0.0.1:11433;databaseName=LLPLab;"
             + "encrypt=true;trustServerCertificate=true";
 

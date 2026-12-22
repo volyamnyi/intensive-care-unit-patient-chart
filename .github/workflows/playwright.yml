@@ -160,6 +160,8 @@ jobs:
 
       - name: Start SQL Server for medication sheet
         uses: ./.github/actions/start-llp-mssql
+        with:
+          compatibility110: 'true'
       
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4
@@ -314,6 +316,7 @@ jobs:
         uses: ./.github/actions/start-llp-mssql
         with:
           seedE2e: 'true'
+          compatibility110: 'true'
       
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v4

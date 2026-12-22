@@ -1,3 +1,5 @@
+import { openStubMedicationList } from '../../helpers/medication';
+import { revealPrescriptionDay } from '../../helpers/prescription-grid';
 import { test, expect } from '../../fixtures/index';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { testUser } from '../../helpers/test-users';
@@ -5,11 +7,10 @@ import { testUser } from '../../helpers/test-users';
 // E2E for «Відмінити це призначення» (issue #223, phase 3): strict single-cell
 // scope — only the right-clicked period cell returns to «Не заплановано»
 // (white, empty); siblings, other days and rows stay untouched.
-// Net-zero: every test creates its own item via API on patient 1003 (Сидоренко)
+// Net-zero: every test creates its own item via API on the stub patient
 // and deletes it afterwards — no seed pollution.
 
 const API = 'http://localhost:8085/api';
-const PATIENT_ID = 1003;
 const TARGET_DOSE = '12.5 мг';
 const SIBLING_DOSE = '7.5 мг';
 
@@ -35,22 +36,10 @@ type DayPart = {
   dose: string | null;
 };
 
-async function openListId(request: APIRequestContext, token: string): Promise<string> {
-  const res = await request.get(`${API}/prescriptions`, {
-    params: { patientId: PATIENT_ID },
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(res.ok()).toBeTruthy();
-  const lists = (await res.json()) as { id: string; status: string }[];
-  const open = lists.find((l) => l.status !== 'Finished');
-  if (!open) throw new Error('patient 1003 must have an open prescription list');
-  return open.id;
-}
-
 async function createItem(request: APIRequestContext, token: string, listId: string, name: string): Promise<string> {
   const res = await request.post(`${API}/prescriptions/${listId}/items`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { medicineName: name, medicineMethod: 'IV', regime: 'test' },
+    data: { medicineName: name, medicineMethod: 'Внутрішньовенний', regime: 'test' },
   });
   expect(res.status()).toBe(201);
   const body = await res.json();
@@ -104,15 +93,7 @@ async function gotoDetail(page: Page, listId: string): Promise<void> {
 // to 0 while items are still loading, so a newly added item (days from today)
 // starts outside the visible 7-day window. Shift right until the cell renders.
 async function shiftCellIntoView(page: Page, cell: ReturnType<Page['locator']>): Promise<void> {
-  // Items grid renders before the vital grid, so its chevron is first in DOM order.
-  const shiftRight = page.locator('button:has(.lucide-chevron-right)').first();
-  for (let i = 0; i < 30; i++) {
-    if (await cell.isVisible({ timeout: 300 }).catch(() => false)) return;
-    if (await shiftRight.isDisabled().catch(() => true)) break;
-    await shiftRight.click();
-    await page.waitForTimeout(150);
-  }
-  await expect(cell).toBeVisible({ timeout: 10_000 });
+  await revealPrescriptionDay(page, cell);
 }
 
 function formatUa(iso: string): string {
@@ -204,7 +185,7 @@ test.describe('Doctor — «Відмінити це призначення» (si
 
   test('planned cell → white empty, sibling/day/row untouched, reload persists', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Призначення-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -252,7 +233,7 @@ test.describe('Doctor — «Відмінити це призначення» (si
 
   test('cancelled cell → white empty', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Відмінено-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -285,7 +266,7 @@ test.describe('Doctor — «Відмінити це призначення» (si
   test('completed and empty cells offer no such item', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
     const nurseAuth = { Authorization: `Bearer ${nurseToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Захист-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -315,7 +296,7 @@ test.describe('Doctor — «Відмінити це призначення» (si
   test('API guards: completed → 422, unknown → 404, double-unassign → 200, nurse → 403', async ({ request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
     const nurseAuth = { Authorization: `Bearer ${nurseToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-ГардиПризначення-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {

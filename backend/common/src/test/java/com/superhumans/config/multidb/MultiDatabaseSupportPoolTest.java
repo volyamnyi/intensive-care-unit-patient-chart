@@ -20,15 +20,14 @@ import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 
 /**
  * #423: the runbook documents {@code APP_DATASOURCE_POOL_MAX}, so the knob must
- * reach all four hand-built pools — and the ×4 connection multiplier of the
- * chained transaction manager must be gone.
+ * reach the PostgreSQL pools built by MultiDatabaseSupport. Medication uses
+ * a separate SQL Server pool with its own cap.
  */
 class MultiDatabaseSupportPoolTest {
 
     private static final Map<String, String> URLS = Map.of(
             "core", "jdbc:postgresql://localhost:5432/my_fullstack_core",
             "icu", "jdbc:postgresql://localhost:5432/my_fullstack_icu",
-            "med", "jdbc:postgresql://localhost:5432/my_fullstack_med",
             "prosth", "jdbc:postgresql://localhost:5432/my_fullstack_prosth");
 
     private static DataSourceProperties properties(String module) {
@@ -40,7 +39,7 @@ class MultiDatabaseSupportPoolTest {
     }
 
     @Test
-    void everyModulePoolHonoursTheSameMaximumPoolSize() {
+    void everyPostgresPoolHonoursTheSameMaximumPoolSize() {
         // Guards against a future re-introduction of the wrong
         // spring.datasource.hikari.* prefix: these pools are hand-built.
         for (String module : URLS.keySet()) {
@@ -56,7 +55,7 @@ class MultiDatabaseSupportPoolTest {
     }
 
     @Test
-    void poolEnvKnobResolvesToTheSameValueForEveryPool() {
+    void poolEnvKnobResolvesToTheSameValueForEveryPostgresPool() {
         Function<String, String> env = key -> "APP_DATASOURCE_POOL_MAX".equals(key) ? "7"
                 : "APP_DATASOURCE_POOL_MIN_IDLE".equals(key) ? "2" : null;
         int max = MultiDatabaseSupport.resolvePoolMax(env);

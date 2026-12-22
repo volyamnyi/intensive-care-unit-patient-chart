@@ -247,7 +247,8 @@ class ClinicalRbacIntegrationTest extends AbstractIntegrationTest {
             assertThat(create.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
             var addItem = restTemplate.exchange("/api/prescriptions/{id}/items", HttpMethod.POST,
-                    authEntity("{\"medicineName\":\"Morphine\"}", getNurseToken()), String.class,
+                    authEntity("{\"medicineName\":\"Morphine\",\"medicineMethod\":\"Пероральний\"}",
+                            getNurseToken()), String.class,
                     UUID.randomUUID());
             assertThat(addItem.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         } finally {

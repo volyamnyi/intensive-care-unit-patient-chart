@@ -87,12 +87,6 @@ test.describe.serial('Drug interaction warnings (#304)', () => {
   let doctorToken: string;
   let listIdRef: string | undefined;
   const addedItemIds: string[] = [];
-  // Set by the last test: the afterAll cleanup may only run when the whole
-  // serial block completed in THIS worker. Playwright tears down (and runs
-  // afterAll of) a failed worker before retrying in a fresh one — an ungated
-  // cleanup deleted the IT304 items mid-run and every subsequent test/retry
-  // found an empty list (no warnings, no banner).
-  let suiteCompleted = false;
 
   // Playwright restarts the worker after a failed test (serial + retries): the
   // fresh module instance loses describe-level state, and a stale `listId`
@@ -130,9 +124,7 @@ test.describe.serial('Drug interaction warnings (#304)', () => {
   });
 
   test.afterAll(async ({ request }) => {
-    // Keep the shared stub-patient list clean for the parallel doctor specs —
-    // but only after the block actually finished (see suiteCompleted above).
-    if (!suiteCompleted) return;
+    // A serial retry runs the setup again. Only remove items created by this worker.
     for (const id of addedItemIds) {
       await request.delete(`${API}/prescriptions/items/${id}`, {
         headers: { Authorization: `Bearer ${doctorToken}` },
@@ -185,7 +177,7 @@ test.describe.serial('Drug interaction warnings (#304)', () => {
       }
       const addRes = await request.post(`${API}/prescriptions/${listId}/items`, {
         headers: { Authorization: `Bearer ${doctorToken}` },
-        data: { medicineName: name, medicineAtcCode: atc },
+        data: { medicineName: name, medicineMethod: 'Пероральний', medicineAtcCode: atc },
       });
       expect(addRes.status()).toBe(201);
       const added = await addRes.json();
@@ -477,25 +469,20 @@ test.describe.serial('Drug interaction warnings (#304)', () => {
 
   test('delete ibuprofen unmounts the banner and clears the marks', async ({ request, page }) => {
     const listId = await currentListId(request);
-    // The list is shared with parallel doctor specs: refetch until the row
-    // is readable (a concurrent mutation can briefly return an error shape).
-    let ibuprofen: any = null;
-    for (let attempt = 0; attempt < 5 && !ibuprofen; attempt++) {
-      const itemsRes = await request.get(`${API}/prescriptions/${listId}/items`, {
-        headers: { Authorization: `Bearer ${doctorToken}` },
-      });
-      expect(itemsRes.ok()).toBeTruthy();
-      const body = await itemsRes.json();
-      expect(Array.isArray(body)).toBeTruthy();
-      ibuprofen = body.find((i: any) => i?.medicineName === 'IT304-Ibuprofen');
-      if (!ibuprofen && attempt < 4) await new Promise((r) => setTimeout(r, 1000));
-    }
-    expect(ibuprofen).toBeTruthy();
-    const delRes = await request.delete(`${API}/prescriptions/items/${ibuprofen.id}`, {
+    const ibuprofenId = addedItemIds.at(-1);
+    expect(ibuprofenId).toBeDefined();
+    const itemsRes = await request.get(`${API}/prescriptions/${listId}/items`, {
+      headers: { Authorization: `Bearer ${doctorToken}` },
+    });
+    await expect(itemsRes).toBeOK();
+    expect(await itemsRes.json()).toContainEqual(expect.objectContaining({
+      id: ibuprofenId, medicineName: 'IT304-Ibuprofen',
+    }));
+    const delRes = await request.delete(`${API}/prescriptions/items/${ibuprofenId!}`, {
       headers: { Authorization: `Bearer ${doctorToken}` },
     });
     expect(delRes.ok()).toBeTruthy();
-    const idx = addedItemIds.indexOf(ibuprofen.id);
+    const idx = addedItemIds.indexOf(ibuprofenId!);
     if (idx >= 0) addedItemIds.splice(idx, 1);
 
     await page.goto(`/prescriptions/doctor/${listId}`, { waitUntil: 'domcontentloaded' });
@@ -503,6 +490,5 @@ test.describe.serial('Drug interaction warnings (#304)', () => {
     await expect(page.getByTestId('interaction-alert')).toHaveCount(0);
     await expect(page.locator('td[data-interaction-warn="true"]')).toHaveCount(0);
     await expect(page.locator('td[data-interaction-severity]')).toHaveCount(0);
-    suiteCompleted = true;
   });
 });

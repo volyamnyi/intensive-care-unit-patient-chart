@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -74,11 +73,6 @@ class ProstheticsOrderProvisionIntegrationTest {
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setExecutor(Executors.newCachedThreadPool(task -> {
-            Thread thread = new Thread(task);
-            thread.setDaemon(true);
-            return thread;
-        }));
         server.createContext("/live", e -> send(e, 200));
         server.createContext("/dead", e -> send(e, 404));
         server.start();
@@ -93,7 +87,7 @@ class ProstheticsOrderProvisionIntegrationTest {
     @Test
     void provision_createsPatientAndOrder_thenReusesThem() {
         when(misService.getPatientDocuments(13373L)).thenReturn(List.of(
-                doc(681078L, 121L, baseUrl + "/live")));
+                doc(13373L, 681078L, 121L, baseUrl + "/live")));
         when(misService.getPatient(13373L)).thenReturn(Optional.empty());
 
         OrderProvisionRequest request = OrderProvisionRequest.builder()
@@ -135,7 +129,7 @@ class ProstheticsOrderProvisionIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void provisionFromMis_parallelSameDocument_returnsSameOrderId() throws Exception {
         when(misService.getPatientDocuments(RACE_PATIENT_ID_L)).thenReturn(List.of(
-                doc(RACE_DOCUMENT_ID, 121L, baseUrl + "/live")));
+                doc(RACE_PATIENT_ID_L, RACE_DOCUMENT_ID, 121L, baseUrl + "/live")));
         CyclicBarrier bothSelections = new CyclicBarrier(2);
         when(misService.getPatient(RACE_PATIENT_ID_L)).thenAnswer(invocation -> {
             try {
@@ -176,7 +170,7 @@ class ProstheticsOrderProvisionIntegrationTest {
     @Test
     void provision_deadUrl_throwsNotFoundWithoutSaving() {
         when(misService.getPatientDocuments(13373L)).thenReturn(List.of(
-                doc(681078L, 121L, baseUrl + "/dead")));
+                doc(13373L, 681078L, 121L, baseUrl + "/dead")));
 
         assertThatThrownBy(() -> orderService.provisionFromMis(OrderProvisionRequest.builder()
                         .patientId("13373").documentId(681078L).build()))
@@ -184,13 +178,24 @@ class ProstheticsOrderProvisionIntegrationTest {
         assertThat(orderRepository.findByOrderNumber("MIS-13373-681078")).isEmpty();
     }
 
-    private static DocumentMisDTO doc(long documentId, long templateId, String url) {
+    @Test
+    void provision_rejectsLiveDocumentBelongingToAnotherPatient() {
+        when(misService.getPatientDocuments(13373L)).thenReturn(List.of(
+                doc(13374L, 681078L, 121L, baseUrl + "/live")));
+
+        assertThatThrownBy(() -> orderService.provisionFromMis(OrderProvisionRequest.builder()
+                        .patientId("13373").documentId(681078L).build()))
+                .isInstanceOf(NotFoundException.class);
+        assertThat(orderRepository.findByOrderNumber("MIS-13373-681078")).isEmpty();
+    }
+
+    private static DocumentMisDTO doc(long patientId, long documentId, long templateId, String url) {
         return DocumentMisDTO.builder()
                 .documentId(documentId)
                 .documentTemplateId(templateId)
                 .documentTemplateName("Замовлення на протези нижніх кінцівок")
                 .documentUrl(url)
-                .patientId(13373L)
+                .patientId(patientId)
                 .patientFullName("Бондаренко Тетяна Тестівна")
                 .orderDate(LocalDateTime.of(2026, 9, 7, 0, 0, 0))
                 .build();

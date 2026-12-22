@@ -46,7 +46,10 @@ public class MedicineCategoryResolver {
      * @param medicineCategoryId   MIS category id, or {@code null} when unknown
      * @param medicinePackageName  MIS package name, or {@code null} when unknown
      */
-    public record ResolvedMedicine(Long medicineCategoryId, String medicinePackageName) {
+    public record ResolvedMedicine(Long medicineCategoryId, String medicinePackageName, String medicineCategoryName) {
+        public ResolvedMedicine(Long id, String packageName) {
+            this(id, packageName, null);
+        }
 
         /** Nothing could be resolved — both values stay unknown. */
         public static final ResolvedMedicine UNKNOWN = new ResolvedMedicine(null, null);
@@ -80,12 +83,20 @@ public class MedicineCategoryResolver {
         }
         String wanted = normalizeName(medicineName);
         Set<Long> categories = new LinkedHashSet<>();
+        Set<String> categoryNames = new LinkedHashSet<>();
+        boolean complete = true;
         Set<String> packages = new LinkedHashSet<>();
         for (MedicineMisDTO medicine : catalog) {
             if (!wanted.equals(normalizeName(medicine.getName()))) {
                 continue;
             }
             Long categoryId = medicine.getMedicineCategoryId();
+            String name = medicine.getMedicineCategoryName();
+            if (categoryId == null || categoryId <= 0 || name == null || name.isBlank() || name.length() > 255) {
+                complete = false;
+            } else {
+                categoryNames.add(name);
+            }
             if (categoryId != null) {
                 categories.add(categoryId);
             }
@@ -95,7 +106,9 @@ public class MedicineCategoryResolver {
             }
         }
         return new ResolvedMedicine(singleValue(categories, "category", medicineName),
-                singleValue(packages, "package", medicineName));
+                singleValue(packages, "package", medicineName),
+                complete && categories.size() == 1 && categoryNames.size() == 1
+                        ? categoryNames.iterator().next() : null);
     }
 
     /**

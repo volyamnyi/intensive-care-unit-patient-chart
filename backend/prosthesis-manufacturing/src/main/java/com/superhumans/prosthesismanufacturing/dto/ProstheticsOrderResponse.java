@@ -11,6 +11,7 @@ import java.util.UUID;
 public class ProstheticsOrderResponse {
     UUID id;
     String orderNumber;
+    String misOrderNumber;
     String patientId;
     String prosthesisType;
     String productType;

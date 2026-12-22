@@ -5,7 +5,7 @@ test.describe('Logout', () => {
   test('doctor can logout via user menu', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill(testUser(1).login);
-    await page.getByLabel('Пароль').fill(testUser(1).password);
+    await page.getByLabel('Пароль', { exact: true }).fill(testUser(1).password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
     await page.goto('/icu/doctor');
@@ -20,7 +20,7 @@ test.describe('Logout', () => {
   test('nurse can logout via user menu', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill(testUser(3).login);
-    await page.getByLabel('Пароль').fill(testUser(3).password);
+    await page.getByLabel('Пароль', { exact: true }).fill(testUser(3).password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
     await page.goto('/icu/nurse');
@@ -35,7 +35,7 @@ test.describe('Logout', () => {
   test('protected route redirects to login after logout', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill(testUser(1).login);
-    await page.getByLabel('Пароль').fill(testUser(1).password);
+    await page.getByLabel('Пароль', { exact: true }).fill(testUser(1).password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
     await page.goto('/icu/doctor');
@@ -52,7 +52,7 @@ test.describe('Logout', () => {
   test('admin can logout via user menu', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill(testUser(6).login);
-    await page.getByLabel('Пароль').fill(testUser(6).password);
+    await page.getByLabel('Пароль', { exact: true }).fill(testUser(6).password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
     await page.goto('/admin');

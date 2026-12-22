@@ -14,6 +14,7 @@ import org.mapstruct.ReportingPolicy;
         nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.SET_TO_DEFAULT)
 public interface FlowInstanceMapper {
 
+    @Mapping(target = "pauseNote", ignore = true)
     FlowInstanceResponse toResponse(FlowInstance entity);
 
     @Mapping(target = "instanceId", source = "instance.id")

@@ -6,7 +6,6 @@ import com.superhumans.audit.AuditActionDefinition;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.AuditEventSerializer;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
@@ -36,8 +35,7 @@ class LabAuditHashTest {
         String payload = serializer.serialize(event);
         String hash = serializer.sha256(event);
 
-        try (Connection source = DriverManager.getConnection(
-                "jdbc:postgresql://127.0.0.1:15433/llp_fixture", "llp_fixture", password)) {
+        try (Connection source = LabPostgresFixture.open(password)) {
             source.setAutoCommit(false);
             try {
                 try (PreparedStatement insert = source.prepareStatement("""

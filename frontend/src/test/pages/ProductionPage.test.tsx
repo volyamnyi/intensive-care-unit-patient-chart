@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ProductionPage from '@/pages/prosthetics/ProductionPage';
@@ -135,11 +135,11 @@ describe('ProductionPage', () => {
     expect(headers.indexOf('Пацієнт')).toBeGreaterThan(headers.indexOf('Виріб'));
   });
 
-  it('shows skeletons while loading', () => {
+  it('shows skeletons while loading', async () => {
     productionApiMock.list.mockReturnValue(new Promise(() => {}));
     productionApiMock.summary.mockReturnValue(new Promise(() => {}));
-    const { container } = renderPage();
-    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    await act(async () => { renderPage(); });
+    expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
   });
 
   it('shows an error with retry and reloads on retry', async () => {

@@ -25,14 +25,14 @@ export default function AuditLogTable({ logs, loading }: AuditLogTableProps) {
 
   return (
     <div className="overflow-x-auto touch-pan-x">
-      <Table>
+      <Table className="data-list">
         <TableHeader>
           <TableRow>
             <TableHead>Час</TableHead>
             <TableHead>Користувач</TableHead>
-            <TableHead className="hidden sm:table-cell">Сутність</TableHead>
+            <TableHead className="table-cell">Сутність</TableHead>
             <TableHead>Дія</TableHead>
-            <TableHead className="hidden md:table-cell">Зміни</TableHead>
+            <TableHead className="min-w-48 max-w-96 whitespace-normal wrap-anywhere">Зміни</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -42,7 +42,7 @@ export default function AuditLogTable({ logs, loading }: AuditLogTableProps) {
                 {new Date(log.timestamp).toLocaleString('uk-UA')}
               </TableCell>
               <TableCell>{log.userId ?? '-'}</TableCell>
-              <TableCell className="hidden sm:table-cell">
+              <TableCell className="table-cell">
                 {log.entity}
                 {log.entityId && <span className="ml-0.5 text-xs text-muted-foreground font-mulish">#{log.entityId.slice(0, 8)}</span>}
               </TableCell>
@@ -51,7 +51,7 @@ export default function AuditLogTable({ logs, loading }: AuditLogTableProps) {
                   {log.action}
                 </Badge>
               </TableCell>
-              <TableCell className="hidden md:table-cell">
+              <TableCell className="min-w-48 max-w-96 whitespace-normal wrap-anywhere">
                 <span className="whitespace-pre-wrap text-xs text-muted-foreground font-mulish">
                   {log.oldValue && `- ${log.oldValue}`}
                   {log.newValue && `\n+ ${log.newValue}`}

@@ -129,6 +129,8 @@ const detail: ProductionDetail = {
   documents: [
     {
       documentId: 55,
+      documentTemplateId: 121,
+      orderNumber: '??-26-900001-275',
       documentTemplateName: 'Замовлення',
       documentUrl: 'https://mis.local/55',
       productName: 'Гомілка модульна',
@@ -173,7 +175,8 @@ describe('ProductionWorkItemDrawer', () => {
     });
     expect(screen.getByText('Бондаренко Тарас')).toBeInTheDocument();
     expect(screen.getByText('м. Львів')).toBeInTheDocument();
-    expect(screen.getByText('MIS-900001-55')).toBeInTheDocument();
+    expect(screen.getByText('ПН-26-900001-275')).toBeInTheDocument();
+    expect(screen.queryByText('MIS-900001-55')).not.toBeInTheDocument();
     expect(screen.getByText('Мірки знято')).toBeInTheDocument();
     expect(screen.getByText('Тріщина гільзи')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Відкрити документ' })).toBeInTheDocument();

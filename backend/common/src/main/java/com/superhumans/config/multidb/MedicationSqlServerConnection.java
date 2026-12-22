@@ -19,7 +19,7 @@ import java.util.function.Function;
  * marker and MIS-stub guarantees.
  */
 public final class MedicationSqlServerConnection {
-    static final int EXPECTED_SCHEMA_VERSION = 2;
+    static final int EXPECTED_SCHEMA_VERSION = 4;
     private static final String JDBC_PREFIX = "jdbc:sqlserver://";
     private static final Set<String> ALLOWED_PROPERTIES = Set.of(
             "databasename", "encrypt", "trustservercertificate",

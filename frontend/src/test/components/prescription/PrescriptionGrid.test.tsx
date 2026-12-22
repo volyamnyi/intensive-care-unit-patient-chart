@@ -157,8 +157,18 @@ describe('PrescriptionGrid — second-nurse gating (#467)', () => {
     await userEvent.click(cta);
 
     expect(await screen.findByText('2-факторна авторизація')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('Dopamine');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Спосіб введенняIV');
     expect(screen.getByPlaceholderText('Логін другої особи')).toBeInTheDocument();
     expect(onExecute).not.toHaveBeenCalled();
+  });
+
+  it('warns in the row and execution popover when a historical method is missing', async () => {
+    const items = itemsWithCategory(5);
+    items[0].medicineMethod = '';
+    renderNurseGrid(items, vi.fn());
+    await openExecutePopover();
+    expect(screen.getAllByText('Спосіб введення не вказано')).toHaveLength(2);
   });
 
   it('executes with a single nurse when the medicine category is not 7', async () => {
@@ -167,6 +177,8 @@ describe('PrescriptionGrid — second-nurse gating (#467)', () => {
 
     const cta = await openExecutePopover();
     expect(cta).toHaveTextContent('Виконати');
+    expect(screen.getAllByText('Спосіб введення')).toHaveLength(2);
+    expect(screen.getAllByText('IV')).toHaveLength(2);
     await userEvent.click(cta);
 
     await waitFor(() => expect(onExecute).toHaveBeenCalledTimes(1));

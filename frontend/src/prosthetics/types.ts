@@ -11,6 +11,10 @@ export type FlowInstanceStatus =
 export type TemplateStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
 
 export type PauseCategory =
+  | 'FAMILY_CIRCUMSTANCES'
+  | 'MEDICAL_CONTRAINDICATIONS'
+  | 'PROSTHETIST_ABSENCE'
+  | 'OTHER'
   | 'OPERATIVE_INTERVENTION'
   | 'VLC_PASSING'
   | 'WENT_ABROAD'
@@ -43,6 +47,7 @@ export interface ProstheticsOrder {
   id: string;
   patientId: string;
   orderNumber: string;
+  misOrderNumber?: string | null;
   productType: string;
   amputationLevel: string;
   limbSide: string;
@@ -118,6 +123,7 @@ export interface FlowInstance {
   templateName: string | null;
   patientPib: string | null;
   orderNumber: string | null;
+  misOrderNumber?: string | null;
   currentStageName: string | null;
   currentStepName: string | null;
   startTime: string | null;
@@ -128,6 +134,7 @@ export interface FlowInstance {
   pausedAt: string | null;
   resumedAt: string | null;
   pauseCategory: PauseCategory | null;
+  pauseNote?: string | null;
   parentInstanceId?: string | null;
   branchSequence?: number | null;
   originStageId?: string | null;
@@ -195,6 +202,7 @@ export interface ResourceUsageRequest {
 
 export interface PauseRequest {
   category: PauseCategory;
+  note?: string;
 }
 
 export interface FailRequest {
@@ -294,9 +302,11 @@ export interface ProstheticsDraft {
   misDocumentUrl?: string | null;
   misDocumentId?: string | null;
   misDocumentTemplateName?: string | null;
+  /** MIS template id of the picked document (346 = lower-limb repair). */
+  misDocumentTemplateId?: string | null;
 }
 
-/** MIS limb-prosthesis order document (upper/lower SPI procedures, templates 120/121). */
+/** MIS limb-prosthesis order document (upper/lower SPI procedures, templates 120/121; 346 = lower-limb repair). */
 export interface MisOrderDocument {
   documentId?: number;
   documentName?: string;
@@ -449,6 +459,7 @@ export interface ProductionWorkItem {
   prosthetistUserId: number | null;
   prosthetistFullName: string | null;
   orderNumber: string | null;
+  misOrderNumber?: string | null;
   productCode: string | null;
   productType: string | null;
   prosthesisType: string | null;

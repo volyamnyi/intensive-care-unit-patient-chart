@@ -225,6 +225,28 @@ describe('mis-stub document procedure', () => {
     assert.ok(docs[0].orderNumber);
   });
 
+  it('serves a separate lower-limb repair document for patient 900002', async () => {
+    const res = await runProcedure('spiDocumentLowerRepProsthesCheck', [
+      { name: 'PatientID', value: '900002' }, ...loginParams,
+    ]);
+    const docs = (await res.json()).spiDocumentLowerRepProsthesCheck;
+    assert.deepEqual(docs.map(d => d.documentTemplateId), [346]);
+    assert.equal(docs[0].orderNumber, 'РПН-26-900002-1538');
+    assert.equal(docs[0].productCode, '06 24 09');
+    assert.equal((await fetch(docs[0].documentUrl)).status, 200);
+  });
+
+  it('serves a lower-limb repair document alongside 120/121 docs for patient 13373', async () => {
+    const res = await runProcedure('spiDocumentLowerRepProsthesCheck', [
+      { name: 'PatientID', value: '13373' }, ...loginParams,
+    ]);
+    const docs = (await res.json()).spiDocumentLowerRepProsthesCheck;
+    assert.deepEqual(docs.map(d => d.documentTemplateId), [346]);
+    assert.equal(docs[0].patientId, 13373);
+    assert.equal(docs[0].productCode, '06 24 09');
+    assert.equal((await fetch(docs[0].documentUrl)).status, 200);
+  });
+
   it('returns 120/121 documents for CMP patient 10605 (status independence)', async () => {
     const upper = await runProcedure('spiDocumentUpperProsthesCheck', [
       { name: 'PatientID', value: '10605' },

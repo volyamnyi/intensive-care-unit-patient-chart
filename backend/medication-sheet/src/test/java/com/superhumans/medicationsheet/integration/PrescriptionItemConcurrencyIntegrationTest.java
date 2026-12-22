@@ -94,7 +94,7 @@ class PrescriptionItemConcurrencyIntegrationTest {
             PrescriptionItem item = itemRepository.saveAndFlush(PrescriptionItem.builder()
                     .list(list)
                     .medicineName("#388 test item")
-                    .medicineMethod("Oral")
+                    .medicineMethod("Пероральний")
                     .regime("once")
                     .status("Active")
                     .sortOrder(0)

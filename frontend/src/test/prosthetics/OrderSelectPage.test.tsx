@@ -1,12 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import OrderSelectPage from '@/pages/prosthetics/setup/OrderSelectPage';
 
 const prostheticsOrderApiMock = vi.hoisted(() => ({
   listMisDocuments: vi.fn(),
+  listLowerLimbRepairDocuments: vi.fn(),
   provisionFromMis: vi.fn(),
 }));
+
+const navigateMock = vi.hoisted(() => vi.fn());
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+  };
+});
 
 const prostheticsPatientApiMock = vi.hoisted(() => ({
   listCandidates: vi.fn(),
@@ -41,6 +52,17 @@ const misDoc = {
   productName: 'Протез передпліччя',
 };
 
+const repairDoc = {
+  documentId: 816937,
+  documentCreationDate: '2026-12-19T12:37:53',
+  documentTemplateId: 346,
+  documentTemplateName: 'Замовлення на ремонт ( нижні кінцівки )',
+  documentUrl: 'https://mis.example/document?request=repair',
+  orderNumber: 'РПН-26-13373-1538',
+  productCode: '06 24 09',
+  productName: 'Протез гомілки модульний',
+};
+
 const longMisDoc = {
   ...misDoc,
   documentTemplateName:
@@ -65,6 +87,7 @@ describe('OrderSelectPage', () => {
     vi.clearAllMocks();
     prostheticsPatientApiMock.listCandidates.mockResolvedValue({ data: [] });
     prostheticsOrderApiMock.listMisDocuments.mockResolvedValue({ data: [] });
+    prostheticsOrderApiMock.listLowerLimbRepairDocuments.mockResolvedValue({ data: [] });
   });
 
   it('renders the page title and patient card', async () => {
@@ -194,6 +217,52 @@ describe('OrderSelectPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/Документи MIS недоступні/)).toBeInTheDocument();
     });
+  });
+
+  it('shows repair orders in the same table and opens the repair document without provisioning', async () => {
+    const setDraftField = vi.fn();
+    useProsthetics.mockReturnValue({
+      draft: { patientId: 'p1', orderId: 'old-order', templateId: null, instanceId: null },
+      setDraftField,
+      resetDraft: vi.fn(),
+    });
+    prostheticsOrderApiMock.listMisDocuments.mockResolvedValue({ data: [misDoc] });
+    prostheticsOrderApiMock.listLowerLimbRepairDocuments.mockResolvedValue({ data: [repairDoc] });
+    render(
+      <MemoryRouter initialEntries={['/prosthetics/new/select-order']}>
+        <OrderSelectPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(prostheticsOrderApiMock.listLowerLimbRepairDocuments).toHaveBeenCalledWith('p1');
+    });
+    const table = screen.getByTestId('mis-order-documents');
+    expect(within(table).getByText('Замовлення на протези нижніх кінцівок')).toBeInTheDocument();
+    const repairRow = within(table).getByText(repairDoc.documentTemplateName).closest('tr');
+    expect(repairRow).not.toBeNull();
+    expect(within(repairRow!).getByText(repairDoc.orderNumber)).toBeInTheDocument();
+    expect(within(repairRow!).getByText(repairDoc.productCode)).toBeInTheDocument();
+    fireEvent.click(within(repairRow!).getByRole('button', { name: 'Обрати' }));
+
+    expect(prostheticsOrderApiMock.provisionFromMis).not.toHaveBeenCalled();
+    expect(setDraftField).toHaveBeenCalledWith('orderId', null);
+    expect(setDraftField).toHaveBeenCalledWith('templateId', null);
+    expect(setDraftField).toHaveBeenCalledWith('instanceId', null);
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentUrl', repairDoc.documentUrl);
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentId', '816937');
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentTemplateName', repairDoc.documentTemplateName);
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentTemplateId', '346');
+    expect(navigateMock).toHaveBeenCalledWith('/prosthetics/new/review-order');
+  });
+
+  it('keeps prosthesis orders available when the repair-document request fails', async () => {
+    prostheticsOrderApiMock.listMisDocuments.mockResolvedValue({ data: [misDoc] });
+    prostheticsOrderApiMock.listLowerLimbRepairDocuments.mockRejectedValue(new Error('repair unavailable'));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/Не вдалося завантажити замовлення на ремонт MIS/)).toBeInTheDocument();
+    });
+    expect(screen.getByText('Замовлення на протези нижніх кінцівок')).toBeInTheDocument();
   });
 
   it('provisions the local order and stores it in the draft on MIS select', async () => {

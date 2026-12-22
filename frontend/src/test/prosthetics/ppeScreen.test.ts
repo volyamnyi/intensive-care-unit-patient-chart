@@ -40,6 +40,21 @@ describe('ppeScreen: product type gate', () => {
   });
 });
 
+it('requires a separate glove confirmation for the TP-UL-01 prototype fitting', () => {
+  const gloves = 'f0000069-0000-0000-0000-000000000009';
+  const plan = resolvePpeScreen({
+    productType: 'UPPER_LIMB',
+    stepId: 'e0000068-0000-0000-0000-000000000008',
+    elements: [
+      element(gloves, 'Нестерильні оглядові нітрилові рукавички'),
+      element('f0000070-0000-0000-0000-000000000010', 'Проведено тестування протеза на пацієнті'),
+    ],
+  });
+  expect(plan?.ackKeys).toEqual([gloves]);
+  expect(plan?.hiddenElementIds).toEqual([gloves]);
+  expect(plan?.images.map(image => image.src)).toEqual(['/ppe/non-sterile_gloves.png']);
+});
+
 describe('ppeScreen: PPE checkbox group (TP-UL-01)', () => {
   const elements = [
     element('f-1', 'Засоби індивідуального захисту: захисні окуляри'),
@@ -85,6 +100,96 @@ describe('ppeScreen: PPE checkbox group (TP-UL-01)', () => {
   });
 });
 
+it.each([
+  ['test socket', 'e0000105-0000-0000-0000-000000000105'],
+  ['permanent inner socket', 'e0000110-0000-0000-0000-000000000110'],
+])('keeps the TP-UL-02 %s thermoforming photo and both acknowledgments without the list', (_, stepId) => {
+  const plan = resolvePpeScreen({
+    productType: 'UPPER_LIMB',
+    stepId,
+    elements: [
+      element('title', 'ЗІЗ: Термоформування', 'STEP_MESSAGE'),
+      element('latex', 'Засоби індивідуального захисту: латексні рукавички підвищеної міцності'),
+      element('thermal', 'Засоби індивідуального захисту: м’які тканинні терморукавиці'),
+    ],
+  });
+  expect(plan?.items).toEqual([]);
+  expect(plan?.ackKeys).toEqual(['latex', 'thermal']);
+  expect(plan?.images[0]).toMatchObject({
+    src: '/ppe/latex_thermal_gloves.png',
+    caption: 'Латексні / тканинні терморукавиці',
+  });
+});
+
+it.each([
+  ['test socket', 'e0000106-0000-0000-0000-000000000106'],
+  ['prototype', 'e0000109-0000-0000-0000-000000000109'],
+  ['permanent inner socket', 'e0000111-0000-0000-0000-000000000111'],
+])('keeps the TP-UL-02 %s fitting photo and confirmation without the list', (_, stepId) => {
+  const plan = resolvePpeScreen({
+    productType: 'UPPER_LIMB',
+    stepId,
+    elements: [
+      element('title', 'ЗІЗ: Примірка', 'STEP_MESSAGE'),
+      element('gloves', 'Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички'),
+    ],
+  });
+  expect(plan?.items).toEqual([]);
+  expect(plan?.ackKeys).toEqual(['gloves']);
+  expect(plan?.images[0]).toMatchObject({
+    src: '/ppe/non-sterile_gloves.png',
+    caption: PPE_MEASUREMENT_GLOVES_LABEL,
+  });
+});
+
+it.each([
+  {
+    stepId: 'e0000113-0000-0000-0000-000000000113',
+    labels: ['нестерильні оглядові нітрилові рукавички', 'респіратор'],
+    photo: '/ppe/non-sterile_gloves_resp.png',
+  },
+  {
+    stepId: 'e0000123-0000-0000-0000-000000000123',
+    labels: ['захисні окуляри', 'респіратор', 'захисні навушники'],
+    photo: '/ppe/goggles_resp_ears.png',
+  },
+])('keeps the TP-UL-02 stage 6 photo and confirmations without the list for $stepId', ({ stepId, labels, photo }) => {
+  const elements = labels.map(label => element(label, 'Засоби індивідуального захисту: ' + label));
+  const plan = resolvePpeScreen({
+    productType: 'UPPER_LIMB',
+    stageId: 'd0000045-0000-0000-0000-000000000045',
+    stepId,
+    elements,
+  });
+  expect(plan?.items).toEqual([]);
+  expect(plan?.images.map(image => image.src)).toEqual([photo]);
+  expect(plan?.ackKeys).toEqual(labels);
+});
+
+it.each([
+  ['Примірка', 'd0000047-0000-0000-0000-000000000047', 'e0000117-0000-0000-0000-000000000117'],
+  ['Видача протеза', 'd0000048-0000-0000-0000-000000000048', 'e0000118-0000-0000-0000-000000000118'],
+  ['Фіксація протеза', 'd0000049-0000-0000-0000-000000000049', 'e0000120-0000-0000-0000-000000000120'],
+])('keeps the TP-UL-02 photo and confirmation without the list for %s', (title, stageId, stepId) => {
+  const plan = resolvePpeScreen({
+    productType: 'UPPER_LIMB',
+    stageId,
+    stepId,
+    elements: [
+      element('title', 'ЗІЗ: ' + title, 'STEP_MESSAGE'),
+      element('gloves', 'Засоби індивідуального захисту: нестерильні оглядові нітрилові рукавички'),
+      element('check', 'Кріплення надійно зафіксовано'),
+    ],
+  });
+  expect(plan?.items).toEqual([]);
+  expect(plan?.images[0]).toMatchObject({
+    src: '/ppe/non-sterile_gloves.png',
+    caption: PPE_MEASUREMENT_GLOVES_LABEL,
+  });
+  expect(plan?.ackKeys).toEqual(['gloves']);
+  expect(plan?.hiddenElementIds).not.toContain('check');
+});
+
 describe('ppeScreen: TP-UL-01 measurement step', () => {
   it('shows the nitrile photo and confirms the hardcoded gloves key', () => {
     const plan = resolvePpeScreen({
@@ -95,7 +200,7 @@ describe('ppeScreen: TP-UL-01 measurement step', () => {
     expect(plan).not.toBeNull();
     expect(plan!.title).toBe('Перевірте все необхідне');
     expect(plan!.ackKeys).toEqual([PPE_MEASUREMENT_GLOVES_KEY]);
-    expect(plan!.items).toEqual([PPE_MEASUREMENT_GLOVES_LABEL]);
+    expect(plan!.items).toEqual([]);
     expect(plan!.images.map((image) => image.src)).toEqual(['/ppe/non-sterile_gloves.png']);
     // Nothing is a DB element here, so nothing is hidden from the card.
     expect(plan!.hiddenElementIds).toEqual([]);
@@ -112,7 +217,7 @@ describe('ppeScreen: TP-UL-02 nitrile reminder', () => {
     expect(plan).not.toBeNull();
     expect(plan!.text).toBe(PPE_NITRILE_TEXT);
     expect(plan!.images.map((image) => image.src)).toEqual(['/ppe/nitrile-gloves.png']);
-    expect(plan!.items).toEqual([PPE_MEASUREMENT_GLOVES_LABEL]);
+    expect(plan!.items).toEqual([]);
     expect(plan!.ackKeys).toEqual([]);
     expect(plan!.hiddenElementIds).toEqual(['m-1']);
   });
@@ -130,6 +235,7 @@ describe('ppeScreen: TP-UL-02 nitrile reminder', () => {
       ],
     });
     expect(plan).not.toBeNull();
+    expect(plan!.items).toEqual([PPE_MEASUREMENT_GLOVES_LABEL]);
     expect(plan!.hiddenElementIds).toEqual([]);
   });
 

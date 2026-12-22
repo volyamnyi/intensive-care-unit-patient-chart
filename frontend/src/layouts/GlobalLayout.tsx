@@ -76,7 +76,7 @@ function MobileNavSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (
         </SheetHeader>
         <AppNavList onNavigate={() => onOpenChange(false)} />
         {user && (
-          <p className="border-t pt-2 text-xs text-muted-foreground truncate">
+          <p className="border-t pt-2 text-xs text-muted-foreground wrap-anywhere">
             {user.fullName} · {roleLabel(user.role)}
           </p>
         )}
@@ -110,9 +110,9 @@ export default function GlobalLayout() {
 
       <div className="flex flex-col flex-1 min-w-0">
         {/* Header: повна ширина, але вміст — в межах PageContainer (R3) */}
-        <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <header className="app-header sticky top-0 z-40 w-full border-b bg-card">
           <PageContainer width={contentWidth} className="px-[max(1rem,env(safe-area-inset-left))] sm:px-6">
-            <div className="flex h-16 items-center gap-2">
+            <div className="flex min-h-16 items-center gap-2">
               {isMobile && (
                 <Button
                   variant="ghost"
@@ -123,17 +123,17 @@ export default function GlobalLayout() {
                   <Menu className="size-5" />
                 </Button>
               )}
-              <RouterLink to={app.homePath} className="flex min-w-0 flex-1 items-center gap-1.5 no-underline">
+              <RouterLink to={app.homePath} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-4 no-underline">
                 <img
                   src={mode === 'dark' ? '/superhumans-white.svg' : '/superhumans.svg'}
                   alt="Superhumans"
-                  className="h-9 w-auto shrink-0"
+                  className="h-auto w-28 max-w-full shrink-0 sm:w-44 lg:w-48"
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="font-rubik text-lg font-extrabold leading-tight tracking-tight text-foreground truncate">
+                <div className="min-w-0 max-w-full flex-1 sm:border-l sm:pl-4">
+                  <div className="font-rubik text-xs sm:text-lg font-bold leading-tight tracking-tight text-foreground wrap-anywhere">
                     {app.title}
                   </div>
-                  <div className="font-mulish text-[10px] leading-none tracking-wide text-muted-foreground uppercase truncate">
+                  <div className="font-mulish text-[10px] sm:text-[11px] leading-snug tracking-wide text-muted-foreground uppercase wrap-anywhere sm:truncate">
                     {app.subtitle}
                   </div>
                 </div>
@@ -147,7 +147,7 @@ export default function GlobalLayout() {
                 >
                   <UserCircle className="size-5" />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="w-64">
                   <DropdownMenuItem disabled className="font-rubik">{user?.fullName}</DropdownMenuItem>
                   <DropdownMenuItem disabled className="font-rubik text-muted-foreground">{roleLabel(user?.role)}</DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -160,10 +160,10 @@ export default function GlobalLayout() {
 
         {isMobile && <MobileNavSheet open={navSheetOpen} onOpenChange={setNavSheetOpen} />}
 
-        <main className="flex-1 min-w-0">
+        <main className="workspace flex-1 min-w-0">
           {/* 'fade-in-up' — на wrapper, не на самому контейнері (R1) */}
           <div className="fade-in-up">
-            <PageContainer width={contentWidth} className="mt-3 mb-4">
+            <PageContainer width={contentWidth} className="mt-4 mb-6">
               <Breadcrumbs />
               <Outlet />
             </PageContainer>

@@ -1,8 +1,8 @@
 /**
- * Opt-in full-stack browser acceptance on disposable LOCAL PostgreSQL only.
+ * Opt-in full-stack browser acceptance on local PostgreSQL and SQL Server LLPLab.
  * Requires a fresh app JAR, PostgreSQL tools and a trust-auth test cluster on 127.0.0.1:55439.
  * Creates uniquely named scratch DBs; never reads real credentials, deploys, or deletes data.
- * All users/passwords/JWT secret are synthetic and generated in memory; never printed.
+ * Export the three local APP_MIS_DB_* values from docker/mssql/.env before running.
  */
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID, randomBytes, randomInt } = require('node:crypto');
@@ -37,8 +37,11 @@ for (let slot = 1; slot <= 9; slot++) {
   env[`APP_TEST_USERROLE${slot}`] = ['DOCTOR', 'DOCTOR', 'NURSE', 'NURSE', 'HEAD_OF_DEPARTMENT',
     'ADMINISTRATOR', 'PROSTHETIST', 'PROSTHETIST', 'PROSTHETICS_ADMINISTRATOR'][slot - 1];
 }
+assert.ok(env.APP_MIS_DB_URL === 'jdbc:sqlserver://127.0.0.1:11433;databaseName=LLPLab;encrypt=true;trustServerCertificate=true'
+  && env.APP_MIS_DB_USERNAME === 'llp_test' && env.APP_MIS_DB_PASSWORD,
+  'Local LLPLab settings from docker/mssql/.env are required');
 const dbs = {};
-for (const module of ['core', 'icu', 'med', 'prosth', 'handover']) {
+for (const module of ['core', 'icu', 'prosth', 'handover']) {
   const name = `it_handover_browser_${run}_${module}`;
   const result = spawnSync('createdb.exe', ['-h', '127.0.0.1', '-p', '55439', '-U', 'postgres', name], { stdio: 'ignore' });
   assert.equal(result.status, 0, `Could not create disposable ${module} database`);
@@ -160,7 +163,14 @@ async function main() {
   assert.ok(departmentId, 'Synthetic seed episode department');
   for (const user of [outgoing, incoming]) seedMember(departmentId, user.id, user === outgoing);
   seedDepartmentMapping(departmentId);
-  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  // DailyShift.containing uses the civil date on which the 09:00 Kyiv shift began.
+  // Subtract a calendar day before 09:00, even across daylight-saving changes.
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const { year, month, day, hour } = Object.fromEntries(parts.map(p => [p.type, Number(p.value)]));
+  const date = new Date(Date.UTC(year, month - 1, day - (hour < 9 ? 1 : 0))).toISOString().slice(0, 10);
   let state = seedHandover(departmentId, date, outgoing.id, incoming.id);
   state = await ok(outgoing.cookie, 'PATCH', `/handovers/${state.id}/draft`,
     command(state, { summary: 'Synthetic full-stack browser handover' }));

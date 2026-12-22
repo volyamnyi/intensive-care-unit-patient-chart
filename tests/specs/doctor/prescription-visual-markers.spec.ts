@@ -1,3 +1,5 @@
+import { openStubMedicationList } from '../../helpers/medication';
+import { revealPrescriptionDay } from '../../helpers/prescription-grid';
 import { test, expect } from '../../fixtures/index';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { testUser } from '../../helpers/test-users';
@@ -5,10 +7,9 @@ import { testUser } from '../../helpers/test-users';
 // E2E for added/removed-day visual distinction (issue #226, phase 6):
 // added days get header + inactive-cell markers, removed gaps get an edge
 // marker on the following header, status colors always win, everything is
-// derived (reload-stable). Net-zero: temp items on patient 1003 (Сидоренко).
+// derived (reload-stable). Net-zero: temp items on the stub patient.
 
 const API = 'http://localhost:8085/api';
-const PATIENT_ID = 1003;
 const DOSE = '12.5 мг';
 
 const ADD_DAY = 'Додати день';
@@ -29,25 +30,13 @@ type DayPart = {
 };
 
 function formatUa(iso: string): string {
-  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: 'short' });
-}
-
-async function openListId(request: APIRequestContext, token: string): Promise<string> {
-  const res = await request.get(`${API}/prescriptions`, {
-    params: { patientId: PATIENT_ID },
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(res.ok()).toBeTruthy();
-  const lists = (await res.json()) as { id: string; status: string }[];
-  const open = lists.find((l) => l.status !== 'Finished');
-  if (!open) throw new Error('patient 1003 must have an open prescription list');
-  return open.id;
+  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 }
 
 async function createItem(request: APIRequestContext, token: string, listId: string, name: string): Promise<string> {
   const res = await request.post(`${API}/prescriptions/${listId}/items`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { medicineName: name, medicineMethod: 'IV', regime: 'test' },
+    data: { medicineName: name, medicineMethod: 'Внутрішньовенний', regime: 'test' },
   });
   expect(res.status()).toBe(201);
   const body = await res.json();
@@ -91,18 +80,11 @@ async function rowFor(page: Page, name: string) {
 // The items grid opens at the oldest dates; shift the 7-day window until the
 // locator renders (works for cells and date headers alike).
 async function shiftIntoView(page: Page, target: ReturnType<Page['locator']>): Promise<void> {
-  const shiftRight = page.locator('button:has(.lucide-chevron-right)').first();
-  for (let i = 0; i < 30; i++) {
-    if (await target.isVisible({ timeout: 300 }).catch(() => false)) return;
-    if (await shiftRight.isDisabled().catch(() => true)) break;
-    await shiftRight.click();
-    await page.waitForTimeout(150);
-  }
-  await expect(target).toBeVisible({ timeout: 10_000 });
+  await revealPrescriptionDay(page, target);
 }
 
 async function dateHeader(page: Page, isoDate: string) {
-  const header = itemsGrid(page).locator('thead tr').first().locator('th[colspan]', { hasText: formatUa(isoDate) });
+  const header = itemsGrid(page).locator(`th[data-date="${isoDate}"]`);
   await shiftIntoView(page, header);
   return header;
 }
@@ -116,7 +98,7 @@ test.describe('Doctor — added/removed day visual distinction', () => {
 
   test('added day: marked header + cells, status wins on planned cell, reload persists, no overflow', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Маркер-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -134,7 +116,9 @@ test.describe('Doctor — added/removed day visual distinction', () => {
       const added = lastDay(addedParts);
 
       // Header of the added day is marked with the owning medicine in the title.
-      const header = await dateHeader(page, added.dayDate);
+      // Adding a day moves the grid automatically after the list refresh.
+      const header = itemsGrid(page).locator(`th[data-date="${added.dayDate}"]`);
+      await expect(header).toBeVisible();
       await expect(header).toHaveAttribute('data-added-day', 'true');
       expect(await header.getAttribute('title')).toContain(name);
 
@@ -174,7 +158,7 @@ test.describe('Doctor — added/removed day visual distinction', () => {
 
   test('removed gap: following header carries the edge marker, reload persists', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Пропуск-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {

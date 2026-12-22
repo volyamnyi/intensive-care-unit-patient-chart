@@ -45,6 +45,7 @@ public class MisServiceImpl implements MisService {
     static final String SPI_PATIENT_PROCEDURE = "spiPatientProsthesCheck";
     static final String SPI_UPPER_DOCUMENT_PROCEDURE = "spiDocumentUpperProsthesCheck";
     static final String SPI_LOWER_DOCUMENT_PROCEDURE = "spiDocumentLowerProsthesCheck";
+    static final String SPI_LOWER_REPAIR_PROCEDURE = "spiDocumentLowerRepProsthesCheck";
     static final String SPI_MEDICINE_PROCEDURE = "spiMedicineItemKindDetails";
 
     @Override
@@ -133,6 +134,17 @@ public class MisServiceImpl implements MisService {
         documents.addAll(parseDocumentList(upperResponse, SPI_UPPER_DOCUMENT_PROCEDURE));
         documents.addAll(parseDocumentList(lowerResponse, SPI_LOWER_DOCUMENT_PROCEDURE));
         return documents;
+    }
+
+    @Override
+    public List<DocumentMisDTO> getLowerLimbRepairDocuments(Long patientId) {
+        if (patientId == null) {
+            return List.of();
+        }
+        JsonNode response = misApiClient.callMethod(SPI_LOWER_REPAIR_PROCEDURE,
+                new MisApiClient.Param("PatientID", patientId.toString()));
+        auditService.logAction("MIS", null, "GET_LOWER_REPAIR_DOCUMENTS", getUserId());
+        return parseDocumentList(response, SPI_LOWER_REPAIR_PROCEDURE);
     }
 
     private List<DocumentMisDTO> parseDocumentList(JsonNode response, String procedure) {

@@ -32,9 +32,9 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="font-rubik text-2xl font-extrabold text-foreground">
+          <h1 className="font-brand text-2xl font-bold text-foreground">
             Активні пацієнти
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
@@ -46,17 +46,17 @@ export default function DashboardPage() {
           Нова карта
         </Button>
       </div>
-      <div className="relative mb-3">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <div className="relative mb-4 max-w-xl">
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           placeholder="Пошук пацієнта за ПІБ..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="pl-8"
+          className="h-10 pl-10"
         />
       </div>
       {filteredEpisodes.length === 0 && !loading ? (
-        <Alert>
+        <Alert className="border-dashed py-9 text-center text-muted-foreground">
           {search ? 'Немає пацієнтів за запитом' : 'Немає активних пацієнтів'}
         </Alert>
       ) : (

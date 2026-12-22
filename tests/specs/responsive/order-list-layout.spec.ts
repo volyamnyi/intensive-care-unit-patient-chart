@@ -47,6 +47,10 @@ async function installOrderListRoutes(page: Page): Promise<void> {
   await page.route(`**/api/prosthesis-manufacturing/patients/${PATIENT_ID}`, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PATIENT) }),
   );
+  // This fixture exercises the manufacturing action. The repair list is fetched separately.
+  await page.route('**/api/prosthesis-manufacturing/orders/repair-documents*', route =>
+    route.fulfill({ json: [] }),
+  );
   await page.route('**/api/prosthesis-manufacturing/orders/documents*', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([DOCUMENT]) }),
   );

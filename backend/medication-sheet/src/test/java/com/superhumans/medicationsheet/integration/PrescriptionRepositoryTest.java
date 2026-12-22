@@ -43,7 +43,7 @@ class PrescriptionRepositoryTest {
         PrescriptionItem item = PrescriptionItem.builder()
                 .list(list)
                 .medicineName("Paracetamol")
-                .medicineMethod("Oral")
+                .medicineMethod("Пероральний")
                 .regime("3 times per day")
                 .status("Active")
                 .sortOrder(0)

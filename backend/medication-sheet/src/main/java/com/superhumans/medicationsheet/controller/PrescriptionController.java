@@ -1,4 +1,6 @@
 package com.superhumans.medicationsheet.controller;
+
+import com.superhumans.medicationsheet.entity.PrescriptionList;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 
@@ -125,6 +127,18 @@ public class PrescriptionController {
         return prescriptionListMapper.toResponse(listService.getById(id));
     }
 
+    @GetMapping("/{listId}/antibiotics")
+    @PreAuthorize("@permissionService.has('PATIENT_VIEW') and @permissionService.has('MODULE_MEDICATION_ACCESS')")
+    @Operation(summary = "Dated antibiotic plans and confirmed administrations for one admission")
+    public AntibioticReport antibiotics(@PathVariable UUID listId) {
+        PrescriptionList list = listService.getById(listId);
+        var plans = listService.reportPlans(list);
+        var ids = plans.stream().filter(AntibioticReport.Plan::antibiotic)
+                .map(AntibioticReport.Plan::partId).toList();
+        return AntibioticReport.from(list.getPatientId(), list.getHospitalizationId(), list.getId(),
+                plans, executionService.latestByDayPartIds(ids));
+    }
+
     @GetMapping("/{listId}/items")
     @PreAuthorize("@permissionService.has('PATIENT_VIEW')")
     @Operation(summary = "Get prescription items", description = "Retrieves all medicine items for a prescription list")
@@ -180,7 +194,7 @@ public class PrescriptionController {
                 medicineCategoryResolver.resolveMedicine(req.getMedicineName());
         return prescriptionItemMapper.toResponse(itemService.addItem(
                 listId, req.getMedicineName(), req.getMedicineAtcCode(), req.getMedicineMethod(), req.getRegime(),
-                resolved.medicineCategoryId(), resolved.medicinePackageName()));
+                resolved.medicineCategoryId(), resolved.medicinePackageName(), resolved.medicineCategoryName()));
     }
 
     @PreAuthorize("@permissionService.has('PRESCRIPTION_CREATE')")
@@ -198,16 +212,23 @@ public class PrescriptionController {
     @PreAuthorize("@permissionService.has('PRESCRIPTION_CREATE')")
     @PostMapping("/items/{itemId}/days")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Add day to medicine item", description = "Appends the next day (max existing day date + 1) with its 4 day parts to a medicine item. Requires DOCTOR or HEAD_OF_DEPARTMENT role (PRESCRIPTION_CREATE permission).")
+    @Operation(summary = "Extend medicine item", description = "Appends consecutive empty days atomically (42 total maximum). Without a body adds one day. expectedEnd checks the current last date.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Day added successfully, updated medicine item returned"),
             @ApiResponse(responseCode = "403", description = "Forbidden - insufficient permissions"),
             @ApiResponse(responseCode = "404", description = "Medicine item not found")
     })
-    public PrescriptionItemResponse addDay(@PathVariable UUID itemId) {
-        itemService.addDay(itemId);
+    public PrescriptionItemResponse addDay(@PathVariable UUID itemId,
+            @RequestBody(required = false) DayExtension extension) {
+        if (extension == null) {
+            itemService.addDay(itemId);
+        } else {
+            itemService.addDays(itemId, extension.count(), extension.expectedEnd());
+        }
         return prescriptionItemMapper.toResponse(itemService.getListItem(itemId));
     }
+
+    public record DayExtension(int count, LocalDate expectedEnd) {}
 
     @PreAuthorize("@permissionService.has('PRESCRIPTION_CREATE')")
     @DeleteMapping("/items/{itemId}/days/{dayId}")

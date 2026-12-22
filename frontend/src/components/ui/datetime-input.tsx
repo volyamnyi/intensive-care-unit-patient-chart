@@ -85,7 +85,7 @@ export function DatetimeInput({
   const inputClass = "appearance-none [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none";
 
   return (
-    <div className={cn("flex gap-2", className)}>
+    <div className={cn("date-time-fields grid min-w-0 gap-2", className)}>
       <Input
         id={id}
         type="date"

@@ -11,8 +11,8 @@ import { testUser } from '../../helpers/test-users';
  * #491 — TP-UL-01 / TP-UL-02 measurement form acceptance.
  *
  * Structure: left 10 fields, top-right 5 (2 squares + 3 circles, exact
- * Lovable reference), bottom-right 7 original fields; 22 DOM inputs over 17
- * unique keys. Side is exclusive; four mm fields are optional; #490 restore
+ * Lovable reference), bottom-right 7 original fields; 22 independent inputs
+ * for UL-02 and 17 keys for UL-01. Side is exclusive; four mm fields are optional; #490 restore
  * applies to the measurement step and to intermediate checklist steps.
  */
 const UL01_STEP = 'e0000002-0000-0000-0000-000000000002';
@@ -97,7 +97,7 @@ async function expectBlankPanels(page: Page) {
   }
 }
 
-async function fillMeasurement(page: Page) {
+async function fillMeasurement(page: Page, route: 'UL01' | 'UL02') {
   await page
     .getByRole('combobox', { name: 'Сторона ампутації (R - права; L - ліва)' })
     .selectOption('R');
@@ -106,10 +106,16 @@ async function fillMeasurement(page: Page) {
   await page.getByLabel('Обхват пахви', { exact: true }).fill('35');
   await page.getByLabel('Обхват передпліччя', { exact: true }).fill('25');
 
-  // The two right-hand views share five keys: type in the top view and verify
-  // the same value appears in the bottom form.
-  await page.getByLabel('Ширина передпліччя (схема кукси)', { exact: true }).fill('95');
-  await expect(page.getByLabel('Ширина передпліччя', { exact: true })).toHaveValue('95');
+  const upper = page.getByLabel('Ширина передпліччя (схема кукси)', { exact: true });
+  const lower = page.getByLabel('Ширина передпліччя', { exact: true });
+  await upper.fill('95');
+  if (route === 'UL02') {
+    await expect(lower).toHaveValue('');
+    await lower.fill('70');
+    await expect(upper).toHaveValue('95');
+  } else {
+    await expect(lower).toHaveValue('95');
+  }
 
   for (const field of EXTRA_FIELDS) {
     await page.getByLabel(field.label, { exact: true }).fill(field.value);
@@ -193,7 +199,7 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
   }) => {
     const headers = await authHeaders(request);
     await openWizard(page, ul02InstanceId);
-    await fillMeasurement(page);
+    await fillMeasurement(page, 'UL02');
 
     const completeResponse = page.waitForResponse(
       (response) =>
@@ -213,7 +219,8 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
       chest_circumference: '95',
       axilla_circumference: '35',
       forearm_circumference: '25',
-      forearm_width: '95',
+      stump_forearm_width: '95',
+      forearm_width: '70',
       contralateral_forearm_length_mm: '250',
       contralateral_palm_circumference_mm: '210',
       epicondyle_cross_section_mm: '95',
@@ -239,6 +246,8 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     );
     await expect(page.getByLabel('Обхват грудей', { exact: true })).toBeDisabled();
     await expect(page.getByLabel('Обхват грудей', { exact: true })).toHaveValue('95');
+    await expect(page.getByLabel('Ширина передпліччя (схема кукси)', { exact: true })).toHaveValue('95');
+    await expect(page.getByLabel('Ширина передпліччя', { exact: true })).toHaveValue('70');
     for (const field of EXTRA_FIELDS) {
       const input = page.getByLabel(field.label, { exact: true });
       await expect(input).toBeDisabled();
@@ -281,6 +290,8 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
       'true',
     );
     await expect(page.getByLabel('Обхват грудей', { exact: true })).toHaveValue('95');
+    await expect(page.getByLabel('Ширина передпліччя (схема кукси)', { exact: true })).toHaveValue('95');
+    await expect(page.getByLabel('Ширина передпліччя', { exact: true })).toHaveValue('70');
     await expect(page.getByLabel('Обхват пахви', { exact: true })).toHaveValue('35');
     await expect(page.getByLabel('Обхват передпліччя', { exact: true })).toHaveValue('25');
     for (const field of EXTRA_FIELDS) {
@@ -321,7 +332,7 @@ test.describe('TP-UL-01 / TP-UL-02 measurement form (#491)', () => {
     ).toHaveCount(0);
 
     const completeButton = page.getByRole('button', { name: 'Готово →' });
-    await fillMeasurement(page);
+    await fillMeasurement(page, 'UL01');
     await expect(completeButton).toBeEnabled();
 
     const completeResponse = page.waitForResponse(

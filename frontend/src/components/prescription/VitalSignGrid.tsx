@@ -119,7 +119,7 @@ export default function VitalSignGrid({
           <p className="text-muted-foreground font-mulish">Немає даних життєвих показників</p>
         </div>
       ) : (
-        <div className="relative overflow-auto rounded-xl border border-border bg-card shadow-sm">
+        <div className="clinical-grid relative overflow-auto rounded-xl border border-border bg-card shadow-sm">
           {/* Tablet scroll affordance: right-edge gradient fade */}
           <div aria-hidden className="pointer-events-none sticky right-0 top-0 z-[5] float-right h-full w-8 bg-gradient-to-l from-border/40 to-transparent" />
           <table className="border-collapse md:table-fixed" style={{ minWidth: 200 + visibleDays.length * 300 }}>

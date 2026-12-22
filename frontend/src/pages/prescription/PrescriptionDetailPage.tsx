@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'react-router-dom'
+import { formatDay, plusDays } from '@/components/prescription/prescriptionDateMeta'
 import { Loader2, X, RefreshCw, Download, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -120,7 +121,7 @@ export default function PrescriptionDetailPage() {
     }
   }
 
-  const handleAddItem = async (data: { medicineName: string; medicineMethod?: string; regime?: string; medicineAtcCode?: string | null }) => {
+  const handleAddItem = async (data: { medicineName: string; medicineMethod: string; regime?: string; medicineAtcCode?: string | null }) => {
     if (!id) return
     setError(null)
     try {
@@ -142,14 +143,20 @@ export default function PrescriptionDetailPage() {
     }
   }
 
-  const handleAddDay = async (itemId: string) => {
+  const handleAddDay = async (itemId: string, count: number, expectedEnd: string) => {
     if (!id) return
     try {
-      await prescriptionApi.addItemDay(itemId)
+      const { data } = await prescriptionApi.addItemDay(itemId, { count, expectedEnd })
+      setItems(current => current.map(item => item.id === itemId ? data : item))
       await reloadAfterMutation(id)
-      toast.success('День додано')
+      const first = formatDay(plusDays(expectedEnd, 1))
+      const range = count === 1 ? first : `${first} — ${formatDay(plusDays(expectedEnd, count))}`
+      toast.success(`${data.medicineName} · Додано ${range}. Дози не заплановано.`)
+      return true
     } catch (err) {
       toast.error(getErrorMessage(err, 'Не вдалося додати день'))
+      await reloadAfterMutation(id)
+      return false
     }
   }
 
@@ -270,7 +277,7 @@ export default function PrescriptionDetailPage() {
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-rubik text-2xl font-extrabold text-foreground" tabIndex={-1}>
             {prescription.documentName}
@@ -279,7 +286,7 @@ export default function PrescriptionDetailPage() {
             Пацієнт ID: {prescription.patientId} · Статус: {prescription.status === 'Finished' ? 'Закрито' : 'Відкрито'}
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => handlePdf('download')} disabled={pdfBusy}>
             <Download />
             Завантажити PDF

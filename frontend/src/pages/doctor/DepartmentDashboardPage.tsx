@@ -82,7 +82,7 @@ export default function DepartmentDashboardPage() {
       <h1 className="font-rubik text-2xl font-extrabold text-foreground mb-0.5">
         Відділення анестезіології та інтенсивної терапії
       </h1>
-      <div className="mb-3 flex items-center gap-1">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <p className="text-sm text-muted-foreground">
           Оглядова панель завідувача
         </p>
@@ -99,7 +99,7 @@ export default function DepartmentDashboardPage() {
 
       <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         {statCards.map((card) => (
-          <div key={card.label} className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 text-center">
+          <div key={card.label} className="rounded-xl border bg-card text-card-foreground shadow-panel p-4 text-center">
             <div className="mb-0.5 flex justify-center" style={{ color: card.color }}>{card.icon}</div>
             <div className="font-rubik text-3xl font-extrabold" style={{ color: card.color }}>
               {card.value}

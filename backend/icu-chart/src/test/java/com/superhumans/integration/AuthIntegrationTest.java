@@ -7,14 +7,17 @@ import com.superhumans.entity.core.UserRole;
 import com.superhumans.repository.core.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,6 +27,21 @@ class AuthIntegrationTest extends AbstractIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Test
+    void unauthenticatedWriteReturns401AndRecordsTheTokenRejection(
+            @Autowired @Qualifier("coreDataSource") javax.sql.DataSource core) {
+        var response = restTemplate.postForEntity("/api/episodes", Map.of(), Map.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().get("code")).isEqualTo("UNAUTHORIZED");
+        var correlationId = UUID.fromString((String) response.getBody().get("correlationId"));
+        assertThat(new JdbcTemplate(core).queryForObject("""
+                SELECT count(*) FROM audit_events
+                WHERE correlation_id = ? AND action = 'platform.auth.token.rejected'
+                  AND functional_area = 'token' AND actor_type = 'UNKNOWN' AND outcome = 'DENIED'
+                """, Long.class, correlationId)).isEqualTo(1L);
+    }
 
     @Test
     void login_withValidDoctorCredentials_returnsToken() {

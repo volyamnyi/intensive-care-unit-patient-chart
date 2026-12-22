@@ -23,22 +23,22 @@ export default function NurseDashboard(props: DashboardProps) {
   return (
     <div>
       <div className={cn(paperClass, 'mb-3 flex flex-wrap items-center justify-between gap-2')}>
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="font-rubik text-base font-extrabold" style={{ fontWeight: 800 }}>
             {episode.patientName || 'Patient'}
           </h1>
           {selectedDay?.weightKg && (
-            <Badge variant="outline" className="text-[11px] font-semibold">{`${selectedDay.weightKg} kg`}</Badge>
+            <Badge variant="outline" className="text-xs font-semibold">{`${selectedDay.weightKg} kg`}</Badge>
           )}
           {episode.ward && (
-            <Badge variant="outline" className="text-[11px] font-semibold">{[episode.ward, episode.bedNumber].filter(Boolean).join(' / ')}</Badge>
+            <Badge variant="outline" className="text-xs font-semibold">{[episode.ward, episode.bedNumber].filter(Boolean).join(' / ')}</Badge>
           )}
           {selectedDay && (
             <Badge variant="outline" className="text-[12px] font-semibold">{`День ${selectedDay.dayNumber}`}</Badge>
           )}
           <Badge
             variant={dayChipColor(selectedDay?.status ?? '') as 'default' | 'secondary' | 'destructive' | 'outline' | 'ghost' | 'link'}
-            className="text-[11px] font-semibold"
+            className="text-xs font-semibold"
           >
             {selectedDay?.status === 'OPEN' ? 'Відкритий'
               : selectedDay?.status === 'NURSE_SIGNED' ? 'Підписано медсестрою'

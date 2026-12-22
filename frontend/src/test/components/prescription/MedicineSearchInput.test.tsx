@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { ThemeModeProvider } from '../../../styles/ThemeContext';
 import MedicineSearchInput from '../../../components/prescription/MedicineSearchInput';
 import type { MedicineCatalogItem } from '../../../types/medication';
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 const mockCatalog: MedicineCatalogItem[] = [
   { id: 1, name: 'Paracetamol', categoryRef: 1, ptgCode: '1', isHighRisk: false },
@@ -44,7 +47,7 @@ describe('MedicineSearchInput — «Додати» button enablement (in-progres
     await waitFor(() => expect(add).toBeEnabled());
   });
 
-  it('submits with the typed name when no suggestion was clicked', async () => {
+  it('requires a route, focuses the dropdown and clears it after adding a typed name', async () => {
     const user = userEvent.setup();
     const onAddItem = vi.fn().mockResolvedValue(undefined);
     renderSearchInput({ onAddItem });
@@ -53,9 +56,18 @@ describe('MedicineSearchInput — «Додати» button enablement (in-progres
     const add = screen.getByRole('button', { name: 'Додати' });
     await waitFor(() => expect(add).toBeEnabled());
     await user.click(add);
+    const method = screen.getByRole('combobox', { name: 'Спосіб' });
+    expect(method).toBeRequired();
+    expect(method).toHaveFocus();
+    expect(screen.getAllByRole('option')).toHaveLength(25);
+    expect(toast.error).toHaveBeenCalledWith('Оберіть спосіб введення препарату');
+    expect(onAddItem).not.toHaveBeenCalled();
+    await user.selectOptions(method, 'Пероральний');
+    await user.click(add);
     await waitFor(() => expect(onAddItem).toHaveBeenCalledTimes(1));
+    expect(method).toHaveValue('');
     expect(onAddItem).toHaveBeenCalledWith(
-      expect.objectContaining({ medicineName: 'Ondansetron' }),
+      expect.objectContaining({ medicineName: 'Ondansetron', medicineMethod: 'Пероральний' }),
     );
   });
 
@@ -68,6 +80,7 @@ describe('MedicineSearchInput — «Додати» button enablement (in-progres
     // Click the first suggestion row.
     const suggestion = await screen.findByRole('button', { name: /Paracetamol/ });
     await user.click(suggestion);
+    await user.selectOptions(screen.getByLabelText('Спосіб'), 'Внутрішньовенний');
     const add = screen.getByRole('button', { name: 'Додати' });
     await waitFor(() => expect(add).toBeEnabled());
     await user.click(add);
@@ -91,6 +104,7 @@ describe('MedicineSearchInput — «Додати» button enablement (in-progres
     const input = screen.getByPlaceholderText('Препарат');
     await user.type(input, 'Ondansetron');
     expect(await screen.findByText(/Не вдалося завантажити каталог ліків з MIS/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Спосіб'), 'Пероральний');
     const add = screen.getByRole('button', { name: 'Додати' });
     await waitFor(() => expect(add).toBeEnabled());
     await user.click(add);

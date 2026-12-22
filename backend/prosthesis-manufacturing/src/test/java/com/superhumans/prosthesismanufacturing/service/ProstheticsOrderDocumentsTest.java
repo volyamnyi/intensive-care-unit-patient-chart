@@ -136,4 +136,40 @@ class ProstheticsOrderDocumentsTest {
 
         verify(misService, never()).getPatientDocuments(any());
     }
+
+    @Test
+    void returnsLowerLimbRepairDocumentsOnlyForTheRequestedPatientWithLiveUrls() {
+        when(documentUrlAvailability.isAvailable(any())).thenReturn(true);
+        DocumentMisDTO valid = DocumentMisDTO.builder()
+                .documentId(816937L)
+                .documentTemplateId(346L)
+                .documentTemplateName("Замовлення на ремонт ( нижні кінцівки )")
+                .documentUrl("https://mis/docs/repair")
+                .patientId(13373L)
+                .build();
+        DocumentMisDTO foreignPatient = DocumentMisDTO.builder()
+                .documentId(1L).documentTemplateId(346L)
+                .documentUrl("https://mis/docs/foreign").patientId(999L).build();
+        DocumentMisDTO wrongTemplate = DocumentMisDTO.builder()
+                .documentId(2L).documentTemplateId(121L)
+                .documentUrl("https://mis/docs/prosth").patientId(13373L).build();
+        DocumentMisDTO blankUrl = DocumentMisDTO.builder()
+                .documentId(3L).documentTemplateId(346L)
+                .documentUrl(" ").patientId(13373L).build();
+        when(misService.getLowerLimbRepairDocuments(13373L)).thenReturn(
+                List.of(foreignPatient, wrongTemplate, blankUrl, valid));
+
+        List<DocumentMisDTO> res = orderService.getLowerLimbRepairDocumentsForPatient("13373");
+
+        assertThat(res).extracting(DocumentMisDTO::getDocumentId).containsExactly(816937L);
+        verify(misService).getLowerLimbRepairDocuments(13373L);
+    }
+
+    @Test
+    void repairDocuments_emptyWhenMisReturnsNothing_andRejectInvalidPatientId() {
+        when(misService.getLowerLimbRepairDocuments(13373L)).thenReturn(null);
+        assertThat(orderService.getLowerLimbRepairDocumentsForPatient("13373")).isEmpty();
+        assertThatThrownBy(() -> orderService.getLowerLimbRepairDocumentsForPatient("abc"))
+                .isInstanceOf(NotFoundException.class);
+    }
 }

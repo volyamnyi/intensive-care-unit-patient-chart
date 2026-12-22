@@ -305,31 +305,10 @@ public class FlowInstanceController {
             pdf = instanceService.generateReport(id, currentUser.userId(),
                     currentUser.canViewAllInstances());
         } catch (IllegalStateException renderFailure) {
-            auditEmitter.emit("prosthetics", () -> AuditEvent.builder()
-                    .actor(AuditActorResolver.fromCurrentContext())
-                    .eventClass(EventClass.BUSINESS)
-                    .module("prosthetics")
-                    .functionalArea("report")
-                    .action("prosthetics.report.generate")
-                    .actionType(ActionType.GENERATE)
-                    .target(new AuditEvent.AuditTarget("FlowInstance", id.toString(), null))
-                    .outcome(AuditEvent.AuditOutcome.FAILURE)
-                    .errorCode("PROSTHETICS_PDF_RENDER_FAILED")
-                    .source(AuditEvent.AuditSource.API)
-                    .build());
+            instanceService.recordReportFailure(id);
             throw renderFailure;
         }
-        auditEmitter.emit("prosthetics", () -> AuditEvent.builder()
-                .actor(AuditActorResolver.fromCurrentContext())
-                .eventClass(EventClass.USER_ACTIVITY)
-                .module("prosthetics")
-                .functionalArea("report")
-                .action("prosthetics.report.download")
-                .actionType(ActionType.DOWNLOAD)
-                .target(new AuditEvent.AuditTarget("FlowInstance", id.toString(), null))
-                .outcome(AuditEvent.AuditOutcome.SUCCESS)
-                .source(AuditEvent.AuditSource.API)
-                .build());
+        instanceService.recordReportDownload(id);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"report_" + id + ".pdf\"")

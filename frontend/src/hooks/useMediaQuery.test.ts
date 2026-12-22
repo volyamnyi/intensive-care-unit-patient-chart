@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { useMediaQuery, useIsMobile } from './useMediaQuery';
 
 interface MockMediaQueryList {
@@ -62,15 +62,15 @@ describe('useMediaQuery', () => {
     restore();
   });
 
-  it('re-renders when the media query state changes', async () => {
+  it('re-renders when the media query state changes', () => {
     const { emit, install } = mockMatchMedia(false);
     const restore = install();
     const { result } = renderHook(() => useMediaQuery('(max-width: 639.98px)'));
     expect(result.current).toBe(false);
-    emit(true);
-    await waitFor(() => expect(result.current).toBe(true));
-    emit(false);
-    await waitFor(() => expect(result.current).toBe(false));
+    act(() => emit(true));
+    expect(result.current).toBe(true);
+    act(() => emit(false));
+    expect(result.current).toBe(false);
     restore();
   });
 });

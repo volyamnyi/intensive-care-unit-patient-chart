@@ -131,30 +131,16 @@ async function createInstance(request: APIRequestContext): Promise<string> {
 }
 
 /** Scrolls the row so its whole surface sits clear of the sticky bars. */
-async function centerRowInViewport(page: Page, row: Locator): Promise<void> {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    await row.scrollIntoViewIfNeeded();
-    const box = await row.boundingBox();
-    const viewport = page.viewportSize();
-    if (box && viewport && box.y >= 180 && box.y + box.height <= viewport.height - 110) {
-      return;
-    }
-    await row.evaluate((el) => {
-      let parent = el.parentElement;
-      while (parent && parent !== document.body) {
-        const style = getComputedStyle(parent);
-        const scrollable =
-          /(auto|scroll)/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight;
-        if (scrollable) {
-          const rect = el.getBoundingClientRect();
-          parent.scrollTop += rect.top + rect.height / 2 - parent.clientHeight / 2;
-          return;
-        }
-        parent = parent.parentElement;
-      }
-    });
-  }
-  throw new Error('Could not center the checkbox row in the viewport');
+async function centerRowInViewport(row: Locator): Promise<void> {
+  // The actions wrap onto a second line on smaller screens. Check the actual
+  // hit targets after scrolling instead of assuming a fixed footer height.
+  await expect.poll(() => row.evaluate((el) => {
+    el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const rect = el.getBoundingClientRect();
+    return [0.05, 0.95].every(x => [0.05, 0.95].every(y =>
+      el.contains(document.elementFromPoint(rect.left + x * rect.width, rect.top + y * rect.height)),
+    ));
+  }), { message: 'All four checkbox corners must be clear of sticky controls' }).toBe(true);
 }
 
 /**
@@ -197,7 +183,7 @@ async function clickSurfacePointAndExpectToggle(
   let point = { x: box!.x + box!.width * fx, y: box!.y + box!.height * fy };
   let cover = await coveringElement(page, row, point.x, point.y);
   if (cover !== null) {
-    await centerRowInViewport(page, row);
+    await centerRowInViewport(row);
     box = await row.boundingBox();
     expect(box, `checkbox row must stay measurable at (${fx}, ${fy})`).toBeTruthy();
     point = { x: box!.x + box!.width * fx, y: box!.y + box!.height * fy };
@@ -287,7 +273,7 @@ test.describe('wizard checkbox whole-surface clickability', () => {
         // review step) are intentionally not editable, so their surface
         // cannot toggle them. Skip them — the test only covers editable rows.
         if ((await checkbox.getAttribute('aria-disabled')) === 'true') continue;
-        await centerRowInViewport(page, row);
+        await centerRowInViewport(row);
         rowsTested++;
         for (const [fx, fy] of [
           [0.05, 0.05],

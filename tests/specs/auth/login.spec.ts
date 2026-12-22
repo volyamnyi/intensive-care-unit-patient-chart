@@ -5,7 +5,7 @@ test.describe('Login', () => {
   test('doctor can login with valid credentials', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill(testUser(1).login);
-    await page.getByLabel('Пароль').fill(testUser(1).password);
+    await page.getByLabel('Пароль', { exact: true }).fill(testUser(1).password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
   });
@@ -13,7 +13,7 @@ test.describe('Login', () => {
   test('nurse can login with valid credentials', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill(testUser(3).login);
-    await page.getByLabel('Пароль').fill(testUser(3).password);
+    await page.getByLabel('Пароль', { exact: true }).fill(testUser(3).password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
   });
@@ -21,7 +21,7 @@ test.describe('Login', () => {
   test('invalid credentials show error', async ({ page }) => {
     await page.goto('/login');
     await page.getByLabel('Логін').fill('wrong');
-    await page.getByLabel('Пароль').fill('wrong');
+    await page.getByLabel('Пароль', { exact: true }).fill('wrong');
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page.getByText('Невірний логін або пароль')).toBeVisible();
   });

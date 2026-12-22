@@ -49,6 +49,27 @@ class PrescriptionItemPackageIntegrationTest {
     private TestEm em;
     private UUID listId;
 
+    @Test
+    void reportUsesStoredCategoryAndScopesByAdmissionOrExactUnlinkedList() {
+        var item = itemService.addItem(listId, "Test", null, "Пероральний", null, 7L, null, "Антибіотики");
+        em.flush();
+        em.clear();
+        var stored = itemRepository.findById(item.getId()).orElseThrow();
+        assertThat(stored.getMedicineCategoryName()).isEqualTo("Антибіотики");
+        var part = stored.getDays().getFirst().getDayParts().getFirst();
+        itemService.planDose(part.getId(), "500 mg", UUID.randomUUID(), 42L);
+        em.flush();
+        assertThat(listRepository.reportPlans(990474L, null, listId)).singleElement()
+                .satisfies(plan -> assertThat(plan.antibiotic()).isTrue());
+        assertThat(listRepository.reportPlans(990474L, null, UUID.randomUUID())).isEmpty();
+        UUID stay = UUID.randomUUID();
+        stored.getList().setHospitalizationId(stay);
+        em.flush();
+        assertThat(listRepository.reportPlans(990474L, stay, listId)).hasSize(1);
+        assertThat(listRepository.reportPlans(990474L, UUID.randomUUID(), listId)).isEmpty();
+        assertThat(listRepository.reportPlans(990475L, stay, listId)).isEmpty();
+    }
+
     @BeforeEach
     void setUp() {
         TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
@@ -69,7 +90,7 @@ class PrescriptionItemPackageIntegrationTest {
     @Test
     void addItem_persistsTheExactMisPackageName() {
         PrescriptionItem created = itemService.addItem(
-                listId, "Еритроцитарна маса", null, "IV", "stat", 5L, BLOOD_COMPONENTS);
+                listId, "Еритроцитарна маса", null, "Внутрішньовенний", "stat", 5L, BLOOD_COMPONENTS);
         em.flush();
         em.clear();
 
@@ -81,7 +102,7 @@ class PrescriptionItemPackageIntegrationTest {
     @Test
     void addItem_keepsThePackageNullWhenTheResolvedValueIsBlank() {
         PrescriptionItem created = itemService.addItem(
-                listId, "Paracetamol", "N02BE01", "PO", "BID", 1L, "   ");
+                listId, "Paracetamol", "N02BE01", "Пероральний", "BID", 1L, "   ");
         em.flush();
         em.clear();
 
@@ -92,7 +113,7 @@ class PrescriptionItemPackageIntegrationTest {
 
     @Test
     void addItem_legacyOverloadLeavesThePackageUnknown() {
-        PrescriptionItem created = itemService.addItem(listId, "Aspirin", null, "PO", "BID", 3L);
+        PrescriptionItem created = itemService.addItem(listId, "Aspirin", null, "Пероральний", "BID", 3L);
         em.flush();
         em.clear();
 

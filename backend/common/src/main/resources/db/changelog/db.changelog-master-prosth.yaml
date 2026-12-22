@@ -65,3 +65,12 @@ databaseChangeLog:
   - include:
       relativeToChangelogFile: true
       file: prosth/042-delegation-requests.sql
+  - include:
+      relativeToChangelogFile: true
+      file: prosth/043-mis-order-number.sql
+  - include:
+      relativeToChangelogFile: true
+      file: prosth/044-pause-note.sql
+  - include:
+      relativeToChangelogFile: true
+      file: prosth/045-ul02-outer-socket-order.sql

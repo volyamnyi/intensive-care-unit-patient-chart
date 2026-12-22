@@ -11,6 +11,6 @@ import lombok.experimental.FieldDefaults;
 public class PrescriptionItemAddRequest {
     @NotBlank @Size(max = 500) String medicineName;
     @Size(max = 20) String medicineAtcCode;
-    @Size(max = 255) String medicineMethod;
+    @NotBlank(message = "Оберіть спосіб введення препарату") @Size(max = 255) String medicineMethod;
     @Size(max = 255) String regime;
 }

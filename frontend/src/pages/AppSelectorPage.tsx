@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Hospital, Shield, Wrench } from 'lucide-react';
+import { FileText, Hospital, Shield, Wrench, ArrowDownRight, ClipboardCheck } from 'lucide-react';
 import { Card, CardContent, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '../services/AuthContext';
@@ -11,7 +11,7 @@ const cards = [
     app: 'icu' as const,
     title: 'Карта інтенсивної терапії',
     subtitle: 'Відділення анестезіології та інтенсивної терапії',
-    icon: <Hospital className="size-12" />,
+    icon: <Hospital className="size-6" />,
     color: '#1976d2',
     path: '/icu/doctor',
     permission: 'MODULE_ICU_ACCESS',
@@ -20,7 +20,7 @@ const cards = [
     app: 'prescriptions' as const,
     title: 'Листок лікарських призначень',
     subtitle: 'Форма 003-4/о — медикаментозні призначення',
-    icon: <FileText className="size-12" />,
+    icon: <FileText className="size-6" />,
     color: '#2e7d32',
     path: '/prescriptions/doctor',
     permission: 'MODULE_MEDICATION_ACCESS',
@@ -29,7 +29,7 @@ const cards = [
     app: 'prosthetics' as const,
     title: 'Виробництво протезів',
     subtitle: 'Технологічні процеси протезування',
-    icon: <Wrench className="size-12" />,
+    icon: <Wrench className="size-6" />,
     color: '#059669',
     path: '/prosthetics',
     permission: 'MODULE_PROSTHETICS_ACCESS',
@@ -59,45 +59,48 @@ export default function AppSelectorPage() {
   const hasNoModules = !showEquipment && visibleCards.length === 0 && !showAdminCard;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-3">
-      <h1 className="font-rubik mb-1 text-2xl font-extrabold">
-        Superhumans Lviv
+    <div className="module-directory mx-auto w-full py-4 sm:py-8">
+      <h1 className="mb-2 font-brand text-4xl font-light tracking-tight sm:text-5xl">
+        <strong className="font-extrabold">Superhumans</strong> Lviv
       </h1>
-      <p className="mb-4 text-muted-foreground">
+      <p className="mb-7 wrap-anywhere text-muted-foreground">
         {`Вітаємо, ${user?.fullName ?? ''}`}
       </p>
-      <h2 className="mb-3 text-base font-semibold">
+      <h2 className="mb-5 font-brand text-xl font-semibold">
         Оберіть додаток для роботи
       </h2>
-      <div className="flex max-w-[700px] flex-wrap justify-center gap-3">
+      <div className="grid gap-3">
         {visibleCards.map((card) => (
-          <Card key={card.app} className="w-[300px] cursor-pointer" onClick={() => handleSelect(card)}>
-            <CardContent className="flex flex-col items-center p-4 text-center">
-              <div className="mb-1" style={{ color: card.color }}>{card.icon}</div>
-              <CardTitle className="font-rubik text-base font-semibold">{card.title}</CardTitle>
+          <Card key={card.app} className="module-card cursor-pointer py-0" onClick={() => handleSelect(card)}>
+            <CardContent className="module-item">
+              <div className="module-icon" style={{ color: card.color }}>{card.icon}</div>
+              <CardTitle className="font-brand text-base font-bold">{card.title}</CardTitle>
               <CardDescription>{card.subtitle}</CardDescription>
+              <ArrowDownRight aria-hidden className="module-arrow" />
             </CardContent>
           </Card>
         ))}
         {showEquipment && (
-          <Card className="w-[300px] cursor-pointer" onClick={() => navigate('/equipment-checks')}>
-            <CardContent className="flex flex-col items-center p-4 text-center">
-              <div className="mb-1" style={{ color: '#0f766e' }}>
-                <Wrench className="size-12" />
+          <Card className="module-card cursor-pointer py-0" onClick={() => navigate('/equipment-checks')}>
+            <CardContent className="module-item">
+              <div className="module-icon" style={{ color: '#0f766e' }}>
+                <ClipboardCheck className="size-6" />
               </div>
-              <CardTitle className="font-rubik text-base font-semibold">Перевірка обладнання</CardTitle>
+              <CardTitle className="font-brand text-base font-bold">Перевірка обладнання</CardTitle>
               <CardDescription>Центр реабілітації</CardDescription>
+              <ArrowDownRight aria-hidden className="module-arrow" />
             </CardContent>
           </Card>
         )}
         {showAdminCard && (
-          <Card className="w-[300px] cursor-pointer" onClick={() => navigate('/admin', { replace: true })}>
-            <CardContent className="flex flex-col items-center p-4 text-center">
-              <div className="mb-1" style={{ color: '#7b1fa2' }}>
-                <Shield className="size-12" />
+          <Card className="module-card cursor-pointer py-0" onClick={() => navigate('/admin', { replace: true })}>
+            <CardContent className="module-item">
+              <div className="module-icon" style={{ color: '#7b1fa2' }}>
+                <Shield className="size-6" />
               </div>
-              <CardTitle className="font-rubik text-base font-semibold">Адміністративна панель</CardTitle>
+              <CardTitle className="font-brand text-base font-bold">Адміністративна панель</CardTitle>
               <CardDescription>Керування доступом, аудит, налаштування</CardDescription>
+              <ArrowDownRight aria-hidden className="module-arrow" />
             </CardContent>
           </Card>
         )}

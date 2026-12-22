@@ -9,7 +9,7 @@ import {
   PopoverPortal,
   PopoverPositioner,
 } from '@/components/ui/popover';
-import type { PrescriptionDayPart } from '../../types/medication';
+import type { PrescriptionDayPart, PrescriptionItem } from '../../types/medication';
 
 const PERIOD_FULL: Record<string, string> = {
   morning: 'Ранок', day: 'День', evening: 'Вечір', night: 'Ніч',
@@ -18,6 +18,7 @@ const PERIOD_FULL: Record<string, string> = {
 export interface ExecuteDosePopoverProps {
   execAnchor: HTMLElement | null;
   execDp: PrescriptionDayPart | null;
+  execItem: Pick<PrescriptionItem, 'medicineName' | 'medicineMethod'> | null;
   execDose: string;
   onExecDoseChange: (dose: string) => void;
   /** Actual administration time (ISO local, seconds always present) - #443/#446. */
@@ -56,7 +57,7 @@ export interface ExecuteDosePopoverProps {
 }
 
 export default function ExecuteDosePopover({
-  execAnchor, execDp, execDose, onExecDoseChange,
+  execAnchor, execDp, execItem, execDose, onExecDoseChange,
   execAdministeredAt, onExecAdministeredAtChange,
   execDispensedEnabled, onExecDispensedEnabledChange,
   execDispensedAt, onExecDispensedAtChange,
@@ -67,6 +68,20 @@ export default function ExecuteDosePopover({
   secondPersonError,
   onCloseExecute, onProceed, onCommitExecute, onShow2faChange,
 }: ExecuteDosePopoverProps) {
+  const method = execItem?.medicineMethod?.trim();
+  const prescription = (
+    <div className="rounded-lg border bg-muted/50 p-2 text-sm [overflow-wrap:anywhere]">
+      <p className="font-semibold">{execItem?.medicineName}</p>
+      {method ? (
+        <>
+          <p className="mt-1 text-xs text-muted-foreground">Спосіб введення</p>
+          <p className="text-base font-bold">{method}</p>
+        </>
+      ) : (
+        <p className="font-semibold text-destructive">Спосіб введення не вказано</p>
+      )}
+    </div>
+  );
   return (
     <>
       {Boolean(execAnchor) && !show2fa && (
@@ -78,7 +93,8 @@ export default function ExecuteDosePopover({
         >
           <PopoverPortal>
             <PopoverPositioner anchor={execAnchor ?? undefined} align="start" sideOffset={4}>
-              <PopoverContent className="z-50 flex min-w-[260px] flex-col gap-1.5 rounded-xl p-2">
+              <PopoverContent className="z-50 flex max-h-[85dvh] w-80 max-w-[95vw] flex-col gap-1.5 overflow-y-auto rounded-xl p-2">
+                {prescription}
                 <p className="text-sm font-medium">
                   {execDp ? `${PERIOD_FULL[execDp.period]}: ${execDp.dose ?? '—'}` : 'Виконання дози'}
                 </p>
@@ -161,6 +177,7 @@ export default function ExecuteDosePopover({
             Для виконання призначення необхідне підтвердження іншою медсестрою.
             Увійдіть під обліковим записом другої особи.
           </DialogDescription>
+          {prescription}
           <div className="mt-1 flex flex-col gap-1.5">
             <Input placeholder="Логін другої особи" value={secondPersonLogin}
               onChange={e => onSecondPersonLoginChange(e.target.value)}

@@ -223,7 +223,7 @@ class FlowInstanceServiceTest {
     }
 
     @Test
-    void pauseAndResumeAccumulateIdleSeconds() throws InterruptedException {
+    void pauseAndResumeAccumulateIdleSeconds() {
         FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson());
         when(instanceRepository.findById(instance.getId())).thenReturn(Optional.of(instance));
 
@@ -232,13 +232,17 @@ class FlowInstanceServiceTest {
         assertThat(instance.getPauseCategory()).isEqualTo(PauseCategory.VLC_PASSING);
         assertThat(instance.getPausedAt()).isNotNull();
 
-        Thread.sleep(50);
+        var pausedAt = instance.getPausedAt().minusMinutes(2);
+        instance.setPausedAt(pausedAt);
+        instance.setTotalIdleSeconds(37L);
         service.resume(instance.getId(), 1L);
 
         assertThat(instance.getStatus()).isEqualTo(FlowInstanceStatus.IN_PROGRESS);
         assertThat(instance.getPausedAt()).isNull();
-        assertThat(instance.getTotalIdleSeconds()).isGreaterThanOrEqualTo(0L);
         assertThat(instance.getResumedAt()).isNotNull();
+        assertThat(instance.getTotalIdleSeconds())
+                .isEqualTo(37L + java.time.Duration.between(pausedAt, instance.getResumedAt()).getSeconds());
+        assertThat(instance.getPauseCategory()).isNull();
     }
 
     @Test
@@ -558,8 +562,37 @@ class FlowInstanceServiceTest {
     }
 
     @Test
+    void upperLimbPauseValidatesReasonsAndClearsNoteOnResume() {
+        for (String template : List.of("TP-UL-01", "TP-UL-02")) {
+            FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS,
+                    snapshotJson().replace("TP-UL-01", template));
+            when(instanceRepository.findById(instance.getId())).thenReturn(Optional.of(instance));
+            for (PauseCategory old : List.of(PauseCategory.OPERATIVE_INTERVENTION,
+                    PauseCategory.WENT_ABROAD, PauseCategory.REAMPUTATION)) {
+                assertThatThrownBy(() -> service.pause(instance.getId(), new PauseRequest(old), 1L))
+                        .isInstanceOf(BadRequestException.class);
+            }
+            for (String invalid : List.of("   ", "a".repeat(1001))) {
+                assertThatThrownBy(() -> service.pause(instance.getId(),
+                        new PauseRequest(PauseCategory.OTHER, invalid), 1L)).isInstanceOf(BadRequestException.class);
+            }
+            assertThat(instance.getStatus()).isEqualTo(FlowInstanceStatus.IN_PROGRESS);
+            for (PauseCategory category : List.of(PauseCategory.FAMILY_CIRCUMSTANCES,
+                    PauseCategory.MEDICAL_CONTRAINDICATIONS, PauseCategory.VLC_PASSING,
+                    PauseCategory.PROSTHETIST_ABSENCE, PauseCategory.OTHER)) {
+                service.pause(instance.getId(), new PauseRequest(category, "  Перенесено візит  "), 1L);
+                assertThat(instance.getPauseCategory()).isEqualTo(category);
+                assertThat(instance.getPauseNote()).isEqualTo(category == PauseCategory.OTHER
+                        ? "Перенесено візит" : null);
+                service.resume(instance.getId(), 1L);
+                assertThat(instance.getPauseNote()).isNull();
+            }
+        }
+    }
+
+    @Test
     void pauseOperativeIntervention() {
-        FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson());
+        FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson().replace("TP-UL-01", "TP-LL-02"));
         when(instanceRepository.findById(instance.getId())).thenReturn(Optional.of(instance));
         service.pause(instance.getId(), new PauseRequest(PauseCategory.OPERATIVE_INTERVENTION), 1L);
         assertThat(instance.getStatus()).isEqualTo(FlowInstanceStatus.PAUSED);
@@ -568,7 +601,7 @@ class FlowInstanceServiceTest {
 
     @Test
     void pauseWentAbroad() {
-        FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson());
+        FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson().replace("TP-UL-01", "TP-LL-02"));
         when(instanceRepository.findById(instance.getId())).thenReturn(Optional.of(instance));
         service.pause(instance.getId(), new PauseRequest(PauseCategory.WENT_ABROAD), 1L);
         assertThat(instance.getStatus()).isEqualTo(FlowInstanceStatus.PAUSED);
@@ -577,7 +610,7 @@ class FlowInstanceServiceTest {
 
     @Test
     void pauseReamputation() {
-        FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson());
+        FlowInstance instance = newInstance(FlowInstanceStatus.IN_PROGRESS, snapshotJson().replace("TP-UL-01", "TP-LL-02"));
         when(instanceRepository.findById(instance.getId())).thenReturn(Optional.of(instance));
         service.pause(instance.getId(), new PauseRequest(PauseCategory.REAMPUTATION), 1L);
         assertThat(instance.getStatus()).isEqualTo(FlowInstanceStatus.PAUSED);

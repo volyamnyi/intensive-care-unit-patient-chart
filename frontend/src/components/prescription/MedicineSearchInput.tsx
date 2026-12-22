@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { AdministrationRouteSelect } from './AdministrationRouteSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -9,7 +11,7 @@ import type { MedicineCatalogItem } from '../../types/medication';
 export interface MedicineSearchInputProps {
   canEdit: boolean;
   isDoctor: boolean;
-  onAddItem: (data: { medicineName: string; medicineMethod?: string; regime?: string; medicineAtcCode?: string | null }) => Promise<void>;
+  onAddItem: (data: { medicineName: string; medicineMethod: string; regime?: string; medicineAtcCode?: string | null }) => Promise<void>;
   onSearchMedicine?: (keyword: string, signal?: AbortSignal) => Promise<MedicineCatalogItem[]>;
 }
 
@@ -19,6 +21,7 @@ export default function MedicineSearchInput({
   const [medSearch, setMedSearch] = useState('');
   const [selectedMed, setSelectedMed] = useState<MedicineCatalogItem | undefined>(undefined);
   const [newMethod, setNewMethod] = useState('');
+  const methodRef = useRef<HTMLSelectElement>(null);
   const [newRegime, setNewRegime] = useState('');
   const [addingDrug, setAddingDrug] = useState(false);
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
@@ -38,11 +41,16 @@ export default function MedicineSearchInput({
   const handleAddDrug = async () => {
     const medName = selectedMed?.name?.trim() || medSearch.trim();
     if (!medName) return;
+    if (!newMethod) {
+      toast.error('Оберіть спосіб введення препарату');
+      methodRef.current?.focus();
+      return;
+    }
     setAddingDrug(true);
     try {
       await onAddItem({
         medicineName: medName,
-        medicineMethod: newMethod || undefined,
+        medicineMethod: newMethod,
         regime: newRegime || undefined,
         medicineAtcCode: selectedMed?.itemKindAtc ?? undefined,
       });
@@ -66,8 +74,8 @@ export default function MedicineSearchInput({
   const showSuggestions = active && !suggestionsDismissed;
 
   return (
-    <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-1.5 flex gap-1 items-center flex-wrap relative">
-      <div className="relative min-w-[220px] flex-1">
+    <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 flex gap-2 items-center flex-wrap relative">
+      <div className="relative min-w-[min(100%,220px)] flex-1">
         <Input
           placeholder="Препарат"
           value={medSearch}
@@ -83,7 +91,7 @@ export default function MedicineSearchInput({
           }}
         />
         {showSuggestions && (
-          <div className="absolute top-full left-0 right-0 z-50 mt-0.5 rounded-lg border bg-popover text-popover-foreground shadow-md max-h-48 overflow-y-auto">
+          <div className="absolute top-full left-0 right-0 z-50 mt-0.5 rounded-lg border bg-popover text-popover-foreground shadow-floating max-h-48 overflow-y-auto">
             {loading && (
               <div className="flex min-h-11 items-center gap-1 px-2 text-xs text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" /> Завантаження каталогу…
@@ -107,7 +115,7 @@ export default function MedicineSearchInput({
                 disabled={med.itemKindIsDisabled === true}
                 aria-disabled={med.itemKindIsDisabled === true}
                 className={cn(
-                  'flex w-full min-h-11 items-center px-2 text-left text-sm',
+                  'flex w-full min-h-11 items-center px-2 text-left text-sm wrap-anywhere',
                   med.itemKindIsDisabled === true
                     ? 'cursor-not-allowed text-muted-foreground/60'
                     : 'hover:bg-accent hover:text-accent-foreground',
@@ -123,10 +131,9 @@ export default function MedicineSearchInput({
           </div>
         )}
       </div>
-      <Input placeholder="Спосіб" value={newMethod}
-        onChange={e => setNewMethod(e.target.value)} className="w-[120px]" />
+      <AdministrationRouteSelect ref={methodRef} value={newMethod} onChange={setNewMethod} />
       <Input placeholder="Режим" value={newRegime}
-        onChange={e => setNewRegime(e.target.value)} className="w-[100px]" />
+        onChange={e => setNewRegime(e.target.value)} className="h-11 w-28 grow sm:grow-0" />
       <Button variant="default" size="sm" className="min-h-11" disabled={!hasValidDrug || addingDrug}
         onClick={handleAddDrug}><Plus className="size-4 mr-1" />Додати</Button>
     </div>

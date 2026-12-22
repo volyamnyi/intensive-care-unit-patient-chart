@@ -23,9 +23,8 @@ public interface DrugInteractionPairRepository extends JpaRepository<DrugInterac
      * severity exact-match and a case-insensitive substring filter over both
      * ATC codes and both drugs' display names.
      *
-     * <p>Both filters use empty-string sentinels, never NULL: Hibernate binds
-     * a NULL {@code :q} as {@code bytea}, and PostgreSQL rejects
-     * {@code LOWER(bytea)} even inside the {@code IS NULL} branch.
+     * <p>Pass an empty string for an absent text query to keep {@code :q}
+     * string-typed in LOWER. An absent severity is represented by NULL.
      */
     @Query("SELECT p FROM DrugInteractionPair p "
             + "LEFT JOIN DrugInteractionDrug da ON da.atcCode = p.drugAAtc "

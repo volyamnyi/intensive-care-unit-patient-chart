@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -58,6 +59,7 @@ function renderGrid(props: Partial<GridProps> = {}) {
         onRemoveItem={props.onRemoveItem ?? vi.fn()}
         onSearchMedicine={props.onSearchMedicine ?? vi.fn().mockResolvedValue([])}
         loading={props.loading}
+        interactions={props.interactions}
         canCorrectActualTime={props.canCorrectActualTime}
         onActualTimeUpdated={props.onActualTimeUpdated}
       />
@@ -73,6 +75,31 @@ async function firstDayCell(): Promise<HTMLElement> {
   // cells[0] is the sticky anchor column; cells[1] is the morning cell of date 1
   return cells[1] as HTMLElement;
 }
+
+describe('PrescriptionSpreadsheet — date navigation and interactions', () => {
+  it('names each direction and disables both for a single date', () => {
+    renderGrid();
+    expect(screen.getByRole('button', { name: 'Попередні дні призначень' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Наступні дні призначень' })).toBeDisabled();
+  });
+
+  it.each(['2026-03-29', '2026-10-25'])('marks both inclusive dates across the Kyiv clock change on %s', start => {
+    const dates = [0, 1, 2].map(i => new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10));
+    const { container } = renderGrid({
+      items: [makeItem(dates.map(dayDate => makeDayPart({ dayDate, id: dayDate, isPlanned: true })))],
+      interactions: {
+        missingAtc: null,
+        warnings: [{ itemId: 'item-1', nameUk: 'Dopamine', interactions: [{
+          otherItemId: 'item-2', otherNameUk: 'Other', severity: 'high',
+          interactionText: 'Warning', overlapStart: start, overlapEnd: dates[1], interactionIds: ['pair'],
+        }] }],
+      },
+    });
+    const cells = container.querySelectorAll('td[data-interaction-warn="true"]');
+    expect(cells).toHaveLength(2);
+    for (const cell of cells) expect(cell).toHaveAttribute('data-interaction-severity', 'high');
+  });
+});
 
 describe('PrescriptionSpreadsheet — per-item day actions', () => {
   beforeEach(() => {
@@ -126,7 +153,7 @@ describe('PrescriptionSpreadsheet — per-item day actions', () => {
     const btn = screen.getAllByRole('button', { name: 'Додати день' })[0];
     await userEvent.click(btn);
     await waitFor(() => expect(onAddDay).toHaveBeenCalledTimes(1));
-    expect(onAddDay).toHaveBeenCalledWith('item-1');
+    expect(onAddDay).toHaveBeenCalledWith('item-1', 1, defaultItems[0].dayParts![0].dayDate);
   });
 
   it('contextmenu on a planned cell opens the menu with «Відмінити це призначення» and triggers onCancelAssignment', async () => {
@@ -264,6 +291,59 @@ function fullDay(dayId: string, dayDate: string): PrescriptionDayPart[] {
 }
 
 describe('PrescriptionSpreadsheet — added/removed day markers', () => {
+  it('offers only the immediate next date in the grid and skips internal gaps', async () => {
+    const onAddDay = vi.fn();
+    renderGrid({ onAddDay, items: [
+      makeItem([...fullDay('a', '2026-12-29'), ...fullDay('b', '2026-12-31')]),
+      { ...makeItem([...fullDay('c', '2026-12-30'), ...fullDay('d', '2027-01-01')]), id: 'other', medicineName: 'Other' },
+    ] });
+    const row = screen.getByText('Dopamine').closest('tr')!;
+    const inline = row.querySelectorAll('td[colspan="4"] button');
+    expect(inline).toHaveLength(1);
+    expect(inline[0]).toHaveTextContent('01 січ.');
+    await userEvent.click(inline[0]);
+    expect(onAddDay).toHaveBeenCalledWith('item-1', 1, '2026-12-31');
+  });
+
+  it('previews the new end and submits one three-day extension', async () => {
+    const onAddDay = vi.fn();
+    renderGrid({ onAddDay, items: [makeItem(fullDay('a', '2026-12-31'))] });
+    await userEvent.click(screen.getByRole('button', { name: 'Продовжити…' }));
+    await userEvent.click(await screen.findByRole('button', { name: '+3' }));
+    expect(screen.getByText(/01 січ. до 03 січ. включно/)).toBeVisible();
+    expect(onAddDay).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Додати 3 дні' }));
+    expect(onAddDay).toHaveBeenCalledExactlyOnceWith('item-1', 3, '2026-12-31');
+  });
+
+  it('disables extensions exceeding the remaining capacity', async () => {
+    const parts = Array.from({ length: 40 }, (_, i) =>
+      fullDay('day' + i, new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10))).flat();
+    renderGrid({ onAddDay: vi.fn(), items: [makeItem(parts)] });
+    await userEvent.click(screen.getByRole('button', { name: 'Продовжити…' }));
+    expect(await screen.findByRole('button', { name: '+3' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '+7' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '+1' })).toBeEnabled();
+  });
+
+  it('reveals the first added date beyond the visible week after a successful save', async () => {
+    const parts = Array.from({ length: 7 }, (_, i) =>
+      fullDay('day' + i, '2020-01-0' + (i + 1))).flat();
+    function Example() {
+      const [items, setItems] = useState([makeItem(parts)]);
+      return <PrescriptionGrid items={items} isDoctor isNurse={false} canEdit
+        onPlan={vi.fn()} onCancelMedication={vi.fn()} onRestoreToPlanned={vi.fn()}
+        onCancelAssignment={vi.fn()} onAddItem={vi.fn()} onRemoveItem={vi.fn()} onSearchMedicine={vi.fn()}
+        onAddDay={async () => {
+          setItems([makeItem([...parts, ...fullDay('new', '2020-01-08')])]);
+          return true;
+        }} />;
+    }
+    render(<ThemeModeProvider><Example /></ThemeModeProvider>);
+    await userEvent.click(screen.getByRole('button', { name: 'Додати день' }));
+    expect(await screen.findByText('08 січ.')).toBeVisible();
+  });
+
   it('marks added-day headers and white cells, leaves base dates clean', () => {
     renderGrid({ items: [makeItem([...fullDay('day-base', '2026-01-05'), ...fullDay('day-added', '2026-06-15')])] });
 
@@ -279,8 +359,25 @@ describe('PrescriptionSpreadsheet — added/removed day markers', () => {
     // All four white slots of the added day are marked; base cells are not.
     expect(document.querySelectorAll('td[data-added-day="true"]')).toHaveLength(4);
     for (const cell of document.querySelectorAll('td[data-added-day="true"]')) {
-      expect(cell.className).toMatch(/bg-muted/);
+      expect(cell).not.toHaveClass('bg-muted');
+      expect(cell).toHaveStyle({ backgroundColor: 'rgb(255, 255, 255)' });
     }
+  });
+
+  it('mutes only missing dates when one prescription is extended by two days', () => {
+    renderGrid({ items: [
+      makeItem([...fullDay('base', '2026-01-05'), ...fullDay('extra1', '2026-01-26'), ...fullDay('extra2', '2026-01-27')]),
+      { ...makeItem(fullDay('other', '2026-01-05')), id: 'item-2', medicineName: 'Other' },
+    ] });
+
+    const extended = screen.getByText('Dopamine').closest('tr')!;
+    const other = screen.getByText('Other').closest('tr')!;
+    expect(extended.querySelectorAll('td[data-added-day]')).toHaveLength(8);
+    const backgrounds = (row: HTMLTableRowElement) =>
+      Array.from(row.cells).slice(1, 13).map(cell => cell.style.backgroundColor);
+    const white = 'rgb(255, 255, 255)';
+    expect(backgrounds(extended)).toEqual(Array(12).fill(white));
+    expect(backgrounds(other)).toEqual([...Array(4).fill(white), ...Array(8).fill('var(--color-muted)')]);
   });
 
   it('planned cell on an added day keeps its status color and stays marker-free', () => {
@@ -320,6 +417,7 @@ describe('PrescriptionSpreadsheet — added/removed day markers', () => {
     renderGrid();
     expect(screen.getByText('Заплановано')).toBeInTheDocument();
     expect(screen.getByText('Доданий день')).toBeInTheDocument();
+    expect(screen.getByText('День відсутній у призначенні')).toBeInTheDocument();
     expect(screen.getByText('Пропущений день')).toBeInTheDocument();
   });
 });

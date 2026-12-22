@@ -45,7 +45,7 @@ if (action === 'up') {
   if (!/^LaB9![a-f0-9]{48}$/.test(env.LLP_FIXTURE_PASSWORD)) throw Error('Missing lab fixture password');
   process.stdout.write(compose(['up', '-d', '--wait', 'source']) + '\n');
   // Default-profile smoke tests also need independent, disposable module databases.
-  for (const db of ['core', 'icu', 'med', 'prosth']) {
+  for (const db of ['core', 'icu', 'prosth']) {
     compose(['exec', '-T', 'source', 'psql', '-X', '-v', 'ON_ERROR_STOP=1',
       '-U', 'llp_fixture', '-d', 'llp_fixture'],
     `SELECT 'CREATE DATABASE lab_${db}' WHERE NOT EXISTS
@@ -53,7 +53,7 @@ if (action === 'up') {
   }
 } else if (action === 'init' || action === 'verify' || action === 'e2e') {
   const root = '../../db/mssql/llp/';
-  const packages = ['V001__baseline.sql', 'V002__transfer.sql'];
+  const packages = ['V001__baseline.sql', 'V002__transfer.sql', 'V003__medicine_method.sql', 'V004__category.sql'];
   const manifest = new Map(read(root + 'manifest.sha256').trim().split(/\r?\n/).map(line => {
     const match = /^([a-f0-9]{64})  (\S+)$/.exec(line);
     if (!match) throw Error('Invalid lab manifest');
@@ -70,7 +70,9 @@ if (action === 'up') {
   const baseline = manifest.get('V001__baseline.sql');
   const transfer = manifest.get('V002__transfer.sql');
   const render = text => text.replaceAll('$(ScriptDigest)', baseline)
-    .replaceAll('$(TransferDigest)', transfer);
+    .replaceAll('$(TransferDigest)', transfer)
+    .replaceAll('$(MethodDigest)', manifest.get('V003__medicine_method.sql'))
+    .replaceAll('$(CategoryDigest)', manifest.get('V004__category.sql'));
   if (action === 'init') {
     sql(`IF DB_ID('LLPLab') IS NULL
     BEGIN
@@ -84,7 +86,13 @@ if (action === 'up') {
     sql(render(scripts.get('V001__baseline.sql')));
   if (action === 'init' && sql("SELECT IIF(SCHEMA_ID('llp_transfer') IS NULL,1,0)") === '1')
     sql(render(scripts.get('V002__transfer.sql')));
+  if (action === 'init' && sql("SELECT MAX(schema_version) FROM llp.schema_history") === '2')
+    sql(render(scripts.get('V003__medicine_method.sql')));
+  if (action === 'init' && sql("SELECT MAX(schema_version) FROM llp.schema_history") === '3')
+    sql(render(scripts.get('V004__category.sql')));
+  sql(render(read(root + 'verify-category.sql')));
   process.stdout.write(sql(render(read(root + 'verify.sql'))) + '\n');
+  if (action === 'verify') process.stdout.write(sql(read('test-method.sql')) + '\n');
   if (action === 'e2e') {
     if (process.env.SPRING_PROFILES_ACTIVE !== 'llp-mssql-lab')
       throw Error('Use test.ps1 -E2E');

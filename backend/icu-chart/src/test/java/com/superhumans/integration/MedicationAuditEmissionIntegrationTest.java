@@ -38,7 +38,7 @@ class MedicationAuditEmissionIntegrationTest extends AbstractIntegrationTest {
         PrescriptionItemAddRequest itemReq = new PrescriptionItemAddRequest();
         itemReq.setMedicineName("Auditflow Paracetamol");
         itemReq.setMedicineAtcCode("N02BE01");
-        itemReq.setMedicineMethod("oral");
+        itemReq.setMedicineMethod("Пероральний");
         itemReq.setRegime("test");
         var itemRes = restTemplate.exchange("/api/prescriptions/{listId}/items", HttpMethod.POST,
                 authEntity(itemReq, getDoctorToken()), PrescriptionItemResponse.class, listId);

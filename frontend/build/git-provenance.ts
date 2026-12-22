@@ -70,6 +70,13 @@ export function readEquipmentProvenance(
   });
 }
 
+/** Snapshot the dev checkout once per page load, never during a running form. */
+export function equipmentDevScript(start: string, runGit: GitRunner = git): string {
+  const { enabled, sha } = readEquipmentProvenance(start, runGit);
+  // Only a boolean and a validated hex SHA (or empty string) may enter HTML.
+  return `const __EQUIPMENT_ENABLED__ = ${enabled}; const __EQUIPMENT_BUILD_SHA__ = ${JSON.stringify(sha)};`;
+}
+
 /** Replaces the previous metadata marker; never writes into the repository. */
 export function writeEquipmentProvenanceMetadata(
   outputPath: string,

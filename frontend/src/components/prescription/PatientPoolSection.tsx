@@ -195,7 +195,7 @@ export default function PatientPoolSection({ onOpenDrawer, storageKey }: Patient
               onChange={e => applySearch(e.target.value)}
               className="max-w-[260px]"
             />
-            <div className="flex items-center gap-1" role="group" aria-label="Статус">
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Статус">
               {STATUS_FILTERS.map(code => (
                 <Button
                   key={code === '' ? 'all' : code}
@@ -227,10 +227,10 @@ export default function PatientPoolSection({ onOpenDrawer, storageKey }: Patient
               </Button>
             </Alert>
           ) : pagePatients.length === 0 ? (
-            <div className="py-2 text-muted-foreground">Пацієнтів не знайдено</div>
+            <div className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">Пацієнтів не знайдено</div>
           ) : (
             <>
-              <Table>
+              <Table aria-label="Всі пацієнти" className="data-list roster">
                 <TableBody>
                   {pagePatients.map(patient => {
                     const lists = listsByPatient[patient.id] ?? [];
@@ -241,11 +241,11 @@ export default function PatientPoolSection({ onOpenDrawer, storageKey }: Patient
                       >
                         <TableCell>{patient.id}</TableCell>
                         <TableCell>
-                          <span className="font-semibold">{patient.fullName}</span>
+                          <span className="block min-w-40 max-w-80 whitespace-normal wrap-anywhere font-medium">{patient.fullName}</span>
                         </TableCell>
                         <TableCell>{patient.room || '—'}</TableCell>
                         <TableCell>{patient.bed || '—'}</TableCell>
-                        <TableCell>{patient.doctorName || '—'}</TableCell>
+                        <TableCell className="person-cell">{patient.doctorName || '—'}</TableCell>
                         <TableCell>
                           {getPatientStatusText(patient.patientStatus, lists)}
                         </TableCell>
@@ -265,7 +265,7 @@ export default function PatientPoolSection({ onOpenDrawer, storageKey }: Patient
                   })}
                 </TableBody>
               </Table>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"

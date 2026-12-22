@@ -21,6 +21,7 @@ public class FlowInstanceResponse {
     String templateName;
     String patientPib;
     String orderNumber;
+    String misOrderNumber;
     String currentStageName;
     String currentStepName;
     LocalDateTime startTime;
@@ -31,6 +32,7 @@ public class FlowInstanceResponse {
     LocalDateTime pausedAt;
     LocalDateTime resumedAt;
     String pauseCategory;
+    String pauseNote;
     UUID parentInstanceId;
     Integer branchSequence;
     UUID originStageId;

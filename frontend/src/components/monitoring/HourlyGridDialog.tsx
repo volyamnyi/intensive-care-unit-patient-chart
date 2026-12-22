@@ -152,7 +152,7 @@ export default function HourlyGridDialog({
 
         <header className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 pt-[env(safe-area-inset-top)]">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-semibold text-card-foreground">{patientName}</span>
+            <span className="min-w-0 wrap-anywhere text-sm font-semibold text-card-foreground">{patientName}</span>
             {selectedDay && (
               <Badge variant="outline" className="hidden shrink-0 border-border text-muted-foreground sm:inline-flex">
                 {`Доба ${selectedDay.dayNumber}`}
@@ -191,7 +191,7 @@ export default function HourlyGridDialog({
         </header>
 
         <div className="min-w-0">
-          <div className="flex h-9 min-w-0 items-center justify-between gap-2 border-b border-border bg-card px-2">
+          <div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-2">
             <span className="text-sm font-semibold text-card-foreground">{'Погодинна карта'}</span>
             <span role="status" aria-live="polite" className="sr-only">{feedback?.message}</span>
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -204,9 +204,9 @@ export default function HourlyGridDialog({
             </span>
           </div>
           {conflict && (
-            <div role="status" aria-live="polite" className="flex min-h-9 min-w-0 items-center gap-2 border-b border-border bg-warning/10 px-3 py-1.5">
+            <div role="status" aria-live="polite" className="flex min-h-9 min-w-0 flex-wrap items-center gap-2 border-b border-border bg-warning/10 px-3 py-1.5">
               <TriangleAlert className="size-4 shrink-0 text-warning" />
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-warning">
+              <span className="min-w-0 flex-[1_1_12rem] wrap-anywhere text-xs font-medium text-foreground">
                 {`Запис змінено іншим користувачем (${conflict.key} ${conflict.hour}:00)`}
               </span>
               <Button size="sm" variant="outline" className="h-6 shrink-0 px-2 text-[11px]" onClick={() => onResolveConflict?.(false)}>
@@ -229,10 +229,10 @@ export default function HourlyGridDialog({
           {children}
         </div>
 
-        <footer className="flex min-h-11 min-w-0 items-center justify-between gap-2 border-t border-border bg-card px-3 pb-[env(safe-area-inset-bottom)]">
-          <div className="flex min-w-0 items-center gap-3">
+        <footer className="flex min-h-11 min-w-0 flex-wrap items-center pt-1 justify-between gap-2 border-t border-border bg-card px-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="shrink-0 text-xs text-muted-foreground">{`Заповнено ${filledHours}/24 год`}</span>
-            <span className={cn('truncate text-xs', saveStatusColor(saveStatus, isLocked))}>
+            <span className={cn('wrap-anywhere text-xs', saveStatusColor(saveStatus, isLocked))}>
               {isLocked ? 'Перегляд підписаної доби' : saveStatusLabel(saveStatus, isLocked)}
             </span>
           </div>

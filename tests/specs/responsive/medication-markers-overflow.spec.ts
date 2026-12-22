@@ -1,3 +1,5 @@
+import { openStubMedicationList } from '../../helpers/medication';
+import { revealPrescriptionDay } from '../../helpers/prescription-grid';
 import { test, expect } from '../../fixtures/index';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { testUser } from '../../helpers/test-users';
@@ -9,7 +11,6 @@ import { testUser } from '../../helpers/test-users';
 // cross-project interference.
 
 const API = 'http://localhost:8085/api';
-const PATIENT_ID = 1003;
 const ROW_PREFIX = 'E2E-Responsive-';
 
 async function login(request: APIRequestContext, login: string, password: string): Promise<string> {
@@ -17,22 +18,6 @@ async function login(request: APIRequestContext, login: string, password: string
   expect(res.ok()).toBeTruthy();
   const body = await res.json();
   return body.token as string;
-}
-
-async function openListId(request: APIRequestContext, token: string): Promise<string> {
-  const res = await request.get(`${API}/prescriptions`, {
-    params: { patientId: PATIENT_ID },
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(res.ok()).toBeTruthy();
-  const lists = (await res.json()) as { id: string; status: string }[];
-  const open = lists.find((l) => l.status !== 'Finished');
-  if (!open) throw new Error('patient 1003 must have an open prescription list');
-  return open.id;
-}
-
-function formatUa(iso: string): string {
-  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: 'short' });
 }
 
 function itemsGrid(page: Page) {
@@ -62,29 +47,9 @@ async function addedDateOf(request: APIRequestContext, token: string, listId: st
 // The items grid opens at the oldest dates; shift the 7-day window until the
 // target header renders.
 async function shiftHeaderIntoView(page: Page, isoDate: string): Promise<void> {
-  const header = itemsGrid(page).locator('thead tr').first().locator('th[colspan]', { hasText: formatUa(isoDate) });
-  const shiftRight = page.locator('button:has(.lucide-chevron-right)').first();
-  for (let i = 0; i < 30; i++) {
-    if (await header.isVisible({ timeout: 300 }).catch(() => false)) return;
-    if (await shiftRight.isDisabled().catch(() => true)) break;
-    await shiftRight.click();
-    await page.waitForTimeout(150);
-  }
-  await expect(header).toBeVisible({ timeout: 10_000 });
-}
-
-async function stableDocWidth(page: Page): Promise<{ doc: number; win: number }> {
-  // Layout can shift after async fonts/data settle — poll until two reads agree.
-  let prev = -1;
-  for (let i = 0; i < 20; i++) {
-    const cur: number = await page.evaluate(() => document.documentElement.scrollWidth);
-    if (cur === prev) break;
-    prev = cur;
-    await page.waitForTimeout(150);
-  }
-  const win: number = await page.evaluate(() => window.innerWidth);
-  const doc: number = await page.evaluate(() => document.documentElement.scrollWidth);
-  return { doc, win };
+  const header = itemsGrid(page).locator(`th[data-date="${isoDate}"]`);
+  await revealPrescriptionDay(page, header);
+  await expect(header).toHaveAttribute('data-added-day', 'true');
 }
 
 test.describe('Responsive — medication grid with added-day markers', () => {
@@ -94,10 +59,10 @@ test.describe('Responsive — medication grid with added-day markers', () => {
 
   test.beforeAll(async ({ request }) => {
     doctorToken = await login(request, testUser(1).login, testUser(1).password);
-    listId = await openListId(request, doctorToken);
+    listId = await openStubMedicationList(request, doctorToken);
     const res = await request.post(`${API}/prescriptions/${listId}/items`, {
       headers: { Authorization: `Bearer ${doctorToken}` },
-      data: { medicineName: `${ROW_PREFIX}${Date.now()}`, medicineMethod: 'IV', regime: 'test' },
+      data: { medicineName: `${ROW_PREFIX}${Date.now()}`, medicineMethod: 'Внутрішньовенний', regime: 'test' },
     });
     expect(res.status()).toBe(201);
     const body = await res.json();
@@ -129,7 +94,8 @@ test.describe('Responsive — medication grid with added-day markers', () => {
     await shiftHeaderIntoView(page, addedDate);
     await expect(page.locator('th[data-added-day="true"]')).not.toHaveCount(0);
 
-    const { doc, win } = await stableDocWidth(page);
-    expect(doc).toBeLessThanOrEqual(win + 1);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect.poll(() => page.evaluate(() =>
+      document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   });
 });

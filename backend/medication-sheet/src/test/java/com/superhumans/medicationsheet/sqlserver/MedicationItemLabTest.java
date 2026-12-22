@@ -97,8 +97,8 @@ class MedicationItemLabTest {
         var service = new PrescriptionItemService(items, days, parts, lists,
                 mock(AuditService.class), mock(DomainAuditEmitter.class));
         new TransactionTemplate(tx).executeWithoutResult(status -> {
-            service.addItem(listId, "Перший", null, null, null, 1L);
-            service.addItem(listId, "Другий", null, null, null, 1L);
+            service.addItem(listId, "Перший", null, "Пероральний", null, 1L);
+            service.addItem(listId, "Другий", null, "Пероральний", null, 1L);
         });
         MisService mis = mock(MisService.class);
         when(mis.getAllPatients()).thenReturn(List.of());
@@ -136,7 +136,7 @@ class MedicationItemLabTest {
         var em = org.springframework.orm.jpa.SharedEntityManagerCreator
                 .createSharedEntityManager(factory);
         new TransactionTemplate(tx).executeWithoutResult(status -> {
-            PrescriptionItem item = service.addItem(listId, "Тест", null, null, null, 7L);
+            PrescriptionItem item = service.addItem(listId, "Тест", null, "Пероральний", null, 7L);
             em.flush();
             em.clear();
             assertThat(service.getDays(item.getId())).hasSize(21);
@@ -149,7 +149,7 @@ class MedicationItemLabTest {
             assertThatThrownBy(() -> service.addDay(item.getId()))
                     .isInstanceOf(BusinessException.class);
 
-            PrescriptionItem second = service.addItem(listId, "Другий", null, null, null, 1L);
+            PrescriptionItem second = service.addItem(listId, "Другий", null, "Пероральний", null, 1L);
             assertThat(second.getSortOrder()).isEqualTo(1);
             em.flush();
             em.clear();
@@ -170,7 +170,7 @@ class MedicationItemLabTest {
             assertThatThrownBy(() -> service.removeDay(second.getId(), completedDay.getId(), 1L))
                     .isInstanceOf(BusinessException.class);
 
-            PrescriptionItem third = service.addItem(listId, "Третій", null, null, null, null);
+            PrescriptionItem third = service.addItem(listId, "Третій", null, "Пероральний", null, null);
             em.flush();
             em.clear();
             List<com.superhumans.medicationsheet.entity.PrescriptionItemDay> thirdDays =

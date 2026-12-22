@@ -46,6 +46,8 @@ import java.util.UUID;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class ProstheticsOrderService {
 
+    static final long LOWER_LIMB_REPAIR_TEMPLATE_ID = 346L;
+
     ProstheticsOrderRepository orderRepository;
     ProstheticsOrderMapper orderMapper;
     MisService misService;
@@ -104,6 +106,27 @@ public class ProstheticsOrderService {
     }
 
     /**
+     * Returns the lower-limb repair order documents MIS holds for the patient
+     * ({@code spiDocumentLowerRepProsthesCheck}, template 346), with live
+     * URLs only. Repair documents are selectable for viewing on setup step 2
+     * but do not provision a manufacturing order.
+     */
+    @Transactional(readOnly = true)
+    public List<DocumentMisDTO> getLowerLimbRepairDocumentsForPatient(String patientId) {
+        Long numericPatientId = parsePatientId(patientId);
+        List<DocumentMisDTO> documents = misService.getLowerLimbRepairDocuments(numericPatientId);
+        if (documents == null || documents.isEmpty()) {
+            return List.of();
+        }
+        return documents.stream()
+                .filter(d -> d.getPatientId() == null || numericPatientId.equals(d.getPatientId()))
+                .filter(d -> Long.valueOf(LOWER_LIMB_REPAIR_TEMPLATE_ID).equals(d.getDocumentTemplateId()))
+                .filter(d -> d.getDocumentUrl() != null && !d.getDocumentUrl().isBlank())
+                .filter(d -> documentUrlAvailability.isAvailable(d.getDocumentUrl()))
+                .toList();
+    }
+
+    /**
      * Provisions the local order for an MIS limb-prosthesis document
      * (setup step 2 → execution chain). Find-or-create by the deterministic
      * number {@code MIS-{patientId}-{documentId}}: picking the same MIS
@@ -125,6 +148,7 @@ public class ProstheticsOrderService {
         List<DocumentMisDTO> documents = misService.getPatientDocuments(numericPatientId);
         DocumentMisDTO match = documents == null ? null : documents.stream()
                 .filter(d -> request.getDocumentId().equals(d.getDocumentId()))
+                .filter(d -> d.getPatientId() == null || numericPatientId.equals(d.getPatientId()))
                 .filter(d -> d.getDocumentTemplateId() != null
                         && ProstheticsEligibilityService.ELIGIBLE_DOCUMENT_TEMPLATE_IDS
                                 .contains(d.getDocumentTemplateId()))
@@ -140,13 +164,20 @@ public class ProstheticsOrderService {
                     + request.getPatientId());
         }
         String orderNumber = "MIS-" + request.getPatientId() + "-" + request.getDocumentId();
+        String misNumber = displayNumber(match);
         lockProvisionCreate(request.getPatientId(), orderNumber);
         UUID rootId = UUID.randomUUID();
         try (var ignored = auditEmitter.beginOperation(rootId)) {
             ProstheticsOrderResponse response = orderRepository.findByOrderNumber(orderNumber)
-                    .map(orderMapper::toResponse)
+                    .map(existing -> {
+                        if (misNumber != null) {
+                            existing.setMisOrderNumber(misNumber);
+                        }
+                        return orderMapper.toResponse(existing);
+                    })
                     .orElseGet(() -> orderMapper.toResponse(orderRepository.save(ProstheticsOrder.builder()
                             .orderNumber(orderNumber)
+                            .misOrderNumber(misNumber)
                             .patient(ensureLocalPatient(request.getPatientId(), numericPatientId, match))
                             .productType(match.getDocumentTemplateId() == 120L
                                     ? ProductType.UPPER_LIMB : ProductType.LOWER_LIMB)
@@ -271,6 +302,40 @@ public class ProstheticsOrderService {
                 .documentTemplateName(match.getDocumentTemplateName())
                 .documentUrl(match.getDocumentUrl())
                 .build();
+    }
+
+    public record RepairDocument(Long documentId, String orderNumber,
+                                 java.time.LocalDateTime orderDate, String documentUrl) {}
+
+    @Transactional
+    public List<RepairDocument> lowerLimbRepairs(UUID id) {
+        ProstheticsOrder order = orderRepository.findById(id)
+                .filter(o -> o.getProductType() == ProductType.LOWER_LIMB && o.getPatient() != null)
+                .orElseThrow(() -> new NotFoundException("Замовлення на протез нижніх кінцівок не знайдено"));
+        Long patientId = parsePatientIdAsLong(order.getPatient().getId());
+        return misService.getLowerLimbRepairDocuments(patientId).stream()
+                .filter(d -> patientId.equals(d.getPatientId()) && Long.valueOf(346).equals(d.getDocumentTemplateId()))
+                .filter(d -> d.getDocumentUrl() != null && d.getDocumentUrl().matches("(?i)https?://\\S+"))
+                .map(d -> new RepairDocument(d.getDocumentId(), d.getOrderNumber(),
+                        d.getOrderDate() != null ? d.getOrderDate() : d.getDocumentCreationDate(), d.getDocumentUrl()))
+                .toList();
+    }
+
+    private static String displayNumber(DocumentMisDTO document) {
+        String value = document.getOrderNumber();
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        value = value.strip();
+        if (value.matches("[?][?]-[0-9]{2}-[0-9]+-[0-9]+")) {
+            if (Long.valueOf(120).equals(document.getDocumentTemplateId())) {
+                return "ПВ" + value.substring(2);
+            }
+            if (Long.valueOf(121).equals(document.getDocumentTemplateId())) {
+                return "ПН" + value.substring(2);
+            }
+        }
+        return value;
     }
 
     private ProstheticsOrder load(UUID id) {

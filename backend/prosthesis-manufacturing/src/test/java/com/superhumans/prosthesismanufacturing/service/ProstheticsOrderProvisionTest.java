@@ -59,6 +59,7 @@ class ProstheticsOrderProvisionTest {
     private static DocumentMisDTO misDoc(long documentId, long templateId, String url) {
         return DocumentMisDTO.builder()
                 .documentId(documentId)
+                .orderNumber("??-26-13373-275")
                 .documentTemplateId(templateId)
                 .documentTemplateName(templateId == 121L
                         ? "Замовлення на протези нижніх кінцівок"
@@ -113,6 +114,7 @@ class ProstheticsOrderProvisionTest {
         ArgumentCaptor<ProstheticsOrder> orderCap =
                 ArgumentCaptor.forClass(ProstheticsOrder.class);
         verify(orderRepository).save(orderCap.capture());
+        assertThat(orderCap.getValue().displayOrderNumber()).isEqualTo("ПН-26-13373-275");
         assertThat(orderCap.getValue().getProductType()).isEqualTo(ProductType.LOWER_LIMB);
         assertThat(orderCap.getValue().getProductCode()).isEqualTo("06 24 09");
         assertThat(orderCap.getValue().getStatus()).isEqualTo(OrderStatus.NEW);
@@ -136,6 +138,7 @@ class ProstheticsOrderProvisionTest {
         ArgumentCaptor<ProstheticsOrder> orderCap =
                 ArgumentCaptor.forClass(ProstheticsOrder.class);
         verify(orderRepository).save(orderCap.capture());
+        assertThat(orderCap.getValue().displayOrderNumber()).isEqualTo("ПВ-26-13373-275");
         assertThat(orderCap.getValue().getProductType()).isEqualTo(ProductType.UPPER_LIMB);
         verify(patientRepository, never()).save(any());
     }

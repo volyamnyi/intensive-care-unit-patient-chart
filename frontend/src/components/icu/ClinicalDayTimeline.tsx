@@ -90,7 +90,7 @@ export default function ClinicalDayTimeline({ days, selectedDayId, onSelectDay }
             <span className="mt-0.5 block text-xs text-muted-foreground font-mulish">
               {new Date(day.startDateTime).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })}
             </span>
-            <span className={cn('mt-0.5 block text-[9px] font-semibold', getStatusTextColor(day.status))}>
+            <span className={cn('mt-0.5 block text-[11px] font-semibold', getStatusTextColor(day.status))}>
               {getStatusLabel(day.status)}
             </span>
           </div>

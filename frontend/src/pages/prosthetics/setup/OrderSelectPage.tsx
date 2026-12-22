@@ -1,3 +1,4 @@
+import { documentNumber } from '@/prosthetics/orderNumber';
 import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
@@ -12,6 +13,7 @@ import { prostheticsOrderApi, prostheticsPatientApi } from '@/api/prosthetics';
 import { getErrorMessage } from '@/utils/errorMessage';
 import type { MisOrderDocument, ProstheticsCandidateDocument } from '@/prosthetics/types';
 import { SetupSteps } from '@/components/prosthetics/SetupSteps';
+import { isLowerLimbRepairDocument } from '@/prosthetics/lowerLimbRepair';
 
 function formatDocDate(raw: string | undefined): string {
   if (!raw) return '—';
@@ -52,6 +54,7 @@ function MisOrderDocumentRow({
   const productName = doc.productName?.trim() ?? '';
   const product = productCode || productName || '—';
   const productHint = productCode && productName && productName !== productCode ? productName : undefined;
+  const orderNumber = documentNumber(doc);
   const date = formatDocDate(doc.documentCreationDate ?? doc.orderDate);
   const actionLabel = provisioning ? 'Підготовка…' : selected ? 'Обрано' : 'Обрати';
 
@@ -65,6 +68,7 @@ function MisOrderDocumentRow({
         className="block whitespace-normal p-0 text-left font-medium [overflow-wrap:anywhere] lg:table-cell lg:p-2"
       >
         <span id={titleId}>{title}</span>
+        {orderNumber && <span className="block text-sm text-muted-foreground">{orderNumber}</span>}
       </TableCell>
       <TableCell
         role="cell"
@@ -116,8 +120,10 @@ export default function OrderSelectPage() {
   const [documentsUnknown, setDocumentsUnknown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [misDocs, setMisDocs] = useState<MisOrderDocument[]>([]);
+  const [repairDocs, setRepairDocs] = useState<MisOrderDocument[]>([]);
   const [misLoading, setMisLoading] = useState(false);
   const [misError, setMisError] = useState<string | null>(null);
+  const [repairError, setRepairError] = useState<string | null>(null);
   const [provisioningUrl, setProvisioningUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -149,15 +155,24 @@ export default function OrderSelectPage() {
     const fetchMisDocs = async () => {
       setMisLoading(true);
       setMisError(null);
-      try {
-        const res = await prostheticsOrderApi.listMisDocuments(draft.patientId!);
-        setMisDocs(res.data);
-      } catch {
+      setRepairError(null);
+      const [prosthesisResult, repairResult] = await Promise.allSettled([
+        prostheticsOrderApi.listMisDocuments(draft.patientId!),
+        prostheticsOrderApi.listLowerLimbRepairDocuments(draft.patientId!),
+      ]);
+      if (prosthesisResult.status === 'fulfilled') {
+        setMisDocs(prosthesisResult.value.data);
+      } else {
         setMisError('Не вдалося завантажити замовлення MIS');
         setMisDocs([]);
-      } finally {
-        setMisLoading(false);
       }
+      if (repairResult.status === 'fulfilled') {
+        setRepairDocs(repairResult.value.data);
+      } else {
+        setRepairError('Не вдалося завантажити замовлення на ремонт MIS');
+        setRepairDocs([]);
+      }
+      setMisLoading(false);
     };
     fetchDocuments();
     fetchMisDocs();
@@ -168,8 +183,20 @@ export default function OrderSelectPage() {
   // local rows.
   const handleSelectMisDoc = async (doc: MisOrderDocument) => {
     if (!doc.documentUrl || doc.documentId == null || provisioningUrl) return;
-    setProvisioningUrl(doc.documentUrl);
     setError(null);
+    if (isLowerLimbRepairDocument(doc)) {
+      // Repair orders are view-only: no local manufacturing order is provisioned.
+      setDraftField('orderId', null);
+      setDraftField('templateId', null);
+      setDraftField('instanceId', null);
+      setDraftField('misDocumentUrl', doc.documentUrl);
+      setDraftField('misDocumentId', String(doc.documentId));
+      setDraftField('misDocumentTemplateName', doc.documentTemplateName ?? null);
+      setDraftField('misDocumentTemplateId', String(doc.documentTemplateId));
+      navigate('/prosthetics/new/review-order');
+      return;
+    }
+    setProvisioningUrl(doc.documentUrl);
     try {
       const res = await prostheticsOrderApi.provisionFromMis({
         patientId: draft.patientId!,
@@ -180,6 +207,7 @@ export default function OrderSelectPage() {
       setDraftField('misDocumentUrl', doc.documentUrl);
       setDraftField('misDocumentId', String(doc.documentId));
       setDraftField('misDocumentTemplateName', doc.documentTemplateName ?? null);
+      setDraftField('misDocumentTemplateId', String(doc.documentTemplateId ?? ''));
       navigate('/prosthetics/new/review-order');
     } catch (err: unknown) {
       setError(getErrorMessage(err, 'Не вдалося підготувати замовлення'));
@@ -187,6 +215,8 @@ export default function OrderSelectPage() {
       setProvisioningUrl(null);
     }
   };
+
+  const allMisDocs = [...misDocs, ...repairDocs];
 
   return (
     <div className="mx-auto max-w-page-narrow py-8 lg:max-w-page">
@@ -247,41 +277,54 @@ export default function OrderSelectPage() {
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
             </div>
-          ) : misError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Помилка</AlertTitle>
-              <AlertDescription>{misError}</AlertDescription>
-            </Alert>
-          ) : misDocs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Замовлень на протези в MIS не знайдено.</p>
           ) : (
-            <Table
-              role="table"
-              aria-label="Замовлення MIS"
-              data-testid="mis-order-documents"
-              className="block w-full lg:table lg:table-fixed"
-            >
-              <TableHeader role="rowgroup" className="hidden lg:table-header-group">
-                <TableRow role="row">
-                  <TableHead role="columnheader" className="w-[34%]">Документ</TableHead>
-                  <TableHead role="columnheader" className="w-[14%]">Дата</TableHead>
-                  <TableHead role="columnheader" className="w-[32%]">Виріб</TableHead>
-                  <TableHead role="columnheader" className="w-[20%] text-right">Дія</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody role="rowgroup" className="block lg:table-row-group">
-                {misDocs.map((doc) => (
-                  <MisOrderDocumentRow
-                    key={`${doc.documentTemplateId}-${doc.documentId}-${doc.documentUrl}`}
-                    doc={doc}
-                    selected={draft.misDocumentUrl === doc.documentUrl}
-                    disabled={!doc.documentUrl || doc.documentId == null || provisioningUrl != null}
-                    provisioning={provisioningUrl === doc.documentUrl}
-                    onSelect={(selectedDoc) => void handleSelectMisDoc(selectedDoc)}
-                  />
-                ))}
-              </TableBody>
-            </Table>
+            <div className="space-y-3">
+              {misError && (
+                <Alert variant="destructive">
+                  <AlertTitle>Помилка</AlertTitle>
+                  <AlertDescription>{misError}</AlertDescription>
+                </Alert>
+              )}
+              {repairError && (
+                <Alert variant="destructive">
+                  <AlertTitle>Помилка</AlertTitle>
+                  <AlertDescription>{repairError}</AlertDescription>
+                </Alert>
+              )}
+              {allMisDocs.length === 0 ? (
+                !misError && !repairError && (
+                  <p className="text-sm text-muted-foreground">Замовлень на протези в MIS не знайдено.</p>
+                )
+              ) : (
+                <Table
+                  role="table"
+                  aria-label="Замовлення MIS"
+                  data-testid="mis-order-documents"
+                  className="block w-full lg:table lg:table-fixed"
+                >
+                  <TableHeader role="rowgroup" className="hidden lg:table-header-group">
+                    <TableRow role="row">
+                      <TableHead role="columnheader" className="w-[34%]">Документ</TableHead>
+                      <TableHead role="columnheader" className="w-[14%]">Дата</TableHead>
+                      <TableHead role="columnheader" className="w-[32%]">Виріб</TableHead>
+                      <TableHead role="columnheader" className="w-[20%] text-right">Дія</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody role="rowgroup" className="block lg:table-row-group">
+                    {allMisDocs.map((doc) => (
+                      <MisOrderDocumentRow
+                        key={`${doc.documentTemplateId}-${doc.documentId}-${doc.documentUrl}`}
+                        doc={doc}
+                        selected={draft.misDocumentUrl === doc.documentUrl}
+                        disabled={!doc.documentUrl || doc.documentId == null || provisioningUrl != null}
+                        provisioning={provisioningUrl === doc.documentUrl}
+                        onSelect={(selectedDoc) => void handleSelectMisDoc(selectedDoc)}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>

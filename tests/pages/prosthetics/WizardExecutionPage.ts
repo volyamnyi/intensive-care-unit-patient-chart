@@ -90,7 +90,7 @@ export class WizardExecutionPage {
     // Pause Dialog
     this.pauseDialog = page.getByRole('dialog');
     this.pauseReasonOperative = page.getByLabel(/Оперативне втручання/).first();
-    this.pauseReasonVlc = page.getByLabel(/Проходження ВЛК/).first();
+    this.pauseReasonVlc = page.getByLabel(/Проходження (пацієнтом )?ВЛК/).first();
     this.pauseReasonAbroad = page.getByLabel(/Поїхав за кордон/).first();
     this.pauseReasonReamp = page.getByLabel(/Реампутація/).first();
     this.confirmPauseButton = page.getByRole('button', { name: /Призупинити|Підтвердити/ });

@@ -123,6 +123,7 @@ describe('PatientPoolSection', () => {
     );
     await openSection();
     expect(await screen.findByText('Пацієнт 11')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Всі пацієнти' })).toHaveTextContent('Пацієнт 11');
 
     // 'Усі' sends no status key (axios omits undefined).
     expect(mockedPool).toHaveBeenCalledWith(

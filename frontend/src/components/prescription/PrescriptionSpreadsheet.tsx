@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { PrescriptionDayPart, PrescriptionInteractionsResponse, PairInteractionWarning as PairInteraction } from '../../types/medication';
 import type { GridItem } from './PrescriptionGrid';
-import { gridDateMeta, shouldMarkAddedCell } from './prescriptionDateMeta';
+import { gridDateMeta, shouldMarkAddedCell, formatDay as formatDate, plusDays, MAX_PRESCRIPTION_DAYS } from './prescriptionDateMeta';
+import ExtendDayPopover from './ExtendDayPopover';
 import { INTERACTION_SEVERITY, SEVERITY_LABELS, SEVERITY_ORDER } from './interactionSeverity';
 import { formatActualTime } from '@/lib/actualTime';
 import { cn } from '@/lib/utils';
@@ -29,11 +30,6 @@ const PERIOD_FULL: Record<string, string> = {
   morning: 'Ранок', day: 'День', evening: 'Вечір', night: 'Ніч',
 };
 
-function formatDate(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString('uk-UA', { day: '2-digit', month: 'short' });
-}
-
 // Inclusive day list of an overlap period (capped for safety, ISO dates).
 function rangeDays(start: string, end: string): string[] {
   const out: string[] = [];
@@ -41,13 +37,13 @@ function rangeDays(start: string, end: string): string[] {
   const endD = new Date(end);
   for (let i = 0; i < 62 && d <= endD; i++) {
     out.push(d.toISOString().slice(0, 10));
-    d.setDate(d.getDate() + 1);
+    d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
 }
 
 function cellBg(part: PrescriptionDayPart | undefined) {
-  if (!part) return '#fff';
+  if (!part) return 'var(--color-muted)';
   if (part.isCompletedFinished) return '#C8E6C9';
   if (part.isCompleted) return '#C8E6C9';
   if (part.isPlannedFinished) return '#E1BEE7';
@@ -82,13 +78,13 @@ function itemMinDayDate(item: GridItem): string | undefined {
 // «−» removes the LAST non-deleted day of the row: the dayId behind the
 // maximum dayDate among the item's cells. Computed from domain data at click
 // time (never a hardcoded index); ties resolve to the first-seen dayId.
-function lastDayIdOf(item: GridItem): string | undefined {
+function lastDayOf(item: GridItem) {
   let best: { dayDate: string; dayId: string } | undefined;
   item.cells.forEach((dp) => {
     if (!dp.dayDate || !dp.dayId) return;
     if (!best || dp.dayDate > best.dayDate) best = { dayDate: dp.dayDate, dayId: dp.dayId };
   });
-  return best?.dayId;
+  return best;
 }
 
 function dayCountOf(item: GridItem): number {
@@ -149,13 +145,13 @@ function PrescriptionCell({
     <td
       key={`${date}-${period}`}
       ref={tdRef}
-      className={markedAdded ? 'bg-muted' : undefined}
       data-added-day={markedAdded ? 'true' : undefined}
       data-interaction-warn={isWarnedCell ? 'true' : undefined}
       data-interaction-severity={warnColor ? (warnSeverity ?? undefined) : undefined}
       style={{
         width: 68, height: 32, cursor: bg === '#fff' || !dp ? 'default' : 'pointer',
-        backgroundColor: markedAdded ? undefined : bg, textAlign: 'center', verticalAlign: 'middle',
+        backgroundColor: bg, textAlign: 'center', verticalAlign: 'middle',
+        boxShadow: markedAdded ? 'inset 0 3px var(--color-primary)' : undefined,
         position: 'relative',
         border: warnColor ? `2px solid ${warnColor}` : '1px solid var(--color-border)',
         ...(warnColor ? { borderRightColor: warnColor, borderBottomColor: warnColor, borderLeftColor: warnColor, borderTopColor: warnColor } : null),
@@ -256,7 +252,9 @@ export interface PrescriptionSpreadsheetProps {
   loading?: boolean;
   onShiftLeft: () => void;
   onShiftRight: () => void;
-  onAddDay?: (itemId: string) => Promise<void> | void;
+  onAddDay?: (itemId: string, count: number, end: string) => Promise<void> | void;
+  extending?: boolean;
+  revealDate?: string;
   onRemoveDay?: (itemId: string, dayId: string) => Promise<void> | void;
   onPlan: (dayPartId: string, dose: string) => Promise<void>;
   onCancelMedication: (dayPartId: string) => Promise<void>;
@@ -273,13 +271,21 @@ export interface PrescriptionSpreadsheetProps {
 }
 
 export default function PrescriptionSpreadsheet({
-  canEdit, isDoctor, isNurse, gridItems, visibleDates, allDates, viewStart, daysToShow,
+  canEdit, isDoctor, isNurse, gridItems, visibleDates, allDates, viewStart, daysToShow, extending, revealDate,
   loading, onShiftLeft, onShiftRight, onAddDay, onRemoveDay, onPlan, onCancelMedication, onRestoreToPlanned, onCancelAssignment, onOpenExecute, onOpenDeleteConfirm,
   interactions, canCorrectActualTime, onOpenActualTimeCorrection,
 }: PrescriptionSpreadsheetProps) {
   const [editingCell, setEditingCell] = useState<string | null>(null);
   const [editingDose, setEditingDose] = useState('');
   const [dayMenu, setDayMenu] = useState<DayContextMenuState | null>(null);
+  const scrollArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const area = scrollArea.current;
+    if (!area || !revealDate) return;
+    const header = area.querySelector<HTMLElement>(`th[data-date="${revealDate}"]`);
+    const anchor = area.querySelector<HTMLElement>('th.sticky');
+    if (header && anchor) area.scrollLeft = Math.max(0, header.offsetLeft - anchor.offsetWidth);
+  }, [revealDate]);
 
   const startEdit = (dp: PrescriptionDayPart) => {
     if (!canEdit || !isDoctor) return;
@@ -443,7 +449,7 @@ export default function PrescriptionSpreadsheet({
   return (
     <>
       <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-1.5 flex items-center gap-2 flex-wrap">
-        <Button variant="ghost" size="icon-xs" onClick={onShiftLeft} disabled={viewStart === 0}>
+        <Button variant="ghost" size="icon-xs" aria-label="Попередні дні призначень" onClick={onShiftLeft} disabled={viewStart === 0}>
           <ChevronLeft className="size-3" />
         </Button>
         <p className="font-semibold text-sm min-w-[120px] text-center">
@@ -451,7 +457,7 @@ export default function PrescriptionSpreadsheet({
             ? `${formatDate(visibleDates[0])} — ${formatDate(visibleDates[visibleDates.length - 1])}`
             : 'Немає даних'}
         </p>
-        <Button variant="ghost" size="icon-xs" onClick={onShiftRight} disabled={viewStart + daysToShow >= allDates.length}>
+        <Button variant="ghost" size="icon-xs" aria-label="Наступні дні призначень" onClick={onShiftRight} disabled={viewStart + daysToShow >= allDates.length}>
           <ChevronRight className="size-3" />
         </Button>
         <div className="flex-1" />
@@ -467,8 +473,12 @@ export default function PrescriptionSpreadsheet({
             </div>
           ))}
           <div className="flex items-center gap-0.5">
-            <div className="size-3.5 rounded-sm bg-muted" style={{ border: '1px solid #ccc' }} title="Дні, додані кнопкою «+» понад базовий 21-денний курс" />
+            <div className="size-3.5 border-t-[3px] border-primary" title="Дні понад базовий 21-денний курс" />
             <span className="text-[10px]">Доданий день</span>
+          </div>
+          <div className="flex items-center gap-0.5">
+            <div className="size-3.5 rounded-sm bg-muted" style={{ border: '1px solid #ccc' }} />
+            <span className="text-[10px]">День відсутній у призначенні</span>
           </div>
           <div className="flex items-center gap-0.5">
             <div className="h-3.5 w-1 rounded-sm" style={{ backgroundColor: '#94a3b8' }} title="Межа пропущеного (видаленого) дня" />
@@ -488,7 +498,7 @@ export default function PrescriptionSpreadsheet({
           </p>
         </div>
       ) : (
-        <div className="relative rounded-xl border border-border bg-card text-card-foreground shadow-sm overflow-auto [scrollbar-gutter:stable]">
+        <div ref={scrollArea} className="clinical-grid relative rounded-xl border border-border bg-card text-card-foreground shadow-sm overflow-auto [scrollbar-gutter:stable]">
           {/* Tablet scroll affordance: right-edge gradient fade */}
           <div aria-hidden className="pointer-events-none sticky right-0 top-0 z-[5] float-right h-full w-8 bg-gradient-to-l from-border/40 to-transparent" />
           <table className="w-full border-collapse md:table-fixed" style={{ minWidth: 200 + visibleDates.length * 300 }}>
@@ -496,7 +506,7 @@ export default function PrescriptionSpreadsheet({
               <tr>
                 <th
                   className="sticky left-0 bg-card z-20 min-w-[180px] lg:min-w-[220px] p-1.5 md:p-1 border border-border text-left shadow-[2px_0_4px_rgba(0,0,0,0.05)]"
-                  style={{ borderRightWidth: 2, borderRightColor: '#94a3b8' }}
+                  style={{ width: 220, borderRightWidth: 2, borderRightColor: '#94a3b8' }}
                 >
                   <span className="text-[10px] font-bold">Препарат / Метод</span>
                 </th>
@@ -509,6 +519,7 @@ export default function PrescriptionSpreadsheet({
                       colSpan={4}
                       className={`p-1 border border-border text-center ${addedNames ? 'bg-accent' : 'bg-muted'}`}
                       data-added-day={addedNames ? 'true' : undefined}
+                      data-date={date}
                       data-removed-gap={gapAfter ? 'true' : undefined}
                       title={
                         addedNames
@@ -530,7 +541,6 @@ export default function PrescriptionSpreadsheet({
                     </th>
                   );
                 })}
-                {canEdit && isDoctor && <th className="w-16 border border-border" />}
               </tr>
               <tr>
                 <th
@@ -555,12 +565,6 @@ export default function PrescriptionSpreadsheet({
                     );
                   })
                 )}
-                {canEdit && isDoctor && (
-                  <th
-                    className="border border-border"
-                    style={{ borderBottomWidth: 2, borderBottomColor: '#94a3b8' }}
-                  />
-                )}
               </tr>
             </thead>
             <tbody>
@@ -573,6 +577,19 @@ export default function PrescriptionSpreadsheet({
                 // `medicinePackageName`; no state, no JS animation, no re-mount,
                 // no per-cell change; stable key keeps CSS animation untouched.
                 const bloodComponent = isBloodComponentMedicine(item);
+                const last = lastDayOf(item);
+                const count = dayCountOf(item);
+                const remaining = MAX_PRESCRIPTION_DAYS - count;
+                const next = last && plusDays(last.dayDate, 1);
+                const editable = canEdit && isDoctor;
+                const addButton = editable && last && next && remaining > 0 && (
+                  <Button variant="outline" size="sm" aria-label="Додати день"
+                    title={`Додати ${formatDate(next)} · ${item.medicineName}`}
+                    disabled={!onAddDay || extending}
+                    onClick={() => onAddDay?.(item.id, 1, last.dayDate)}>
+                    <Plus className="size-3" />{formatDate(next)}
+                  </Button>
+                );
                 return (
                 <tr
                   key={item.id}
@@ -606,23 +623,51 @@ export default function PrescriptionSpreadsheet({
                           {ItemIcon && <ItemIcon aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />}
                           {item.medicineName}
                         </p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {item.medicineMethod || ''}{item.regime ? ` • ${item.regime}` : ''}
-                        </p>
+                        {item.medicineMethod?.trim() ? (
+                          <p className="text-xs font-semibold [overflow-wrap:anywhere]">
+                            <span className="font-normal text-muted-foreground">Спосіб введення </span>
+                            {item.medicineMethod}
+                          </p>
+                        ) : (
+                          <p className="text-xs font-semibold text-destructive">Спосіб введення не вказано</p>
+                        )}
+                        {item.regime && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{item.regime}</p>}
                         {itemSev && sevDef && (
                           <Badge className={sevDef.badgeClass}>{sevDef.label}</Badge>
                         )}
                       </div>
                     </div>
+                    {editable && last && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1">
+                        <span className="text-xs">До {formatDate(last.dayDate)} · {count}/{MAX_PRESCRIPTION_DAYS}</span>
+                        <Button variant="ghost" size="icon-xs" aria-label="Видалити день"
+                          title={`Видалити ${formatDate(last.dayDate)}`}
+                          disabled={!onRemoveDay || count <= 1 || extending}
+                          onClick={() => onRemoveDay?.(item.id, last.dayId)}>
+                          <Minus className="size-3" />
+                        </Button>
+                        <div className="flex w-full flex-wrap gap-1">
+                          {next && !visibleDates.includes(next) && addButton}
+                          {remaining > 0 && (
+                            <ExtendDayPopover key={last.dayDate} medicine={item.medicineName}
+                              end={last.dayDate} remaining={remaining} disabled={!onAddDay || !!extending}
+                              onExtend={n => onAddDay?.(item.id, n, last.dayDate)} />
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </td>
 
-{visibleDates.map((date, dateIdx) =>
-                    PERIODS.map(period => {
+                  {visibleDates.map((date, dateIdx) =>
+                    date === next && addButton ? (
+                      <td key={date} colSpan={4} className="border border-border bg-muted text-center"
+                        style={{ borderRight: '2px solid #94a3b8' }}>
+                        {addButton}
+                      </td>
+                    ) : PERIODS.map(period => {
                       const dp = item.cells.get(dayPartKey(date, period));
                       const label = cellLabel(dp);
                       const isEditing = editingCell === (dp?.id);
-                      // Inactive (white) cells of added days get the muted marker;
-                      // status colors always win.
                       const markedAdded = shouldMarkAddedCell(dateMeta.perItem.get(item.id), date, dp);
                       const isWarnedCell = !!(
                         dp && dp.isPlanned && !dp.isPlannedFinished && !dp.isCompleted && !dp.isCompletedFinished
@@ -671,35 +716,6 @@ export default function PrescriptionSpreadsheet({
                     })
                   )}
 
-                  {canEdit && isDoctor && (
-                    <td className="w-16 text-center border border-border">
-                      <div className="flex items-center justify-center">
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label="Додати день"
-                          title="Додати день"
-                          disabled={!onAddDay}
-                          onClick={() => onAddDay?.(item.id)}
-                        >
-                          <Plus className="size-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label="Видалити день"
-                          title="Видалити день"
-                          disabled={!onRemoveDay || dayCountOf(item) <= 1 || !lastDayIdOf(item)}
-                          onClick={() => {
-                            const dayId = lastDayIdOf(item);
-                            if (dayId) onRemoveDay?.(item.id, dayId);
-                          }}
-                        >
-                          <Minus className="size-3" />
-                        </Button>
-                      </div>
-                    </td>
-                  )}
                 </tr>
                 );
               })}

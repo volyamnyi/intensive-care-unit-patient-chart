@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **245**
+Endpoint count (code): **248**
 
 ## URL rules (first match wins)
 
@@ -63,9 +63,9 @@ Endpoint count (code): **245**
 | Module | Java sources | Endpoints |
 |---|---|---|
 | `common` | 212 | 45 |
-| `icu-chart` | 88 | 54 |
-| `medication-sheet` | 76 | 32 |
-| `prosthesis-manufacturing` | 120 | 52 |
+| `icu-chart` | 89 | 54 |
+| `medication-sheet` | 77 | 33 |
+| `prosthesis-manufacturing` | 120 | 54 |
 | `shift-handover` | 55 | 62 |
 
 ## Endpoint matrix
@@ -249,6 +249,7 @@ Endpoint count (code): **245**
 | `medication-sheet` | `PrescriptionController` | POST | `/api/prescriptions/{id}/pdf/file` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
 | `medication-sheet` | `PrescriptionController` | GET | `/api/prescriptions/{id}/pdf/info` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
 | `medication-sheet` | `PrescriptionController` | POST | `/api/prescriptions/{id}/pdf/pages/{pageIndex}` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
+| `medication-sheet` | `PrescriptionController` | GET | `/api/prescriptions/{listId}/antibiotics` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW') and @permissionService.has('MODULE_MEDICATION_ACCESS')` | - |
 | `medication-sheet` | `DrugInteractionController` | GET | `/api/prescriptions/{listId}/interactions` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
 | `medication-sheet` | `PrescriptionController` | GET | `/api/prescriptions/{listId}/items` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
 | `medication-sheet` | `PrescriptionController` | POST | `/api/prescriptions/{listId}/items` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_CREATE')` | - |
@@ -287,8 +288,10 @@ Endpoint count (code): **245**
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders/documents` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | POST | `/api/prosthesis-manufacturing/orders/provision` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PROSTHETICS_ORDER_MANAGE')` | - |
+| `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders/repair-documents` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders/{id}/document-url` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
+| `prosthesis-manufacturing` | `ProstheticsOrderController` | GET | `/api/prosthesis-manufacturing/orders/{id}/lower-limb-repairs` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsPatientController` | GET | `/api/prosthesis-manufacturing/patients` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsPatientController` | GET | `/api/prosthesis-manufacturing/patients/candidates` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
 | `prosthesis-manufacturing` | `ProstheticsPatientController` | GET | `/api/prosthesis-manufacturing/patients/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('PROSTHETICS_DASHBOARD','MODULE_PROSTHETICS_ACCESS')` | - |
@@ -320,4 +323,4 @@ Endpoint count (code): **245**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **245** (with an ownership check: **41**).
+Endpoints: **248** (with an ownership check: **41**).

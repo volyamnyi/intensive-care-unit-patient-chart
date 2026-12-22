@@ -132,9 +132,14 @@ class MedicationConcurrencyLabTest {
         MisService mis = mock(MisService.class);
         when(mis.getPatient(anyLong())).thenReturn(Optional.empty());
         var lock = new SqlServerPatientListLock(factory);
-        var service = new PrescriptionListService(lists, mock(DomainAuditEmitter.class), mis, lock);
         CountDownLatch lockHeld = new CountDownLatch(1);
         CountDownLatch secondStarted = new CountDownLatch(1);
+        CountDownLatch secondAcquired = new CountDownLatch(1);
+        var service = new PrescriptionListService(lists, mock(DomainAuditEmitter.class), mis, patientId -> {
+            secondStarted.countDown();
+            lock.lock(patientId);
+            secondAcquired.countDown();
+        });
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<?> first = pool.submit(() -> new TransactionTemplate(tx).executeWithoutResult(status -> {
@@ -143,12 +148,10 @@ class MedicationConcurrencyLabTest {
                         .patientId(PATIENT).status("Saved").build());
                 lockHeld.countDown();
                 await(secondStarted);
-                // Give the second transaction time to reach the key-range lock.
-                sleep();
+                assertBlocked(secondAcquired);
             }));
             assertThat(lockHeld.await(10, TimeUnit.SECONDS)).isTrue();
             Future<String> second = pool.submit(() -> {
-                secondStarted.countDown();
                 return new TransactionTemplate(tx).execute(status -> {
                     try {
                         service.create(PATIENT);
@@ -160,6 +163,7 @@ class MedicationConcurrencyLabTest {
             });
             first.get(15, TimeUnit.SECONDS);
             assertThat(second.get(15, TimeUnit.SECONDS)).isEqualTo("rejected");
+            assertThat(secondAcquired.getCount()).isZero();
             Integer active = new JdbcTemplate(source).queryForObject("""
                     SELECT COUNT(*) FROM llp.prescription_lists
                     WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)
@@ -182,9 +186,11 @@ class MedicationConcurrencyLabTest {
         }
     }
 
-    private static void sleep() {
+    private static void assertBlocked(CountDownLatch acquired) {
         try {
-            Thread.sleep(250);
+            assertThat(acquired.await(250, TimeUnit.MILLISECONDS))
+                    .as("second transaction acquired the patient lock before the first committed")
+                    .isFalse();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);

@@ -2,6 +2,7 @@ package com.superhumans.prosthesismanufacturing.dto;
 
 import com.superhumans.prosthesismanufacturing.entity.PauseCategory;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,4 +20,11 @@ import lombok.experimental.FieldDefaults;
 public class PauseRequest {
     @NotNull
     PauseCategory category;
+
+    @Size(max = 1000)
+    String note;
+
+    public PauseRequest(PauseCategory category) {
+        this(category, null);
+    }
 }

@@ -1,3 +1,4 @@
+import { openStubMedicationList } from '../../helpers/medication';
 import { test, expect } from '../../fixtures/index';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { testUser } from '../../helpers/test-users';
@@ -5,11 +6,10 @@ import { testUser } from '../../helpers/test-users';
 // E2E for the row-level «−» («Видалити день») button (issue #224, phase 4):
 // removes the LAST day of the medicine row; empty and planned days go,
 // completed-containing and last-remaining days are refused.
-// Net-zero: every test creates its own item via API on patient 1003 (Сидоренко)
+// Net-zero: every test creates its own item via API on the stub patient
 // and deletes it afterwards — no seed pollution.
 
 const API = 'http://localhost:8085/api';
-const PATIENT_ID = 1003;
 
 const ADD_DAY = 'Додати день';
 const REMOVE_DAY = 'Видалити день';
@@ -31,22 +31,10 @@ type DayPart = {
   dose: string | null;
 };
 
-async function openListId(request: APIRequestContext, token: string): Promise<string> {
-  const res = await request.get(`${API}/prescriptions`, {
-    params: { patientId: PATIENT_ID },
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(res.ok()).toBeTruthy();
-  const lists = (await res.json()) as { id: string; status: string }[];
-  const open = lists.find((l) => l.status !== 'Finished');
-  if (!open) throw new Error('patient 1003 must have an open prescription list');
-  return open.id;
-}
-
 async function createItem(request: APIRequestContext, token: string, listId: string, name: string): Promise<string> {
   const res = await request.post(`${API}/prescriptions/${listId}/items`, {
     headers: { Authorization: `Bearer ${token}` },
-    data: { medicineName: name, medicineMethod: 'IV', regime: 'test' },
+    data: { medicineName: name, medicineMethod: 'Внутрішньовенний', regime: 'test' },
   });
   expect(res.status()).toBe(201);
   const body = await res.json();
@@ -120,7 +108,7 @@ test.describe('Doctor — «−» day removal (last day of the row)', () => {
 
   test('«+» then «−» round-trip removes exactly the added last day', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Мінус-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -162,7 +150,7 @@ test.describe('Doctor — «−» day removal (last day of the row)', () => {
 
   test('day with a planned cell is removable', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-ПланДень-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -194,7 +182,7 @@ test.describe('Doctor — «−» day removal (last day of the row)', () => {
   test('day with a completed cell is refused, state preserved, error shown', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
     const nurseAuth = { Authorization: `Bearer ${nurseToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-ВиконДень-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {
@@ -227,7 +215,7 @@ test.describe('Doctor — «−» day removal (last day of the row)', () => {
 
   test('last remaining day: «−» disabled, API removal → 422', async ({ page, request }) => {
     const auth = { Authorization: `Bearer ${doctorToken}` };
-    const listId = await openListId(request, doctorToken);
+    const listId = await openStubMedicationList(request, doctorToken);
     const name = `E2E-Останній-${Date.now()}`;
     const itemId = await createItem(request, doctorToken, listId, name);
     try {

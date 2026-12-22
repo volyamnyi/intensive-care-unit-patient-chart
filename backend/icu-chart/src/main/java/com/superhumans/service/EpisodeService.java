@@ -51,6 +51,7 @@ public class EpisodeService {
     ClinicalDayRepository clinicalDayRepository;
     AuditService auditService;
     DomainAuditEmitter auditEmitter;
+    EpisodeReadAuditService readAudit;
     MisService misService;
     EpisodeMapper episodeMapper;
     UserRepository userRepository;
@@ -61,18 +62,7 @@ public class EpisodeService {
                 .orElseThrow(() -> new NotFoundException("Episode not found: " + id));
         String patientName = misService.getPatient(episode.getPatientId())
                 .map(p -> p.getFullName()).orElse(null);
-        auditEmitter.emit("icu", () -> AuditEvent.builder()
-                .actor(AuditActorResolver.fromCurrentContext())
-                .eventClass(EventClass.USER_ACTIVITY)
-                .module("icu")
-                .functionalArea("episode")
-                .action("icu.episode.record.view")
-                .actionType(ActionType.VIEW)
-                .target(new AuditEvent.AuditTarget("Episode", id.toString(),
-                        episode.getPatientId() == null ? null : episode.getPatientId().toString()))
-                .outcome(AuditEvent.AuditOutcome.SUCCESS)
-                .source(AuditEvent.AuditSource.API)
-                .build());
+        readAudit.recordView(id, episode.getPatientId());
         return episodeMapper.toResponse(episode, patientName);
     }
 
@@ -109,18 +99,7 @@ public class EpisodeService {
         List<EpisodeResponse> responses = episodes.stream().map(ep ->
                 episodeMapper.toResponse(ep, namesByPatientId.get(ep.getPatientId()))
         ).collect(Collectors.toList());
-        final int rosterSize = responses.size();
-        auditEmitter.emit("icu", () -> AuditEvent.builder()
-                .actor(AuditActorResolver.fromCurrentContext())
-                .eventClass(EventClass.USER_ACTIVITY)
-                .module("icu")
-                .functionalArea("roster")
-                .action("icu.roster.view")
-                .actionType(ActionType.VIEW)
-                .outcome(AuditEvent.AuditOutcome.SUCCESS)
-                .affectedRecords(rosterSize)
-                .source(AuditEvent.AuditSource.API)
-                .build());
+        readAudit.rosterView(responses.size());
         return responses;
     }
 

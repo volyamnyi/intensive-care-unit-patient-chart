@@ -90,13 +90,12 @@ describe('PrescriptionSpreadsheet — whole-row blood-component blink (#475)', (
     expect(otherRow.hasAttribute('data-blood-component')).toBe(false);
   });
 
-  it('covers EVERY cell of the row (name + all dose cells + trailing day cell); no per-cell change', () => {
+  it('covers the name and all dose cells of the row', () => {
     const { container } = render(<PrescriptionSpreadsheet {...baseProps({ gridItems: [makeGridItem({ medicinePackageName: BLOOD })] })} />);
     const tr = rows(container)[0];
     const cells = Array.from(tr.querySelectorAll('td'));
     expect(cells.length).toBeGreaterThan(1);
-    // name + 4 period cells + trailing day cell = 6 for one visible date as doctor
-    expect(cells.length).toBe(6);
+    expect(cells.length).toBe(5);
     expect(tr.querySelectorAll('td::before')).toHaveLength(0); // pseudo-element, not a DOM node
   });
 

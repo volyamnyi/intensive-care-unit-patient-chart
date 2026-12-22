@@ -204,8 +204,10 @@ describe('lowerLimbPrefill', () => {
       { documentId: 111, patientFullName: 'Перший' },
       { documentId: 222, patientFullName: 'Другий' },
     ];
-    it('prefers the draft misDocumentId (setup step 2 source of truth)', () => {
-      expect(selectMisDocumentForPrefill(docs, '222', 'MIS-900001-111')?.documentId).toBe(222);
+    it('prefers the opened process over a stale setup draft', () => {
+      expect(selectMisDocumentForPrefill(docs, '222', 'MIS-900001-111')?.documentId).toBe(111);
+      expect(selectMisDocumentForPrefill(docs, '222', 'MIS-900001-333')).toBeNull();
+      expect(selectMisDocumentForPrefill(docs, '222', null)?.documentId).toBe(222);
     });
     it('falls back to the order-number match', () => {
       expect(selectMisDocumentForPrefill(docs, null, 'MIS-900001-222')?.documentId).toBe(222);

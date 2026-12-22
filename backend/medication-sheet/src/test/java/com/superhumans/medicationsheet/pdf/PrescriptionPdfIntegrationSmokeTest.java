@@ -64,7 +64,7 @@ class PrescriptionPdfIntegrationSmokeTest {
         EntityManager em = org.springframework.orm.jpa.EntityManagerFactoryUtils.getTransactionalEntityManager(entityManagerFactory);
         PrescriptionList list = PrescriptionList.builder().patientId(1001L).documentName("Листок перевірки").status("Saved").build();
         em.persist(list);
-        PrescriptionItem item = PrescriptionItem.builder().list(list).medicineName("Парацетамол").medicineMethod("перорально")
+        PrescriptionItem item = PrescriptionItem.builder().list(list).medicineName("Парацетамол").medicineMethod("Пероральний")
                 .regime("daily").status("Active").sortOrder(0).build();
         em.persist(item);
         PrescriptionItemDay day = PrescriptionItemDay.builder().item(item).dayDate(LocalDate.of(2026, 10, 16)).build();

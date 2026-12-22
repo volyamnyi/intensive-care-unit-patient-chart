@@ -133,7 +133,7 @@ export function Sidebar({ children }: SidebarProps) {
       }}
       className={cn(
         'flex shrink-0 flex-col gap-1 overflow-y-auto',
-        isMobile ? 'static w-full' : 'sticky top-0 self-start',
+        isMobile ? 'static w-full' : 'sticky top-20 self-start',
         '[&::-webkit-scrollbar]:w-[6px]',
         '[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30',
       )}
@@ -177,7 +177,7 @@ export function SidebarHeader({
   return (
     <div
       className={cn(
-        'sticky top-0 z-[1] rounded-xl border p-3',
+        'sticky top-0 z-[1] rounded-xl border bg-card p-3 shadow-panel wrap-anywhere',
         isDark ? 'border-[#2A2A2A] bg-[#1A1A1A]' : 'border-[#D0CEC9] bg-[#FAFAF8]',
         className,
       )}
@@ -205,8 +205,8 @@ export function SidebarGroup({
   const isDark = mode === 'dark';
 
   return (
-    <div className={cn('rounded-xl border p-3', isDark ? 'border-[#2A2A2A]' : 'border-[#D0CEC9]', className)} {...props}>
-      <p className={cn('mb-1 flex items-center gap-0.5 text-[13px] font-bold font-rubik', className)}>
+    <div className={cn('rounded-xl border bg-card p-3 shadow-panel wrap-anywhere', isDark ? 'border-[#2A2A2A]' : 'border-[#D0CEC9]', className)} {...props}>
+      <p className={cn('mb-2 flex items-center gap-1.5 text-sm font-semibold font-rubik', className)}>
         {label}
         {count !== undefined && (
           <span className="rounded-md bg-muted px-[3px] py-[1px] text-[10px] font-normal text-muted-foreground">

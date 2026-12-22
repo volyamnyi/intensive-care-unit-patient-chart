@@ -97,7 +97,7 @@ class PrescriptionPdfServiceIntegrationTest {
         return em.persistFlushFind(PrescriptionItem.builder()
                 .list(list)
                 .medicineName(medicineName)
-                .medicineMethod("перорально")
+                .medicineMethod("Пероральний")
                 .regime("daily")
                 .status("Active")
                 .sortOrder(sortOrder)

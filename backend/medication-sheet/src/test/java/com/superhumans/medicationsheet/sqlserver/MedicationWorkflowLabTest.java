@@ -153,7 +153,7 @@ class MedicationWorkflowLabTest {
     private UUID plan(Long category, long patientId) {
         TestSecurityHelper.doctor().postProcessRequest(new MockHttpServletRequest());
         var list = lists.create(patientId);
-        var item = items.addItem(list.getId(), "Синтетика", null, null, null, category);
+        var item = items.addItem(list.getId(), "Синтетика", null, "Пероральний", null, category);
         var em = SharedEntityManagerCreator.createSharedEntityManager(factory);
         em.flush();
         em.clear();

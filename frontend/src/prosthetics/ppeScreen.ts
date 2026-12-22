@@ -89,6 +89,18 @@ const PPE_CAPTION_BY_SRC: Record<string, string> = {
 
 /** Крок «Зняття мірок (з пацієнтом)» процесу TP-UL-01. */
 export const UL01_MEASUREMENT_STEP_ID = 'e0000002-0000-0000-0000-000000000002';
+const UL02_OUTER_SOCKET_STAGE_ID = 'd0000045-0000-0000-0000-000000000045';
+const UL02_FINAL_ASSEMBLY_STAGE_ID = 'd0000047-0000-0000-0000-000000000047';
+const UL02_HANDOVER_STAGE_ID = 'd0000048-0000-0000-0000-000000000048';
+const UL02_MARKING_STAGE_ID = 'd0000049-0000-0000-0000-000000000049';
+const UL02_THERMOFORMING_STEP_ID = 'e0000105-0000-0000-0000-000000000105';
+const UL02_INNER_SOCKET_THERMOFORMING_STEP_ID = 'e0000110-0000-0000-0000-000000000110';
+const UL02_TEST_SOCKET_PROCESSING_STEP_ID = 'e0000121-0000-0000-0000-000000000121';
+const UL02_INNER_SOCKET_PROCESSING_STEP_ID = 'e0000122-0000-0000-0000-000000000122';
+const UL02_TEST_SOCKET_FITTING_STEP_ID = 'e0000106-0000-0000-0000-000000000106';
+const UL02_PROTOTYPE_FITTING_STEP_ID = 'e0000109-0000-0000-0000-000000000109';
+const UL02_INNER_SOCKET_FITTING_STEP_ID = 'e0000111-0000-0000-0000-000000000111';
+export const UL02_MEASUREMENT_STEP_ID = 'e0000100-0000-0000-0000-000000000100';
 /** Підтвердження ЗІЗ на кроці вимірювань TP-UL-01 (не елемент снапшота). */
 export const PPE_MEASUREMENT_GLOVES_KEY = 'ppe-measurement-non-sterile-gloves';
 export const PPE_MEASUREMENT_GLOVES_LABEL = 'Нестерильні оглядові нітрилові рукавички';
@@ -274,11 +286,25 @@ export function resolvePpeScreen({
   if (!isUpperLimbProductType(productType)) return null;
   const list = elements ?? [];
 
+  const hideItemList = stageId === UL02_OUTER_SOCKET_STAGE_ID
+    || stageId === UL02_FINAL_ASSEMBLY_STAGE_ID
+    || stageId === UL02_HANDOVER_STAGE_ID
+    || stageId === UL02_MARKING_STAGE_ID
+    || stepId === UL02_THERMOFORMING_STEP_ID
+    || stepId === UL02_INNER_SOCKET_THERMOFORMING_STEP_ID
+    || stepId === UL02_TEST_SOCKET_PROCESSING_STEP_ID
+    || stepId === UL02_INNER_SOCKET_PROCESSING_STEP_ID
+    || stepId === UL02_TEST_SOCKET_FITTING_STEP_ID
+    || stepId === UL02_PROTOTYPE_FITTING_STEP_ID
+    || stepId === UL02_INNER_SOCKET_FITTING_STEP_ID
+    || stepId === UL02_MEASUREMENT_STEP_ID;
   const titleMessage = list.find(
     (el) => el.elementType === 'STEP_MESSAGE' && PPE_TITLE_PREFIX.test(el.label),
   );
   const ppeCheckboxes = list.filter(
-    (el) => el.elementType === 'CHECKBOX' && isPpeCheckbox(el.label),
+    // TP-UL-01 prototype fitting stores the glove label without the PPE prefix.
+    (el) => el.elementType === 'CHECKBOX'
+      && (isPpeCheckbox(el.label) || el.label === PPE_MEASUREMENT_GLOVES_LABEL),
   );
   if (ppeCheckboxes.length > 0) {
     const items = ppeCheckboxes.map((el) => ppeDisplayLabel(el.label));
@@ -287,7 +313,7 @@ export function resolvePpeScreen({
       title: explicitTitle || ppeGroupHeader(stageId),
       text: 'Перед початком кроку переконайтеся, що використано засоби індивідуального захисту. Підтвердження фіксується натисканням кнопки «Готово».',
       images: imagesForPpeItems(items),
-      items,
+      items: hideItemList ? [] : items,
       ackKeys: ppeCheckboxes.map((el) => el.id),
       hiddenElementIds: [
         ...ppeCheckboxes.map((el) => el.id),
@@ -311,7 +337,7 @@ export function resolvePpeScreen({
       title: 'Перевірте все необхідне',
       text: 'Перед вимірюванням підтвердіть засоби індивідуального захисту.',
       images: [MEASUREMENT_IMAGE],
-      items: [PPE_MEASUREMENT_GLOVES_LABEL],
+      items: [],
       ackKeys: [PPE_MEASUREMENT_GLOVES_KEY],
       hiddenElementIds: [],
     };
@@ -325,7 +351,7 @@ export function resolvePpeScreen({
       title: PPE_LABEL,
       text: PPE_NITRILE_TEXT,
       images: [NITRILE_IMAGE],
-      items: [PPE_MEASUREMENT_GLOVES_LABEL],
+      items: hideItemList ? [] : [PPE_MEASUREMENT_GLOVES_LABEL],
       ackKeys: [],
       // Чисте нагадування вже показане на екрані — у картці воно зайве.
       // Змішане повідомлення (наприклад, із попередженням про посилання)

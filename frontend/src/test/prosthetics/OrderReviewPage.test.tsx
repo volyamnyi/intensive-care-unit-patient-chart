@@ -7,6 +7,7 @@ import type { ProstheticsDraft } from '@/prosthetics/types';
 const prostheticsOrderApiMock = vi.hoisted(() => ({
   getById: vi.fn(),
   getDocumentUrl: vi.fn(),
+  lowerLimbRepairs: vi.fn(),
 }));
 
 const prostheticsPatientApiMock = vi.hoisted(() => ({
@@ -84,6 +85,74 @@ describe('OrderReviewPage', () => {
     flowInstanceApiMock.list.mockResolvedValue({ data: [] });
   });
 
+  const repairTitle = 'Замовлення на ремонт нижніх кінцівок';
+
+  async function review(productType: string) {
+    mockUseProsthetics({ patientId: 'p1', orderId: 'o1', templateId: null, instanceId: null });
+    prostheticsOrderApiMock.getById.mockResolvedValueOnce({ data: { ...orderMock, productType } });
+    render(<MemoryRouter><OrderReviewPage /></MemoryRouter>);
+    await screen.findByTitle('Замовлення на протез (MIS)');
+  }
+
+  it('only loads repairs when the lower-limb tab opens and switches between documents', async () => {
+    prostheticsOrderApiMock.lowerLimbRepairs.mockResolvedValue({ data: [
+      { orderNumber: 'R1', documentUrl: 'https://mis.example/1' },
+      { orderNumber: 'R2', documentUrl: 'https://mis.example/2' },
+    ] });
+    await review('LOWER_LIMB');
+    expect(prostheticsOrderApiMock.lowerLimbRepairs).not.toHaveBeenCalled();
+    const tab = screen.getByRole('tab', { name: repairTitle });
+    expect(screen.getByRole('tab', { name: 'Замовлення на протез' }).nextElementSibling).toBe(tab);
+    fireEvent.click(tab);
+    const frame = await screen.findByTitle(`${repairTitle} (MIS)`);
+    expect(frame).toHaveAttribute('src', 'https://mis.example/1');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Замовлення на ремонт пацієнта' }), { target: { value: '1' } });
+    expect(frame).toHaveAttribute('src', 'https://mis.example/2');
+    fireEvent.click(screen.getByRole('tab', { name: 'Замовлення на протез' }));
+    expect(await screen.findByTitle('Замовлення на протез (MIS)')).toHaveAttribute('src', documentUrlMock);
+  });
+
+  it('hides repairs for upper limbs', async () => {
+    await review('UPPER_LIMB');
+    expect(screen.queryByRole('tab', { name: repairTitle })).toBeNull();
+    expect(prostheticsOrderApiMock.lowerLimbRepairs).not.toHaveBeenCalled();
+  });
+
+  it('allows retry and shows an empty result', async () => {
+    prostheticsOrderApiMock.lowerLimbRepairs.mockRejectedValueOnce(new Error()).mockResolvedValueOnce({ data: [] });
+    await review('LOWER_LIMB');
+    fireEvent.click(screen.getByRole('tab', { name: repairTitle }));
+    fireEvent.click(await screen.findByText('Спробувати ще раз'));
+    expect(await screen.findByText(/немає доступних замовлень на ремонт/)).toBeInTheDocument();
+  });
+
+  it('opens a repair order picked on step 2 directly in the repair tab', async () => {
+    const repairUrl = 'https://mis.example/document?request=repair';
+    mockUseProsthetics({
+      patientId: 'p1', orderId: null, templateId: null, instanceId: null,
+      misDocumentUrl: repairUrl, misDocumentId: '816937',
+      misDocumentTemplateName: 'Замовлення на ремонт ( нижні кінцівки )',
+      misDocumentTemplateId: '346',
+    });
+    render(
+      <MemoryRouter initialEntries={['/prosthetics/new/review-order']}>
+        <OrderReviewPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      const frame = screen.getByTitle(`${repairTitle} (MIS)`);
+      expect(frame.getAttribute('src')).toBe(repairUrl);
+    });
+    expect(screen.getByText(/MIS: Замовлення на ремонт/)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: repairTitle })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Замовлення на протез' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Матеріали' })).toBeNull();
+    expect(prostheticsOrderApiMock.lowerLimbRepairs).not.toHaveBeenCalled();
+    expect(prostheticsOrderApiMock.getById).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /Старт/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Замовлення на ремонт доступне для перегляду/)).toBeInTheDocument();
+  });
+
   it('renders the page title in redirect state', () => {
     mockUseProsthetics({ patientId: null, orderId: null, templateId: null, instanceId: null });
     render(
@@ -94,7 +163,7 @@ describe('OrderReviewPage', () => {
     expect(screen.getByText('Перевірка замовлення')).toBeInTheDocument();
   });
 
-  it('shows loading state initially', () => {
+  it('shows loading state initially', async () => {
     mockUseProsthetics({ patientId: 'p1', orderId: 'o1', templateId: null, instanceId: null });
     render(
       <MemoryRouter initialEntries={['/prosthetics/new/review-order']}>
@@ -102,6 +171,7 @@ describe('OrderReviewPage', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(/Завантаження даних/)).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Деталі' })).toBeVisible();
   });
 
   it('redirects when orderId is missing', () => {
@@ -124,7 +194,7 @@ describe('OrderReviewPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('tab', { name: 'Деталі' })).toBeInTheDocument();
     });
-    screen.getByRole('tab', { name: 'Деталі' }).click();
+    fireEvent.click(screen.getByRole('tab', { name: 'Деталі' }));
     await waitFor(() => {
       expect(screen.getByText(/Замовлення #ORD-001/)).toBeInTheDocument();
     });
@@ -151,7 +221,7 @@ describe('OrderReviewPage', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Деталі' })).toBeInTheDocument());
-    screen.getByRole('tab', { name: 'Деталі' }).click();
+    fireEvent.click(screen.getByRole('tab', { name: 'Деталі' }));
     await waitFor(() => expect(screen.getByText(/Замовлення #ORD-001/)).toBeInTheDocument());
     expect(screen.getByRole('tab', { name: 'Деталі' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Замовлення на протез' })).toBeInTheDocument();
@@ -166,7 +236,7 @@ describe('OrderReviewPage', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Деталі' })).toBeInTheDocument());
-    screen.getByRole('tab', { name: 'Деталі' }).click();
+    fireEvent.click(screen.getByRole('tab', { name: 'Деталі' }));
     await waitFor(() => {
       expect(screen.getByText('Іван Іванов')).toBeInTheDocument();
     });
@@ -211,7 +281,7 @@ describe('OrderReviewPage', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Деталі' })).toBeInTheDocument());
     const startButton = screen.getByRole('button', { name: /Старт/i });
     expect(startButton).not.toBeDisabled();
-    startButton.click();
+    fireEvent.click(startButton);
     await waitFor(() => {
       expect(flowInstanceApiMock.list).toHaveBeenCalled();
     });
@@ -330,7 +400,7 @@ describe('OrderReviewPage', () => {
     );
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Деталі' })).toBeInTheDocument());
     const startButton = screen.getByRole('button', { name: /Старт/i });
-    startButton.click();
+    fireEvent.click(startButton);
     await waitFor(() => {
       expect(
         screen.getByText(/Для цього замовлення вже існує процес у роботі/),
@@ -348,7 +418,7 @@ describe('OrderReviewPage', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByRole('button', { name: /Старт/i })).toBeEnabled());
-    screen.getByRole('button', { name: /Старт/i }).click();
+    fireEvent.click(screen.getByRole('button', { name: /Старт/i }));
     await waitFor(() => {
       expect(screen.getByText('Не вдалося створити процес')).toBeInTheDocument();
     });
@@ -367,7 +437,7 @@ describe('OrderReviewPage', () => {
       </MemoryRouter>,
     );
     await waitFor(() => expect(screen.getByRole('button', { name: /Старт/i })).toBeEnabled());
-    screen.getByRole('button', { name: /Старт/i }).click();
+    fireEvent.click(screen.getByRole('button', { name: /Старт/i }));
     await waitFor(() => {
       expect(screen.getByText('Процес для цього замовлення вже існує')).toBeInTheDocument();
     });

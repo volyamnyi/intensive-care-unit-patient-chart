@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
   ChevronLeft, ChevronRight,
-  Hospital, FileText, AppWindow, Wrench, Activity,
+  Hospital, ClipboardList, LayoutGrid, Wrench, Activity, CalendarCheck2,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -34,21 +34,21 @@ export function useNavItems() {
       || (user?.role !== 'NURSE' && hasPermission('MODULE_HANDOVER_ACCESS'));
     return [
       ...(canOpenHandover
-        ? [{ label: 'Передача зміни', to: shiftHandoverTo, icon: <FileText className="size-5" /> }]
+        ? [{ label: 'Передача зміни', to: shiftHandoverTo, icon: <CalendarCheck2 className="size-5" /> }]
         : []),
       ...(hasPermission('MODULE_ICU_ACCESS')
-        ? [{ label: 'Карта інтенсивної терапії', to: prefix, icon: <Hospital className="size-5 text-info" /> }]
+        ? [{ label: 'Карта інтенсивної терапії', to: prefix, icon: <Hospital className="size-5" /> }]
         : []),
       ...(hasPermission('MODULE_MEDICATION_ACCESS')
-        ? [{ label: 'Листок лікарських призначень', to: rxPrefix, icon: <FileText className="size-5 text-success" /> }]
+        ? [{ label: 'Листок лікарських призначень', to: rxPrefix, icon: <ClipboardList className="size-5" /> }]
         : []),
       ...(hasPermission('MODULE_PROSTHETICS_ACCESS')
-        ? [{ label: 'Виробництво протезів', to: '/prosthetics', icon: <Wrench className="size-5 text-mint" /> }]
+        ? [{ label: 'Виробництво протезів', to: '/prosthetics', icon: <Wrench className="size-5" /> }]
         : []),
       ...(hasPermission('PROSTHETICS_PRODUCTION_VIEW')
-        ? [{ label: 'Моніторинг виробництва', to: '/prosthetics/production', icon: <Activity className="size-5 text-mint" /> }]
+        ? [{ label: 'Моніторинг виробництва', to: '/prosthetics/production', icon: <Activity className="size-5" /> }]
         : []),
-      { label: 'Модулі', to: '/select', icon: <AppWindow className="size-4" /> },
+      { label: 'Модулі', to: '/select', icon: <LayoutGrid className="size-5" /> },
     ];
   }, [user?.role, hasPermission]);
 }
@@ -73,9 +73,9 @@ export function AppNavList({ collapsed = false, onNavigate }: AppNavListProps) {
           end={item.to === '/select'}
           onClick={onNavigate}
           className={({ isActive }) => cn(
-            'flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors active:translate-y-px',
+            'flex min-h-11 items-center gap-3 leading-snug rounded-lg px-2.5 py-2 [&_svg]:shrink-0 text-sm transition-colors active:translate-y-px',
             'hover:bg-accent hover:text-accent-foreground',
-            isActive ? 'bg-accent text-accent-foreground font-medium' : 'text-muted-foreground',
+            isActive ? 'bg-selection text-foreground font-semibold inset-shadow-[3px_0_var(--color-primary)]' : 'text-muted-foreground',
             collapsed && 'justify-center px-1',
           )}
           title={collapsed ? item.label : undefined}
@@ -87,7 +87,7 @@ export function AppNavList({ collapsed = false, onNavigate }: AppNavListProps) {
     [navItems, collapsed, onNavigate],
   );
   return (
-    <nav className="flex flex-col gap-0.5 p-2 flex-1" aria-label="Головна навігація">
+    <nav className="app-nav flex flex-col gap-1 p-2 pt-4 flex-1 overflow-y-auto" aria-label="Головна навігація">
       {items}
     </nav>
   );
@@ -121,14 +121,14 @@ export default function AppSidebar() {
   return (
     <aside
       className={cn(
-        'flex flex-col border-r bg-background transition-all duration-200 shrink-0',
+        'sticky top-0 h-dvh flex flex-col border-r bg-card transition-all duration-200 shrink-0',
         collapsed ? 'w-[60px]' : 'w-[220px]',
       )}
       aria-label="Бічна панель"
     >
-      <div className="flex items-center justify-between p-2 border-b">
+      <div className="flex items-center justify-between h-16 shrink-0 p-2 border-b">
         {!collapsed && (
-          <span className="font-rubik text-sm font-bold px-2">Навігація</span>
+          <span className="font-rubik text-xs tracking-widest uppercase text-muted-foreground font-medium px-2">Навігація</span>
         )}
         <Button
           variant="ghost"
@@ -145,7 +145,7 @@ export default function AppSidebar() {
 
       <div className="p-2 border-t text-center">
         {!collapsed && user && (
-          <p className="text-[10px] text-muted-foreground truncate">
+          <p className="text-xs text-heading wrap-anywhere">
             {user.fullName}
           </p>
         )}

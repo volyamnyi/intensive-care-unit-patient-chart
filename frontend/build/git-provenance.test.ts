@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readEquipmentProvenance, type GitRunner } from './git-provenance.ts';
+import { equipmentDevScript, readEquipmentProvenance, type GitRunner } from './git-provenance.ts';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const roots: string[] = [];
@@ -33,6 +33,21 @@ afterEach(() => {
 });
 
 describe('readEquipmentProvenance', () => {
+  it('refreshes the dev SHA on reload after a commit without exposing Git paths or refs', () => {
+    const root = repo();
+    let head = SHA;
+    const git: GitRunner = (cwd, args) => runner(root, 'refs/heads/main', head)(cwd, args);
+    expect(equipmentDevScript(root, git)).toContain(SHA);
+    head = 'a'.repeat(40);
+    expect(equipmentDevScript(root, git)).toBe(
+      `const __EQUIPMENT_ENABLED__ = true; const __EQUIPMENT_BUILD_SHA__ = "${head}";`,
+    );
+    head = '</script>';
+    expect(equipmentDevScript(root, git)).toBe(
+      'const __EQUIPMENT_ENABLED__ = false; const __EQUIPMENT_BUILD_SHA__ = "";',
+    );
+  });
+
   it('turns ON on main with the same SHA and root', () => {
     const root = repo();
     const result = readEquipmentProvenance(root, runner(root, 'refs/heads/main', SHA));

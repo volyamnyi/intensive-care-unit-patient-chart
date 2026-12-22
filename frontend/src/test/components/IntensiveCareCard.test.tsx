@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { useState } from 'react';
 import { ThemeModeProvider } from '../../styles/ThemeContext';
 import IntensiveCareCard from '../../components/monitoring/IntensiveCareCard';
@@ -79,21 +79,23 @@ interface CardProps {
 }
 
 function renderCard(props: CardProps = {}) {
-  return render(
-    <ThemeModeProvider>
-      <IntensiveCareCard
-        episode={mockEpisode}
-        selectedDay={mockDay}
-        records={mockRecords}
-        orders={mockOrders}
-        balanceItems={mockBalanceItems}
-        isNurse={false}
-        isLocked={false}
-        user={{ id: 1 }}
-        {...props}
-      />
-    </ThemeModeProvider>
-  );
+  return act(async () => {
+  render(
+      <ThemeModeProvider>
+        <IntensiveCareCard
+          episode={mockEpisode}
+          selectedDay={mockDay}
+          records={mockRecords}
+          orders={mockOrders}
+          balanceItems={mockBalanceItems}
+          isNurse={false}
+          isLocked={false}
+          user={{ id: 1 }}
+          {...props}
+        />
+      </ThemeModeProvider>
+    );
+  });
 }
 
 function ConflictHarness() {
@@ -199,8 +201,8 @@ describe('IntensiveCareCard', () => {
   });
 
   describe('Rendering basics', () => {
-    it('renders header, hour columns, group headers, sidebar, and all 12 row labels', () => {
-      renderCard();
+    it('renders header, hour columns, group headers, sidebar, and all 12 row labels', async () => {
+      await renderCard();
       expect(screen.getByText('Показник / година')).toBeInTheDocument();
       HOURS.forEach(h => expect(screen.getByText(`${h}:00`)).toBeInTheDocument());
       expect(screen.getByText('Показники')).toBeInTheDocument();
@@ -218,27 +220,27 @@ describe('IntensiveCareCard', () => {
       expect(screen.getByText('Баланс рідини')).toBeInTheDocument();
     });
 
-    it('shows weight and all sidebar sections', () => {
-      renderCard({ selectedDay: { ...mockDay, weightKg: 78 } });
+    it('shows weight and all sidebar sections', async () => {
+      await renderCard({ selectedDay: { ...mockDay, weightKg: 78 } });
       expect(screen.getByText(/Вага: 78/)).toBeInTheDocument();
       ['Нотатки', 'Шкали', 'ШВЛ', 'Лабораторні результати', 'Стан пацієнта']
         .forEach(label => expect(screen.getByText(label)).toBeInTheDocument());
     });
 
-    it('shows "тільки лікар" hint for nurse', () => {
-      renderCard({ isNurse: true });
+    it('shows "тільки лікар" hint for nurse', async () => {
+      await renderCard({ isNurse: true });
       expect(screen.getByText('(тільки лікар)')).toBeInTheDocument();
     });
 
-    it('handles null selectedDay and null user', () => {
-      renderCard({ selectedDay: null, user: null });
+    it('handles null selectedDay and null user', async () => {
+      await renderCard({ selectedDay: null, user: null });
       expect(screen.getByText('Показник / година')).toBeInTheDocument();
     });
   });
 
   describe('Cell value display', () => {
-    it('displays values from mockRecords via getByDisplayValue', () => {
-      renderCard();
+    it('displays values from mockRecords via getByDisplayValue', async () => {
+      await renderCard();
       expect(screen.getByDisplayValue('120')).toBeInTheDocument();
       expect(screen.getByDisplayValue('80')).toBeInTheDocument();
       expect(screen.getByDisplayValue('72')).toBeInTheDocument();
@@ -256,38 +258,38 @@ describe('IntensiveCareCard', () => {
 
   describe('Cell editing via API', () => {
     it('creates hourly record via api.create on blur', async () => {
-      renderCard({ records: [], orders: [] });
+      await renderCard({ records: [], orders: [] });
       const input = screen.getByLabelText('ЧСС 10:00');
       await fireEvent.change(input, { target: { value: '88' } });
-      await fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(mockHourlyRecordCreate)
         .toHaveBeenCalledWith('day-1', expect.objectContaining({ heartRate: 88 })));
     });
 
     it('saves on Enter key', async () => {
-      renderCard({ records: [], orders: [] });
+      await renderCard({ records: [], orders: [] });
       const input = screen.getByLabelText('АТсист 5:00');
       await fireEvent.change(input, { target: { value: '140' } });
       fireEvent.keyDown(input, { key: 'Enter' });
-      fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(mockHourlyRecordCreate)
         .toHaveBeenCalledWith('day-1', expect.objectContaining({ systolicBP: 140 })));
     });
 
     it('updates existing record via api.update', async () => {
-      renderCard();
+      await renderCard();
       const input = screen.getByLabelText('ЧСС 8:00');
       await fireEvent.change(input, { target: { value: '90' } });
-      await fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(mockHourlyRecordUpdate)
         .toHaveBeenCalledWith('r1', expect.objectContaining({ heartRate: 90, version: 1 })));
     });
 
     it('does not save empty value', async () => {
-      renderCard({ records: [], orders: [] });
+      await renderCard({ records: [], orders: [] });
       const input = screen.getByLabelText('ЧСС 3:00');
       await fireEvent.change(input, { target: { value: '' } });
-      await fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(mockHourlyRecordCreate).not.toHaveBeenCalled());
     });
   });
@@ -296,10 +298,10 @@ describe('IntensiveCareCard', () => {
     it('keeps the cell draft and notifies the parent without silently overwriting', async () => {
       const onFeedback = vi.fn();
       mockHourlyRecordUpdate.mockRejectedValue({ response: { status: 409 } });
-      renderCard({ onFeedback });
+      await renderCard({ onFeedback });
       const input = screen.getByLabelText('ЧСС 8:00');
       await fireEvent.change(input, { target: { value: '99' } });
-      await fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(onFeedback).toHaveBeenCalledWith('Запис змінено іншим користувачем', 'error'));
       expect(screen.getByLabelText('ЧСС 8:00')).toHaveValue(99);
       expect(mockHourlyRecordUpdate).toHaveBeenCalledTimes(1);
@@ -309,11 +311,11 @@ describe('IntensiveCareCard', () => {
       mockHourlyRecordUpdate
         .mockRejectedValueOnce({ response: { status: 409 } })
         .mockResolvedValueOnce({ data: {} });
-      render(<ConflictHarness />);
+      await act(async () => { render(<ConflictHarness />); });
       fireEvent.click(screen.getByRole('button', { name: 'Розгорнути на весь екран' }));
       const modalInput = (await screen.findAllByLabelText('ЧСС 8:00'))[1];
       await fireEvent.change(modalInput, { target: { value: '99' } });
-      await fireEvent.blur(modalInput);
+      await act(async () => { fireEvent.blur(modalInput); });
       await waitFor(() => expect(screen.getByText(/heartRate 8:00/)).toBeInTheDocument());
       fireEvent.click(screen.getByRole('button', { name: 'Залишити мій варіант' }));
       await waitFor(() => expect(mockHourlyRecordUpdate)
@@ -322,11 +324,11 @@ describe('IntensiveCareCard', () => {
 
     it('shows the conflict banner in the modal and "update data" dismisses it after refresh', async () => {
       mockHourlyRecordUpdate.mockRejectedValue({ response: { status: 409 } });
-      render(<ConflictHarness />);
+      await act(async () => { render(<ConflictHarness />); });
       fireEvent.click(screen.getByRole('button', { name: 'Розгорнути на весь екран' }));
       const modalInput = (await screen.findAllByLabelText('ЧСС 8:00'))[1];
       await fireEvent.change(modalInput, { target: { value: '99' } });
-      await fireEvent.blur(modalInput);
+      await act(async () => { fireEvent.blur(modalInput); });
       await waitFor(() => expect(screen.getByText(/heartRate 8:00/)).toBeInTheDocument());
       fireEvent.click(screen.getByRole('button', { name: 'Оновити дані' }));
       await waitFor(() => expect(screen.queryByText(/heartRate 8:00/)).not.toBeInTheDocument());
@@ -334,8 +336,8 @@ describe('IntensiveCareCard', () => {
   });
 
   describe('Permissions and locked state', () => {
-    it('nurse: vital signs disabled, loss rows enabled', () => {
-      renderCard({ isNurse: true });
+    it('nurse: vital signs disabled, loss rows enabled', async () => {
+      await renderCard({ isNurse: true });
       expect(screen.getByDisplayValue('72')).toBeDisabled();
       expect(screen.getByDisplayValue('120')).toBeDisabled();
       expect(screen.getByDisplayValue('98')).toBeDisabled();
@@ -343,43 +345,43 @@ describe('IntensiveCareCard', () => {
       expect(screen.getByDisplayValue('50')).not.toBeDisabled();
     });
 
-    it('doctor can edit all rows', () => {
-      renderCard({ isNurse: false });
+    it('doctor can edit all rows', async () => {
+      await renderCard({ isNurse: false });
       expect(screen.getByDisplayValue('72')).not.toBeDisabled();
       expect(screen.getByDisplayValue('150')).not.toBeDisabled();
     });
 
-    it('doctor sees new order button', () => {
-      renderCard({ isNurse: false });
+    it('doctor sees new order button', async () => {
+      await renderCard({ isNurse: false });
       expect(screen.getByText('+ Нове призначення')).toBeInTheDocument();
     });
 
-    it('nurse does not see new order button', () => {
-      renderCard({ isNurse: true });
+    it('nurse does not see new order button', async () => {
+      await renderCard({ isNurse: true });
       expect(screen.queryByText('+ Нове призначення')).not.toBeInTheDocument();
     });
 
-    it('disables all cells when locked', () => {
-      renderCard({ selectedDay: mockLockedDay, isLocked: true });
+    it('disables all cells when locked', async () => {
+      await renderCard({ selectedDay: mockLockedDay, isLocked: true });
       expect(screen.getByDisplayValue('72')).toBeDisabled();
       expect(screen.getByDisplayValue('150')).toBeDisabled();
     });
   });
 
   describe('Therapy and water balance', () => {
-    it('shows active orders', () => {
-      renderCard();
+    it('shows active orders', async () => {
+      await renderCard();
       expect(screen.getByText('Амоксицилін 1г')).toBeInTheDocument();
       expect(screen.getByText('Гепарин 5000од')).toBeInTheDocument();
     });
 
-    it('shows empty state when no orders', () => {
-      renderCard({ orders: [] });
+    it('shows empty state when no orders', async () => {
+      await renderCard({ orders: [] });
       expect(screen.getByText('Немає призначень')).toBeInTheDocument();
     });
 
     it('creates order from inline form', { timeout: 120000 }, async () => {
-      renderCard({ isNurse: false });
+      await renderCard({ isNurse: false });
       fireEvent.click(screen.getByText('+ Нове призначення'));
       await waitFor(() => expect(screen.getByText('Нове призначення')).toBeInTheDocument(), { timeout: 10000 });
       const inputs = screen.getAllByPlaceholderText('Препарат');
@@ -390,8 +392,8 @@ describe('IntensiveCareCard', () => {
       await waitFor(() => expect(mockOrderCreate).toHaveBeenCalled(), { timeout: 10000 });
     });
 
-    it('shows water balance totals', () => {
-      renderCard();
+    it('shows water balance totals', async () => {
+      await renderCard();
       expect(screen.getByText(/750/)).toBeInTheDocument();
       expect(screen.getByText(/400/)).toBeInTheDocument();
       expect(screen.getAllByText('+350').length).toBeGreaterThanOrEqual(1);
@@ -399,25 +401,25 @@ describe('IntensiveCareCard', () => {
   });
 
   describe('Edge cases', () => {
-    it('renders with empty records and no orders', () => {
-      renderCard({ records: [], orders: [] });
+    it('renders with empty records and no orders', async () => {
+      await renderCard({ records: [], orders: [] });
       expect(screen.getByText('Немає призначень')).toBeInTheDocument();
     });
 
-    it('handles missing weight', () => {
-      renderCard({ selectedDay: { ...mockDay, weightKg: null } });
+    it('handles missing weight', async () => {
+      await renderCard({ selectedDay: { ...mockDay, weightKg: null } });
       expect(screen.queryByText(/Вага:/)).not.toBeInTheDocument();
     });
 
-    it('all 24 hour columns render', () => {
-      renderCard({ records: [] });
+    it('all 24 hour columns render', async () => {
+      await renderCard({ records: [] });
       HOURS.forEach(h => expect(screen.getByText(`${h}:00`)).toBeInTheDocument());
     });
   });
 
   describe('Sidebar resize', () => {
-    it('renders sidebar with patient info and all section labels', () => {
-      renderCard();
+    it('renders sidebar with patient info and all section labels', async () => {
+      await renderCard();
       expect(screen.getByText('Пацієнт')).toBeInTheDocument();
       expect(screen.getByText('Петренко Іван')).toBeInTheDocument();
       expect(screen.getByText('Баланс рідини')).toBeInTheDocument();
@@ -428,14 +430,14 @@ describe('IntensiveCareCard', () => {
       expect(screen.getByText('Стан пацієнта')).toBeInTheDocument();
     });
 
-    it('renders resize rail with aria-label', () => {
-      renderCard();
+    it('renders resize rail with aria-label', async () => {
+      await renderCard();
       const rail = screen.getByRole('separator', { name: 'Зміна ширини бічної панелі' });
       expect(rail).toBeInTheDocument();
     });
 
-    it('mousedown on rail sets body cursor and mouseup cleans up', () => {
-      renderCard();
+    it('mousedown on rail sets body cursor and mouseup cleans up', async () => {
+      await renderCard();
       const rail = screen.getByRole('separator', { name: 'Зміна ширини бічної панелі' });
       fireEvent.mouseDown(rail, { clientX: 500 });
       expect(document.body.style.cursor).toBe('col-resize');
@@ -456,18 +458,18 @@ describe('IntensiveCareCard', () => {
 
     it('doctor plans a dose for a future hour', async () => {
       vi.spyOn(Date.prototype, 'getHours').mockReturnValue(0);
-      renderCard();
+      await renderCard();
       fireEvent.click(cellAtHour('Амоксицилін 1г', 0));
       const input = screen.getByLabelText('Запланувати Амоксицилін 0:00');
       await fireEvent.change(input, { target: { value: '1' } });
-      await fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(mockOrderExecutionPlan).toHaveBeenCalledWith('o1', { hour: 0, dose: '1' }));
     });
 
     it('doctor cancels a planned execution', async () => {
       vi.spyOn(Date.prototype, 'getHours').mockReturnValue(0);
       mockOrderExecutionGetByOrder.mockResolvedValue({ data: [plannedExecution()] });
-      renderCard();
+      await renderCard();
       fireEvent.click(cellAtHour('Амоксицилін 1г', 0));
       const cancelButton = await screen.findByLabelText('Скасувати Амоксицилін 0:00');
       fireEvent.click(cancelButton);
@@ -477,13 +479,13 @@ describe('IntensiveCareCard', () => {
     it('nurse executes a planned dose with actual value', async () => {
       vi.spyOn(Date.prototype, 'getHours').mockReturnValue(0);
       mockOrderExecutionGetByOrder.mockResolvedValue({ data: [plannedExecution()] });
-      renderCard({ isNurse: true });
+      await renderCard({ isNurse: true });
       const cell = cellAtHour('Амоксицилін 1г', 0);
       await waitFor(() => expect(cell.textContent).toContain('1'));
       fireEvent.click(cell);
       const input = screen.getByLabelText('Виконати Амоксицилін 0:00');
       await fireEvent.change(input, { target: { value: '0.8' } });
-      await fireEvent.blur(input);
+      await act(async () => { fireEvent.blur(input); });
       await waitFor(() => expect(mockOrderExecutionExecute).toHaveBeenCalledWith('o1', { hour: 0, actualDose: '0.8' }));
     });
 
@@ -495,7 +497,7 @@ describe('IntensiveCareCard', () => {
           executedBy: 1, executedAt: '2025-06-01T08:30:00', actualDose: '1',
         })],
       });
-      renderCard({ isNurse: true });
+      await renderCard({ isNurse: true });
       const cell = cellAtHour('Амоксицилін 1г', 0);
       await waitFor(() => expect(cell.textContent).toContain('✓'));
       fireEvent.click(cell);
@@ -507,11 +509,11 @@ describe('IntensiveCareCard', () => {
   describe('Undo journal and toast undo (#140)', () => {
     it('footer undo in the modal restores the previous value with the saved version', async () => {
       mockHourlyRecordUpdate.mockResolvedValue({ data: { id: 'r1', version: 2 } });
-      renderCard();
+      await renderCard();
       fireEvent.click(screen.getByRole('button', { name: 'Розгорнути на весь екран' }));
       const modalInput = (await screen.findAllByLabelText('ЧСС 8:00'))[1];
       fireEvent.change(modalInput, { target: { value: '90' } });
-      fireEvent.blur(modalInput);
+      await act(async () => { fireEvent.blur(modalInput); });
       await waitFor(() => expect(mockHourlyRecordUpdate)
         .toHaveBeenCalledWith('r1', expect.objectContaining({ heartRate: 90, version: 1 })));
       const undoButton = await screen.findByRole('button', { name: 'Скасувати останню зміну' });
@@ -522,7 +524,7 @@ describe('IntensiveCareCard', () => {
     });
 
     it('undo is disabled on a locked day (відкотити неможливо)', async () => {
-      renderCard({ selectedDay: mockLockedDay, isLocked: true });
+      await renderCard({ selectedDay: mockLockedDay, isLocked: true });
       fireEvent.click(screen.getByRole('button', { name: 'Розгорнути на весь екран' }));
       const undoButton = await screen.findByRole('button', { name: 'Скасувати останню зміну' });
       expect(undoButton).toBeDisabled();
@@ -531,7 +533,7 @@ describe('IntensiveCareCard', () => {
     it('cancelling an execution in the modal shows the toast and "Скасувати" restores the plan', async () => {
       vi.spyOn(Date.prototype, 'getHours').mockReturnValue(0);
       mockOrderExecutionGetByOrder.mockResolvedValue({ data: [plannedExecution()] });
-      renderCard();
+      await renderCard();
       fireEvent.click(screen.getByRole('button', { name: 'Розгорнути на весь екран' }));
       const modalRow = screen.getAllByText('Амоксицилін 1г')[1].closest('tr');
       expect(modalRow).not.toBeNull();
@@ -549,20 +551,20 @@ describe('IntensiveCareCard', () => {
   });
 
   describe('Fullscreen modal trigger and locked modal grid (issue #141)', () => {
-    it('renders the expand trigger with aria-label and keyboard shortcut', () => {
-      renderCard();
+    it('renders the expand trigger with aria-label and keyboard shortcut', async () => {
+      await renderCard();
       const trigger = screen.getByRole('button', { name: 'Розгорнути на весь екран' });
       expect(trigger).toHaveAttribute('aria-keyshortcuts', 'Alt+Enter');
       expect(trigger).toBeEnabled();
     });
 
-    it('disables the expand trigger without a selected day', () => {
-      renderCard({ selectedDay: null });
+    it('disables the expand trigger without a selected day', async () => {
+      await renderCard({ selectedDay: null });
       expect(screen.getByRole('button', { name: 'Розгорнути на весь екран' })).toBeDisabled();
     });
 
     it('disables modal grid cells when the day is locked', async () => {
-      renderCard({ selectedDay: mockLockedDay, isLocked: true });
+      await renderCard({ selectedDay: mockLockedDay, isLocked: true });
       fireEvent.click(screen.getByRole('button', { name: 'Розгорнути на весь екран' }));
       const cells = await screen.findAllByDisplayValue('72');
       expect(cells).toHaveLength(2);

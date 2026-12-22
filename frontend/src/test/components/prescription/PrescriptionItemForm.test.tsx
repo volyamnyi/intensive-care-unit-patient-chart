@@ -30,7 +30,7 @@ describe('PrescriptionItemForm', () => {
   it('renders medicine input', () => {
     renderForm();
     expect(screen.getByPlaceholderText('Препарат')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Спосіб введення')).toBeInTheDocument();
+    expect(screen.getByLabelText('Спосіб')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Режим')).toBeInTheDocument();
   });
 
@@ -68,6 +68,7 @@ describe('PrescriptionItemForm', () => {
     const enabledRow = await screen.findByRole('button', { name: /EnabledDrug/ });
     await userEvent.click(enabledRow);
     expect(screen.getByText('Додати')).toBeEnabled();
+    await userEvent.selectOptions(screen.getByLabelText('Спосіб'), 'Пероральний');
     onSubmit.mockClear();
     await userEvent.click(screen.getByText('Додати'));
     expect(onSubmit).toHaveBeenCalledWith(

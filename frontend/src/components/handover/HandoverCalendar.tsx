@@ -83,7 +83,7 @@ function DutyCell({ day, side, busy, canCorrect, onConfirm, onAccept, onCancel }
           <button type="button" disabled={busy}
             aria-label={side === 'OUTGOING' ? 'Підтвердити здачу' : 'Підтвердити приймання'}
             onClick={() => side === 'OUTGOING' ? onConfirm(day.date, state.version) : onAccept(state.version)}
-            className="mt-1 block min-h-11 w-full cursor-pointer rounded border border-dashed bg-background/60 p-2 text-left text-xs font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60">
+            className="mt-1 block min-h-11 w-full cursor-pointer rounded-lg border border-control bg-card p-2 text-left text-xs font-medium transition-colors hover:border-primary hover:bg-selection focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60">
             <span className="block">{side === 'OUTGOING' ? 'Здати зміну' : 'Прийняти зміну'}</span>
             <span className="block text-muted-foreground">Натисніть, щоб підтвердити</span>
           </button>
@@ -211,8 +211,8 @@ export function HandoverCalendar({ departmentId, canCorrect = false }: {
         {loading && !data ? (
           <p role="status">Завантаження календаря…</p>
         ) : data ? (
-          <div className="overflow-x-auto touch-pan-x [scrollbar-gutter:stable]">
-            <table className="min-w-full border-collapse text-left text-sm">
+          <div className="overflow-x-auto rounded-lg border [scrollbar-gutter:stable]">
+            <table className="min-w-full [&_thead]:bg-table-head border-collapse text-left text-sm">
               <thead>
                 <tr>
                   <th scope="col" className="sticky left-0 z-10 bg-card p-2 text-xs font-semibold text-muted-foreground">

@@ -18,6 +18,7 @@ import com.superhumans.prosthesismanufacturing.dto.StepExecutionResponse;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstance;
 import com.superhumans.prosthesismanufacturing.entity.FlowTemplate;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstanceStatus;
+import com.superhumans.prosthesismanufacturing.entity.PauseCategory;
 import com.superhumans.prosthesismanufacturing.entity.ProstheticsOrder;
 import com.superhumans.prosthesismanufacturing.entity.ProstheticsPatient;
 import com.superhumans.prosthesismanufacturing.entity.ResourceUsage;
@@ -91,7 +92,7 @@ public class FlowInstanceService {
 
     /**
      * TP-UL-02 measurement step (issue #463, prosth/039): the upper-limb
-     * measurement blank (MeasurementForms.tsx) — 17 diagram keys across three
+     * measurement blank (MeasurementForms.tsx) — 22 diagram keys across three
      * panels, plus the optional side selector and four millimetre fields
      * (#488). Diagram values are submitted as frontend-defined keys (not DB
      * elements), so the ≥3 rule and the approved-value type checks apply
@@ -108,11 +109,16 @@ public class FlowInstanceService {
             UUID.fromString("e0000002-0000-0000-0000-000000000002");
 
     /**
-     * The 17 approved measurement diagram keys (TP-UL-01/TP-UL-02 step 1.1).
+     * The 17 common diagram keys plus five independent stump inputs for TP-UL-02.
      * Only these keys count towards the {@link #MIN_MEASUREMENT_VALUES}
      * threshold; metadata, notes, the amputation side and the four additional
      * millimetre fields never count.
      */
+    private static final Set<String> UL02_STUMP_KEYS = Set.of(
+            "stump_forearm_width", "stump_cast_height_at_epicondyle",
+            "stump_proximal_forearm_circumference", "stump_mid_forearm_circumference",
+            "stump_distal_forearm_circumference");
+
     private static final Set<String> UPPER_LIMB_MEASUREMENT_KEYS = Set.of(
             "chest_circumference", "axilla_circumference", "epicondyle_circumference",
             "forearm_circumference", "styloid_circumference", "acromion_to_epicondyle",
@@ -225,6 +231,8 @@ public class FlowInstanceService {
         if (response == null) {
             return null;
         }
+        // Only the single-instance response includes the free-text explanation.
+        response.setPauseNote(instance.getPauseNote());
         UUID stepId = instance.getCurrentStepId();
         if (stepId != null) {
             executionRepository.findByInstanceIdAndStepId(instance.getId(), stepId).stream()
@@ -237,6 +245,7 @@ public class FlowInstanceService {
         orderRepository.findById(instance.getOrderId())
                 .ifPresent(o -> {
                     response.setOrderNumber(o.getOrderNumber());
+                    response.setMisOrderNumber(o.getMisOrderNumber());
                     // Local PIB only — no MIS call here (#383). This mapper runs
                     // inside the caller's write transaction (create/start/
                     // advance/pause/resume/fail/completeStep) and inside the
@@ -416,9 +425,19 @@ public class FlowInstanceService {
         if (instance.getStatus() != FlowInstanceStatus.IN_PROGRESS) {
             throw new BadRequestException("Only an in-progress instance can be paused");
         }
+        PauseCategory category = request.getCategory();
+        String templateName = snapshotParser.parse(instance.getTemplateSnapshot()).getName();
+        if (category == null || !category.allowedFor(templateName)) {
+            throw new BadRequestException("Оберіть причину паузи, доступну для цього процесу");
+        }
+        String note = category == PauseCategory.OTHER ? request.getNote() : null;
+        if (category == PauseCategory.OTHER && (!StringUtils.hasText(note) || note.length() > 1000)) {
+            throw new BadRequestException("Вкажіть причину паузи (до 1000 символів)");
+        }
+        instance.setPauseNote(note == null ? null : note.strip());
         instance.setStatus(FlowInstanceStatus.PAUSED);
         instance.setPausedAt(LocalDateTime.now());
-        instance.setPauseCategory(request.getCategory());
+        instance.setPauseCategory(category);
         instanceRepository.save(instance);
         auditService.logAction("FlowInstance", instance.getId(), "PAUSE", userId);
         auditEmitter.emit("prosthetics", () -> AuditEvent.builder()
@@ -451,6 +470,7 @@ public class FlowInstanceService {
         instance.setStatus(FlowInstanceStatus.IN_PROGRESS);
         instance.setPausedAt(null);
         instance.setPauseCategory(null);
+        instance.setPauseNote(null);
         instance.setResumedAt(now);
         instanceRepository.save(instance);
         auditService.logAction("FlowInstance", instance.getId(), "RESUME", userId);
@@ -711,6 +731,7 @@ public class FlowInstanceService {
             ProstheticsOrder order = orders.get(instance.getOrderId());
             if (order != null) {
                 response.setOrderNumber(order.getOrderNumber());
+                response.setMisOrderNumber(order.getMisOrderNumber());
                 if (patientView) {
                     response.setPatientPib(resolvePatientPib(order, pibByPatientId));
                 }
@@ -832,6 +853,37 @@ public class FlowInstanceService {
                 .source(AuditEvent.AuditSource.API)
                 .build());
         return report;
+    }
+
+    @Transactional("prosthTransactionManager")
+    public void recordReportFailure(UUID id) {
+        auditEmitter.emit("prosthetics", () -> AuditEvent.builder()
+                .actor(AuditActorResolver.fromCurrentContext())
+                .eventClass(EventClass.BUSINESS)
+                .module("prosthetics")
+                .functionalArea("report")
+                .action("prosthetics.report.generate")
+                .actionType(ActionType.GENERATE)
+                .target(new AuditEvent.AuditTarget("FlowInstance", id.toString(), null))
+                .outcome(AuditEvent.AuditOutcome.FAILURE)
+                .errorCode("PROSTHETICS_PDF_RENDER_FAILED")
+                .source(AuditEvent.AuditSource.API)
+                .build());
+    }
+
+    @Transactional("prosthTransactionManager")
+    public void recordReportDownload(UUID id) {
+        auditEmitter.emit("prosthetics", () -> AuditEvent.builder()
+                .actor(AuditActorResolver.fromCurrentContext())
+                .eventClass(EventClass.USER_ACTIVITY)
+                .module("prosthetics")
+                .functionalArea("report")
+                .action("prosthetics.report.download")
+                .actionType(ActionType.DOWNLOAD)
+                .target(new AuditEvent.AuditTarget("FlowInstance", id.toString(), null))
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .source(AuditEvent.AuditSource.API)
+                .build());
     }
 
     @Transactional
@@ -992,7 +1044,8 @@ public class FlowInstanceService {
                 validateUpperLimbSide(values);
                 validateUpperLimbBilateral(values);
                 validateUpperLimbExtraMeasurements(values);
-                long filled = countUpperLimbMeasurementValues(values);
+                long filled = countUpperLimbMeasurementValues(values,
+                        UPPER_LIMB_MEASUREMENT_STEP_ID.equals(step.getId()));
                 if (filled < MIN_MEASUREMENT_VALUES) {
                     throw new BadRequestException(
                             "Заповніть щонайменше " + MIN_MEASUREMENT_VALUES
@@ -1105,14 +1158,15 @@ public class FlowInstanceService {
     }
 
     /**
-     * Counts only the 17 approved diagram keys (issue #488). The amputation
+     * Counts only the diagram keys for this step. The amputation
      * side and the four additional millimetre fields are validated separately
      * and never contribute to the «at least three measurements» rule.
      */
-    private long countUpperLimbMeasurementValues(Map<String, Object> values) {
+    private long countUpperLimbMeasurementValues(Map<String, Object> values, boolean independentStump) {
         long filled = 0;
         for (Map.Entry<String, Object> entry : values.entrySet()) {
-            if (!UPPER_LIMB_MEASUREMENT_KEYS.contains(entry.getKey())) {
+            if (!UPPER_LIMB_MEASUREMENT_KEYS.contains(entry.getKey())
+                    && !(independentStump && UL02_STUMP_KEYS.contains(entry.getKey()))) {
                 continue;
             }
             Object value = entry.getValue();

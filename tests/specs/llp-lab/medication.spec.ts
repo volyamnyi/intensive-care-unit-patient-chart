@@ -21,6 +21,7 @@ test('Лікар → медсестра → свідок → повторне в
   const medicine = 'Амоксиклавін 250 mg';
   await page.getByPlaceholder('Препарат').first().fill('Амоксиклавін');
   await page.getByRole('button', { name: new RegExp(medicine) }).first().click();
+  await page.getByRole('combobox', { name: 'Спосіб' }).selectOption({ label: 'Пероральний' });
   const added = page.waitForResponse(r => r.url().endsWith('/items') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Додати', exact: true }).click();
   expect((await added).status()).toBe(201);
@@ -41,9 +42,12 @@ test('Лікар → медсестра → свідок → повторне в
   expect((await request.post(`${dose}/execute`, { data: { actualDose: '5mg' } })).status()).toBe(400);
   await login(context.request, 3);
   await page.goto(`/prescriptions/nurse/${id}`);
+  await expect(row).toContainText('Пероральний');
   await row.getByText('5mg', { exact: true }).click();
+  await expect(page.getByText('Пероральний', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Продовжити' }).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Пероральний');
   const witness = testUser(4);
   await dialog.getByPlaceholder('Логін другої особи').fill(witness.login);
   await dialog.getByPlaceholder('Пароль').fill(witness.password);
@@ -51,6 +55,34 @@ test('Лікар → медсестра → свідок → повторне в
   await expect(row.getByText('✓', { exact: true })).toBeVisible();
   await page.reload();
   await expect(row.getByText('✓', { exact: true })).toBeVisible();
+  await login(context.request, 1);
+  await page.goto('/prescriptions/antibiotics');
+  await page.getByLabel('Виберіть пацієнта').fill('10102');
+  await page.getByRole('button', { name: /ID 10102/ }).click();
+  const report = page.getByRole('table');
+  await expect(report).toContainText(medicine);
+  await expect(report).toContainText('Пероральний');
+  await expect(report).toContainText('5mg × 1');
+  await expect(page.locator('[data-slot="chart"] svg.recharts-surface')).toHaveCount(4);
+  const snapshot = await (await context.request.get(`/api/prescriptions/${id}/antibiotics`)).json();
+  const day = snapshot.cells[0].day;
+  await page.getByRole('button', { name: 'Вибраний період' }).click();
+  const dates = page.locator('input[type=date]');
+  await dates.first().fill('2000-01-01');
+  await dates.last().fill('2000-01-02');
+  await expect(page.getByText('За цей період немає підтверджених призначень антибіотиків.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Експорт Excel' })).toBeDisabled();
+  await dates.last().fill(day);
+  await dates.first().fill(day);
+  await expect(report).toContainText('5mg × 1');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Експорт Excel' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toContain(day + '_' + day + '.xlsx');
+  expect(await file.failure()).toBeNull();
+  await file.saveAs(test.info().outputPath('antibiotics.xlsx'));
+  await page.getByRole('button', { name: 'Змінити пацієнта' }).click();
+  await expect(report).toHaveCount(0);
   await login(request, 6);
   await expect.poll(async () => {
     const events = await request.get('/api/audit/events', {
@@ -114,8 +146,13 @@ test('Усі HTTP-операції ЛЛП зі звіркою проти мат�
   const medicineName = 'Німезид 100 mg';
   expect((await call(doctor, 'GET', `${rx}/medicine-catalog?keyword=Німезид`)).length).toBeGreaterThan(0);
   const items = `${list}/items`;
-  const item = await call(doctor, 'POST', items, { medicineName });
+  for (const medicineMethod of [undefined, ' ', 'IV']) {
+    expect((await doctor.post(`/api${items}`, { data: { medicineName, medicineMethod } })).status()).toBe(400);
+  }
+  const item = await call(doctor, 'POST', items, { medicineName, medicineMethod: 'Пероральний' });
+  expect(item.medicineMethod).toBe('Пероральний');
   expect(item.medicineCategoryId).toBe(5);
+  expect((await call(doctor, 'GET', `${list}/antibiotics`)).cells).toEqual([]);
   const readParts = async () => {
     const rows: PrescriptionItem[] = await call(doctor, 'GET', items);
     return rows.find(i => i.id === item.id)!.dayParts!;
@@ -163,7 +200,7 @@ test('Усі HTTP-операції ЛЛП зі звіркою проти мат�
   expect(entries).toContainEqual(expect.objectContaining({ id: entryId, pulse: 79 }));
   expect(await call(doctor, 'GET', `${vitals}/grid${query}`)).toHaveLength(21);
   for (const [medicineName, medicineAtcCode] of [['Paracetamol 500 mg', 'N02BE01'], ['Ibuprofen 200 mg', 'M01AE01']]) {
-    const added = await call(doctor, 'POST', items, { medicineName, medicineAtcCode });
+    const added = await call(doctor, 'POST', items, { medicineName, medicineMethod: 'Пероральний', medicineAtcCode });
     const rows: PrescriptionItem[] = await call(doctor, 'GET', items);
     const part = rows.find(i => i.id === added.id)!.dayParts!.find(p => p.dayDate === day)!;
     await call(doctor, 'PUT', `${rx}/day-parts/${part.id}/plan`, plan);
@@ -175,10 +212,10 @@ test('Усі HTTP-операції ЛЛП зі звіркою проти мат�
     const bytes = await call(doctor, 'POST', `${list}/pdf/${path}`);
     expect(bytes.subarray(0, signature.length).toString('ascii')).toBe(signature);
   }
-  const unused = await call(doctor, 'POST', items, { medicineName: 'Test' });
+  const unused = await call(doctor, 'POST', items, { medicineName: 'Test', medicineMethod: 'Пероральний' });
   await call(doctor, 'DELETE', `${rx}/items/${unused.id}`);
   expect((await call(doctor, 'POST', `${list}/close`)).status).toBe('Finished');
-  expect((await doctor.post(`/api${items}`, { data: { medicineName } })).status()).toBe(422);
+  expect((await doctor.post(`/api${items}`, { data: { medicineName, medicineMethod: 'Пероральний' } })).status()).toBe(422);
   await call(doctor, 'DELETE', list);
   expect(await call(doctor, 'GET', `${rx}?patientId=10101`)).toHaveLength(0);
   expect([...covered].sort()).toEqual(expected.sort());

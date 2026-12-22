@@ -75,16 +75,16 @@ export default function EpisodeTable({ episodes, onSelect, loading }: EpisodeTab
   }, [episodes, sortKey, sortDir]);
 
   if (loading) {
-    return <p className="text-muted-foreground font-mulish">Завантаження...</p>;
+    return <p className="rounded-xl border border-dashed bg-card px-4 py-8 text-center text-sm text-muted-foreground">Завантаження...</p>;
   }
 
   if (sortedEpisodes.length === 0) {
-    return <p className="text-muted-foreground font-mulish">Немає даних</p>;
+    return <p className="rounded-xl border border-dashed bg-card px-4 py-8 text-center text-sm text-muted-foreground">Немає даних</p>;
   }
 
   return (
     <div className="overflow-x-auto touch-pan-x">
-      <Table>
+      <Table className="data-list episode-list">
         <TableHeader>
           <TableRow>
             <TableHead>
@@ -92,12 +92,12 @@ export default function EpisodeTable({ episodes, onSelect, loading }: EpisodeTab
                 Пацієнт {sortKey === 'patientName' && (sortDir === 'asc' ? '↑' : '↓')}
               </Button>
             </TableHead>
-            <TableHead className="hidden sm:table-cell">
+            <TableHead className="whitespace-nowrap">
               <Button variant="ghost" className="whitespace-nowrap p-0 font-semibold" onClick={() => toggleSort('ward')}>
                 Палата/Ліжко {sortKey === 'ward' && (sortDir === 'asc' ? '↑' : '↓')}
               </Button>
             </TableHead>
-            <TableHead className="hidden md:table-cell">
+            <TableHead className="min-w-48">
               <Button variant="ghost" className="whitespace-nowrap p-0 font-semibold" onClick={() => toggleSort('admissionDiagnosis')}>
                 Діагноз {sortKey === 'admissionDiagnosis' && (sortDir === 'asc' ? '↑' : '↓')}
               </Button>
@@ -107,7 +107,7 @@ export default function EpisodeTable({ episodes, onSelect, loading }: EpisodeTab
                 Дата госпіталізації {sortKey === 'admissionDate' && (sortDir === 'asc' ? '↑' : '↓')}
               </Button>
             </TableHead>
-            <TableHead className="hidden sm:table-cell">
+            <TableHead className="whitespace-nowrap">
               <Button variant="ghost" className="whitespace-nowrap p-0 font-semibold" onClick={() => toggleSort('dischargeDate')}>
                 Дата виписки {sortKey === 'dischargeDate' && (sortDir === 'asc' ? '↑' : '↓')}
               </Button>
@@ -127,23 +127,23 @@ export default function EpisodeTable({ episodes, onSelect, loading }: EpisodeTab
               className={(onSelect ? 'cursor-pointer ' : '') + 'pointer-coarse:min-h-11'}
               onClick={() => onSelect?.(ep)}
             >
-              <TableCell className="font-semibold">
+              <TableCell className="person-cell font-medium">
                 {ep.patientName || ep.patientId}
               </TableCell>
-              <TableCell className="hidden text-xs sm:table-cell">
+              <TableCell className="text-sm">
                 {[ep.ward, ep.bedNumber].filter(Boolean).join(' / ') || '—'}
               </TableCell>
-              <TableCell className="hidden max-w-[200px] truncate text-xs md:table-cell">
+              <TableCell className="min-w-48 max-w-80 whitespace-normal wrap-anywhere text-[13px] leading-snug">
                 {ep.admissionDiagnosis || '—'}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {new Date(ep.admissionDate).toLocaleDateString('uk-UA')}
               </TableCell>
-              <TableCell className="hidden whitespace-nowrap sm:table-cell">
+              <TableCell className="whitespace-nowrap">
                 {ep.dischargeDate ? new Date(ep.dischargeDate).toLocaleDateString('uk-UA') : '-'}
               </TableCell>
               <TableCell>
-                <Badge variant={statusColors[ep.status] || 'default'}>
+                <Badge className="episode-state" data-status={ep.status} variant={statusColors[ep.status] || 'default'}>
                   {statusLabels[ep.status] || ep.status}
                 </Badge>
               </TableCell>
@@ -151,8 +151,7 @@ export default function EpisodeTable({ episodes, onSelect, loading }: EpisodeTab
                 {onSelect && (
                   <button
                     type="button"
-                    className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-semibold border-none bg-transparent p-0"
-                    style={{ color: '#FF8C66' }}
+                    className="flex min-h-[44px] cursor-pointer items-center text-[13px] font-medium text-action dark:text-secondary underline-offset-4 hover:underline"
                     onClick={(e) => { e.stopPropagation(); onSelect(ep); }}
                   >
                     Відкрити

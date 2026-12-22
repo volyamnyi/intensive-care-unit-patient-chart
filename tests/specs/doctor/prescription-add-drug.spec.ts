@@ -41,6 +41,10 @@ test.describe('Medicine add button — in-progress list', () => {
   test('«Додати» becomes active after typing a valid drug name (no dropdown click)', async ({ page }) => {
     const input = page.getByPlaceholder('Препарат').first();
     await input.fill(drugName);
+    const method = page.getByRole('combobox', { name: 'Спосіб' });
+    await page.getByRole('button', { name: 'Додати', exact: true }).click();
+    await expect(method).toBeFocused();
+    await expect(page.getByText('Оберіть спосіб введення препарату')).toBeVisible();
     // Wait for the debounce (300 ms) + catalog fetch to settle; the button
     // must be enabled purely from `medSearch`.
     const add = page.getByRole('button', { name: 'Додати', exact: true });
@@ -50,6 +54,7 @@ test.describe('Medicine add button — in-progress list', () => {
   test('«Додати» with a typed-only name submits and adds the medicine', async ({ page }) => {
     const input = page.getByPlaceholder('Препарат').first();
     await input.fill(drugName);
+    await page.getByRole('combobox', { name: 'Спосіб' }).selectOption({ label: 'Пероральний' });
 
     const add = page.getByRole('button', { name: 'Додати', exact: true });
     await expect(add).toBeEnabled({ timeout: 10000 });
@@ -75,6 +80,7 @@ test.describe('Medicine add button — in-progress list', () => {
     const opt = page.getByRole('button', { name: drugName }).first();
     await expect(opt).toBeVisible({ timeout: 10000 });
     await opt.click();
+    await page.getByRole('combobox', { name: 'Спосіб' }).selectOption({ label: 'Пероральний' });
 
     const add = page.getByRole('button', { name: 'Додати', exact: true });
     await expect(add).toBeEnabled();

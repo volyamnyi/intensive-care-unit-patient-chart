@@ -30,6 +30,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = "app.seed-data.enabled=false")
@@ -38,6 +43,31 @@ class TpLl02PdfIntegrationTest {
 
     @Autowired
     private FlowInstanceService instanceService;
+
+    @Autowired
+    @Qualifier("prosthDataSource")
+    private javax.sql.DataSource dataSource;
+
+    @Test
+    @Transactional(transactionManager = "prosthTransactionManager", propagation = Propagation.NOT_SUPPORTED)
+    void reportAuditAfterRenderingPersistsWithoutAnAmbientTransaction() {
+        UUID id = UUID.randomUUID();
+        var jdbc = new JdbcTemplate(dataSource);
+        SecurityContextHolder.getContext().setAuthentication(
+                new TestingAuthenticationToken("prosthetist", 7L, "ROLE_PROSTHETIST"));
+        try {
+            instanceService.recordReportDownload(id);
+            instanceService.recordReportFailure(id);
+            assertThat(jdbc.queryForList("""
+                    SELECT (payload->>'action') || ':' || (payload->>'outcome') FROM audit_outbox
+                    WHERE payload->'target'->>'entityId' = ?
+                    """, String.class, id.toString())).containsExactlyInAnyOrder(
+                    "prosthetics.report.download:SUCCESS", "prosthetics.report.generate:FAILURE");
+        } finally {
+            SecurityContextHolder.clearContext();
+            jdbc.update("DELETE FROM audit_outbox WHERE payload->'target'->>'entityId' = ?", id.toString());
+        }
+    }
 
     @Autowired
     private FlowTemplateService templateService;

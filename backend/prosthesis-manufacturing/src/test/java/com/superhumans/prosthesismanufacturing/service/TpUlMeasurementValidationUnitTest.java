@@ -14,7 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Issue #488 — the upper-limb measurement contract shared by TP-UL-01
  * (e0000002) and TP-UL-02 (e0000100): optional amputation side, four optional
- * millimetre fields, and the ≥3 rule over the 17 diagram keys only.
+ * millimetre fields, and the ≥3 rule over the approved diagram keys only.
  */
 class TpUlMeasurementValidationUnitTest {
 
@@ -52,6 +52,18 @@ class TpUlMeasurementValidationUnitTest {
 
     private SnapshotStep ul02Step() {
         return measurementStep(UL02_STEP_ID);
+    }
+
+    @Test
+    void onlyUl02CountsTheIndependentStumpInputs() {
+        String values = """
+                {"stump_forearm_width":"12","stump_cast_height_at_epicondyle":"3",
+                 "stump_distal_forearm_circumference":"24","ppe-measurement-non-sterile-gloves":true}
+                """;
+        assertThatCode(() -> service.validateValues(values, ul02Step())).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.validateValues(values, ul01Step())).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.validateValues(values.replace("24", "abc"), ul02Step()))
+                .isInstanceOf(BadRequestException.class);
     }
 
     private String ul01Values(String extraJson) {

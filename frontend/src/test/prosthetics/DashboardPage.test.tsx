@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import DashboardPage from '@/pages/prosthetics/DashboardPage';
 import type { FlowInstance } from '@/prosthetics/types';
@@ -79,6 +79,7 @@ function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/prosthetics']}>
       <Routes>
+        <Route path="/prosthetics/new/select-patient" element={<div>Select Patient</div>} />
         <Route path="/prosthetics" element={<DashboardPage />} />
         <Route path="/prosthetics/process/:id/wizard" element={<div>Wizard Page</div>} />
         <Route path="/prosthetics/process/:id/done" element={<div>Done Page</div>} />
@@ -106,8 +107,8 @@ describe('DashboardPage', () => {
     });
   });
 
-  it('renders the page title and new-process button', () => {
-    renderPage();
+  it('renders the page title and new-process button', async () => {
+    await act(async () => { renderPage(); });
     expect(screen.getByText('Виробництво протезів')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Новий процес/ })).toBeInTheDocument();
   });
@@ -174,7 +175,7 @@ describe('DashboardPage', () => {
   it('filters instances client-side by search query', async () => {
     flowInstanceApiMock.list.mockResolvedValue({
       data: [
-        baseInstance({ id: 'i1', orderNumber: 'ПВ-26-0413' }),
+        baseInstance({ id: 'i1', orderNumber: 'MIS-123-99', misOrderNumber: 'ПВ-26-0413' }),
         baseInstance({ id: 'i2', orderNumber: 'ПВ-26-0414' }),
       ],
     });
@@ -237,5 +238,6 @@ describe('DashboardPage', () => {
     renderPage();
     await waitFor(() => expect(flowInstanceApiMock.list).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: /Новий процес/ }));
+    expect(await screen.findByText('Select Patient')).toBeVisible();
   });
 });

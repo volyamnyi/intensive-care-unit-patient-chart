@@ -449,6 +449,44 @@ describe('WizardScreen', () => {
     expect(screen.queryByRole('button', { name: /Контроль якості/ })).not.toBeInTheDocument();
   });
 
+  it.each(['TP-UL-01', 'TP-UL-02'])('validates the new pause reasons for %s', async (name) => {
+    flowInstanceApiMock.getSnapshot.mockResolvedValue({ data: { ...baseSnapshot(), name } });
+    flowInstanceApiMock.pause.mockResolvedValue({ data: { ...inProgressInstance(), status: 'PAUSED' } });
+    renderWizard();
+    fireEvent.click(await screen.findByRole('button', { name: /Пауза/ }));
+    expect(screen.getAllByRole('radio')).toHaveLength(5);
+    for (const label of [
+      'Сімейні обставини пацієнта', 'Медичні протипокази', 'Проходження пацієнтом ВЛК',
+      'Відсутність протезиста-ортезиста (відрядження / лікарняний)', 'Інше',
+    ]) expect(screen.getByRole('radio', { name: label })).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Призупинити' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Інше' }));
+    const note = screen.getByLabelText('Уточніть причину паузи');
+    fireEvent.change(note, { target: { value: '   ' } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(note, { target: { value: '  Перенесено візит  ' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(flowInstanceApiMock.pause).toHaveBeenCalledWith('inst-1', {
+      category: 'OTHER', note: 'Перенесено візит',
+    }));
+  });
+
+  it('omits the explanation when switching from Other to a standard reason', async () => {
+    flowInstanceApiMock.getSnapshot.mockResolvedValue({ data: { ...baseSnapshot(), name: 'TP-UL-01' } });
+    flowInstanceApiMock.pause.mockResolvedValue({ data: { ...inProgressInstance(), status: 'PAUSED' } });
+    renderWizard();
+    fireEvent.click(await screen.findByRole('button', { name: /Пауза/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Інше' }));
+    fireEvent.change(screen.getByLabelText('Уточніть причину паузи'), { target: { value: 'Чернетка' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Медичні протипокази' }));
+    expect(screen.queryByLabelText('Уточніть причину паузи')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Призупинити' }));
+    await waitFor(() => expect(flowInstanceApiMock.pause).toHaveBeenCalledWith('inst-1', {
+      category: 'MEDICAL_CONTRAINDICATIONS',
+    }));
+  });
+
   it('opens pause dialog and calls pause API', async () => {
     flowInstanceApiMock.pause.mockResolvedValue({
       data: { ...inProgressInstance(), status: 'PAUSED', pauseCategory: 'VLC_PASSING' },

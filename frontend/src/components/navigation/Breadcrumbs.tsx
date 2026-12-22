@@ -61,11 +61,11 @@ export default function Breadcrumbs() {
   if (items.length === 0) return null;
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted-foreground mb-2 overflow-x-auto whitespace-nowrap touch-pan-x">
+    <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-muted-foreground mb-4 overflow-x-auto whitespace-nowrap touch-pan-x">
       {items.map((item, idx) => {
         const isLast = idx === items.length - 1;
         return (
-          <span key={idx} className="flex items-center gap-1">
+          <span key={idx} className="flex items-center gap-2">
             {idx > 0 && <span className="text-muted-foreground/60">/</span>}
             {item.to && !isLast ? (
               <RouterLink to={item.to} className="hover:text-primary transition-colors">

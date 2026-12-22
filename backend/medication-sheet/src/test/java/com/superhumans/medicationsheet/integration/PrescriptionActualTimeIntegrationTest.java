@@ -81,7 +81,8 @@ class PrescriptionActualTimeIntegrationTest {
         // Build the day/parts graph in memory and persist through the item's
         // cascade, so the service's V3 context (item.getDays()) sees the day.
         PrescriptionItem item = PrescriptionItem.builder()
-                .list(list).medicineName("Paracetamol").status("Active").build();
+                .list(list).medicineName("Paracetamol").medicineMethod("Пероральний")
+                .status("Active").build();
         PrescriptionItemDay day = PrescriptionItemDay.builder()
                 .item(item).dayDate(DAY_DATE).build();
         PrescriptionDayPart part = PrescriptionDayPart.builder()
@@ -148,7 +149,8 @@ class PrescriptionActualTimeIntegrationTest {
                 .status("Saved")
                 .build());
         PrescriptionItem todayItem = PrescriptionItem.builder()
-                .list(todayList).medicineName("Paracetamol").status("Active").build();
+                .list(todayList).medicineName("Paracetamol").medicineMethod("Пероральний")
+                .status("Active").build();
         PrescriptionItemDay todayDay = PrescriptionItemDay.builder()
                 .item(todayItem).dayDate(LocalDate.now()).build();
         PrescriptionDayPart todayPart = PrescriptionDayPart.builder()

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, ExternalLink, FileText, Plus, RotateCcw } from 'lucide-react';
+import { X, ExternalLink, FileText, Plus, RotateCcw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -314,11 +314,14 @@ export default function PrescriptionPage() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-rubik text-xl font-extrabold text-foreground">
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <h1 className="mr-auto font-brand text-2xl font-bold text-foreground">
           Листок лікарських призначень
         </h1>
-        <div className="flex items-center gap-1.5 rounded-lg bg-muted p-0.5">
+        <Button variant="outline" onClick={() => navigate('/prescriptions/antibiotics')}>
+          <FileText className="size-4" /> Звіт про антибіотики
+        </Button>
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
           <Button
             variant={dept === 'surgery' ? 'default' : 'ghost'}
             size="sm"
@@ -337,7 +340,7 @@ export default function PrescriptionPage() {
       </div>
 
       {error && (
-        <Alert variant="destructive" className="mb-2">
+        <Alert variant="destructive" className="mb-2 pr-12">
           <AlertDescription>{error}</AlertDescription>
           <Button variant="ghost" size="sm" onClick={() => loadPatients()}>
             <RotateCcw className="mr-1 size-4" />
@@ -349,12 +352,15 @@ export default function PrescriptionPage() {
         </Alert>
       )}
 
-      <Input
-        placeholder="Пошук пацієнта за ПІБ, ID, палатою або лікарем"
-        value={search}
-        onChange={e => setSearch(e.target.value)}
-        className="mb-2 max-w-[500px]"
-      />
+      <div className="relative mb-4 max-w-xl">
+        <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="Пошук пацієнта за ПІБ, ID, палатою або лікарем"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          className="h-10 pl-10"
+        />
+      </div>
 
       {loading ? (
         <div className="flex flex-col gap-2" data-testid="patients-loading">
@@ -363,7 +369,7 @@ export default function PrescriptionPage() {
           ))}
         </div>
       ) : (
-        <Table>
+        <Table className="data-list roster">
           <TableHeader>
             <TableRow>
               <TableHead className="w-[92px]">ППР</TableHead>
@@ -404,7 +410,7 @@ export default function PrescriptionPage() {
             {filteredRows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center">
-                  <span className="py-2 text-muted-foreground">
+                  <span className="block py-6 text-muted-foreground">
                     {search ? 'Пацієнтів не знайдено' : 'Немає пацієнтів у відділенні'}
                   </span>
                 </TableCell>
@@ -425,16 +431,16 @@ export default function PrescriptionPage() {
                   </TableCell>
                   <TableCell>{row.patient.id}</TableCell>
                   <TableCell>
-                    <span className="font-semibold">{row.patient.fullName}</span>
+                    <span className="block min-w-40 max-w-80 whitespace-normal wrap-anywhere font-medium">{row.patient.fullName}</span>
                   </TableCell>
                   <TableCell>{row.patient.room || '—'}</TableCell>
                   <TableCell>{row.patient.bed || '—'}</TableCell>
-                  <TableCell>{row.patient.doctorName || '—'}</TableCell>
-                  <TableCell>{getStatusText(row.patient, row.lists)}</TableCell>
+                  <TableCell className="person-cell">{row.patient.doctorName || '—'}</TableCell>
+                  <TableCell><span className="roster-status">{getStatusText(row.patient, row.lists)}</span></TableCell>
                   <TableCell>
                     <Button
                       size="sm"
-                      className="rounded-full px-1.5 text-[0.8125rem] font-semibold normal-case"
+                      className="rounded-full px-3 text-[0.8125rem] font-medium normal-case"
                       variant="outline"
                       onClick={() => handleOpenDrawer(row.patient, row.lists)}
                     >
@@ -454,11 +460,11 @@ export default function PrescriptionPage() {
       {/* Drawer */}
       {drawerOpen && (
         <>
-          <div className="fixed inset-0 z-40 bg-black/15" onClick={handleCloseDrawer} />
-          <div className="fixed right-0 top-0 z-50 flex h-full w-[90vw] flex-col border-l bg-card shadow-lg sm:w-[400px]">
-            <div className="flex items-center justify-between border-b p-2.5">
+          <div className="fixed inset-0 z-40 bg-black/30" onClick={handleCloseDrawer} />
+          <div className="fixed right-0 top-0 z-50 flex h-dvh w-[90vw] flex-col wrap-anywhere border-l bg-card shadow-floating sm:w-[420px]">
+            <div className="flex items-center justify-between border-b p-4">
               <div>
-                <div className="font-rubik text-base font-bold leading-tight">{drawerPatient?.fullName}</div>
+                <div className="font-brand text-lg font-bold leading-tight">{drawerPatient?.fullName}</div>
                 <div className="text-xs text-muted-foreground">
                   ID: {drawerPatient?.id} · {drawerPatient?.room || '—'} · {drawerPatient?.bed || '—'}
                 </div>
@@ -468,7 +474,7 @@ export default function PrescriptionPage() {
               </Button>
             </div>
 
-            <div className="flex-1 overflow-auto p-2">
+            <div className="min-h-0 flex-1 overflow-auto p-3">
               <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.5px] text-muted-foreground">
                 Листки призначень ({drawerLists.length})
               </div>

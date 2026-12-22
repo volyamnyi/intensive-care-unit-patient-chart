@@ -1,3 +1,4 @@
+import { useOrderNumbers } from '@/prosthetics/useOrderNumber';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search, RefreshCw, ClipboardCheck, PauseCircle, CheckCircle2, XCircle, Wrench, ArrowRightLeft } from 'lucide-react';
@@ -100,19 +101,20 @@ export default function DashboardPage() {
     [instances],
   );
 
+  const orderNumber = useOrderNumbers(hasPermission('PROSTHETICS_PRODUCTION_PATIENT_VIEW') ? instances : null);
   const filtered = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return instances.filter((i) => {
       if (!matchesFilter(i, activeFilter)) return false;
       if (!query) return true;
       return (
-        (i.orderNumber ?? '').toLowerCase().includes(query) ||
+        (orderNumber(i) ?? '').toLowerCase().includes(query) ||
         (i.patientPib ?? '').toLowerCase().includes(query) ||
         (i.templateName ?? '').toLowerCase().includes(query) ||
         i.id.toLowerCase().includes(query)
       );
     });
-  }, [instances, activeFilter, searchQuery]);
+  }, [instances, activeFilter, searchQuery, orderNumber]);
 
   const handleCreate = () => {
     resetDraft();
@@ -137,11 +139,11 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="max-w-page-wide mx-auto w-full px-4 py-6 sm:px-6">
+    <div className="max-w-page-wide mx-auto w-full py-2">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <Wrench className="size-8 text-mint" />
-          <h1 className="font-display text-2xl font-bold">Виробництво протезів</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          <Wrench className="size-8 shrink-0 text-mint" />
+          <h1 className="font-brand text-2xl font-bold">Виробництво протезів</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canDelegate && (
@@ -164,13 +166,13 @@ export default function DashboardPage() {
         </Alert>
       )}
 
-      <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-1 min-[420px]:grid-cols-2 gap-4 xl:grid-cols-4">
         {statCards.map((card) => (
           <Card key={card.key}>
-            <CardContent className="flex items-center gap-3 py-4">
-              <card.icon className={`size-8 ${card.color}`} />
+            <CardContent className="metric flex min-w-0 items-center gap-3">
+              <card.icon className={`size-9 shrink-0 ${card.color}`} />
               <div>
-                <div className="font-display text-2xl font-bold leading-none">{card.value}</div>
+                <div className="font-brand text-2xl font-bold leading-none">{card.value}</div>
                 <div className="mt-1 text-xs text-muted-foreground">{card.label}</div>
               </div>
             </CardContent>
@@ -178,8 +180,8 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      <div className="mb-4 flex gap-2">
-        <div className="relative flex-1 max-w-sm">
+      <div className="mb-4 flex flex-wrap gap-2">
+        <div className="relative min-w-44 flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <Input
             placeholder="Пошук за номером замовлення або пацієнтом..."
@@ -208,12 +210,12 @@ export default function DashboardPage() {
             <Skeleton className="h-10 w-full" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="py-12 text-center">
+          <div className="rounded-xl border border-dashed bg-card py-12 text-center">
             <p className="text-muted-foreground">Немає процесів за поточним фільтром</p>
           </div>
         ) : (
           <div className="overflow-x-auto touch-pan-x">
-            <Table>
+            <Table className="data-list production-list">
               <TableHeader>
                 <TableRow>
                   <TableHead>Процес</TableHead>
@@ -237,8 +239,8 @@ export default function DashboardPage() {
                       onClick={() => openInstance(instance)}
                     >
                       <TableCell className="font-mono text-xs">#{instance.id.slice(0, 8)}</TableCell>
-                      <TableCell>{instance.patientPib ?? '—'}</TableCell>
-                      <TableCell>{instance.orderNumber ?? '—'}</TableCell>
+                      <TableCell className="person-cell">{instance.patientPib ?? '—'}</TableCell>
+                      <TableCell>{orderNumber(instance) ?? '—'}</TableCell>
                       <TableCell>{instance.templateName ?? '—'}</TableCell>
                       <TableCell>{instance.currentStageName ?? '—'}</TableCell>
                       <TableCell>{instance.currentStepName ?? '—'}</TableCell>

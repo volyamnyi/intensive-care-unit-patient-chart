@@ -33,7 +33,7 @@ VALUES
 
 INSERT INTO llp.prescription_items (id, list_id, medicine_name, medicine_method, regime, status, sort_order, created_at, created_by, updated_at, updated_by, version, is_deleted)
 VALUES
-('dddd0001-0001-0001-0001-000000000001', 'cccc0001-0001-0001-0001-000000000001', N'Aspirin', N'PO', N'BID', N'Active', 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
+('dddd0001-0001-0001-0001-000000000001', 'cccc0001-0001-0001-0001-000000000001', N'Aspirin', N'Пероральний', N'BID', N'Active', 0, SYSDATETIME(), 11, SYSDATETIME(), 11, 0, 0);
 
 INSERT INTO llp.prescription_item_days (id, item_id, day_date, created_at, created_by, updated_at, updated_by, version)
 VALUES

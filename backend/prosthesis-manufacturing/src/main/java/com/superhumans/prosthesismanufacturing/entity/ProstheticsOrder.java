@@ -19,6 +19,16 @@ public class ProstheticsOrder extends BaseEntity {
     @Column(name = "order_number", nullable = false, length = 32)
     String orderNumber;
 
+    @Column(name = "mis_order_number")
+    String misOrderNumber;
+
+    public String displayOrderNumber() {
+        if (misOrderNumber != null && !misOrderNumber.isBlank()) {
+            return misOrderNumber;
+        }
+        return orderNumber != null && orderNumber.startsWith("MIS-") ? null : orderNumber;
+    }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "patient_id", nullable = false)
     ProstheticsPatient patient;

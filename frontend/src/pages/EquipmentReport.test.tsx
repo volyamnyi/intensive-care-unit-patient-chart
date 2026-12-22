@@ -66,6 +66,8 @@ function metric(container: HTMLElement, name: string): string {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 15, 12));
   vi.clearAllMocks();
   mockGet.mockImplementation((path: string) =>
     path.endsWith('/timeline')
@@ -75,6 +77,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

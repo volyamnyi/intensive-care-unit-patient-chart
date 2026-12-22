@@ -102,7 +102,7 @@ export default function PatientStatePanel({
             onChange={(e) => setForm((prev) => ({ ...prev, generalCondition: e.target.value }))} className="mb-1 h-7 pointer-coarse:min-h-11" />
           <textarea placeholder={'Примітки'} value={form.additionalNotes}
             onChange={(e) => setForm((prev) => ({ ...prev, additionalNotes: e.target.value }))}
-            className="mb-1 h-7 w-full min-h-[2.5rem] md:min-h-[72px] rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring md:text-sm dark:bg-input/30"
+            className="mb-1 h-7 w-full min-h-[2.5rem] md:min-h-[72px] rounded-lg border border-control bg-transparent px-2.5 py-1 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring md:text-sm dark:bg-input/30"
             rows={2}
           />
           <div className="flex flex-row gap-1 items-center">

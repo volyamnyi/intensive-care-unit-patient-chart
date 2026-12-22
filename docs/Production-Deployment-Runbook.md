@@ -35,7 +35,7 @@ Supercare — пошаговий посібник із переведення з
 | `DoctorEleks` (SQL Server, схеми `llp`/`llp_transfer`) | medication-sheet | Prescription lists/items/executions, vital signs, drug-interaction catalog |
 | `my_fullstack_prosth` | prosthesis-manufacturing | Prosthesis patients, orders, templates, instances, evidence |
 
-3 фізичні бази в PostgreSQL для core/icu/prosth (CI використовує версію 16; продакшн — теж 16 або новішу) плюс SQL Server для ЛЛП (локально Docker `LLPLab`, прод — реальна МІС; схема застосовується DBA-пакетом `db/mssql/llp/DoctorEleks.sql`, не Liquibase). Кожна PostgreSQL-база має **свій** Liquibase bean + **свій** changeset master + **свій** seed script:
+3 фізичні бази в PostgreSQL для core/icu/prosth (CI використовує версію 16; продакшн — теж 16 або новішу) плюс SQL Server для ЛЛП (локально Docker `LLPLab`, прод — реальна МІС; [вибір DBA-пакета](../db/mssql/llp/DoctorEleks.md), для SQL Server 2022 / 110 / `Latin1_General_CI_AI` / RCSI ON — `DoctorEleks-110.sql`). Кожна PostgreSQL-база має **свій** Liquibase bean + **свій** changeset master + **свій** seed script:
 
 | БД | Liquibase bean | Master changelog | Seed |
 |---|---|---|---|

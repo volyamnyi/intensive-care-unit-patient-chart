@@ -19,15 +19,13 @@ BEGIN TRY
     IF SCHEMA_ID('llp') IS NOT NULL OR SCHEMA_ID('llp_transfer') IS NOT NULL
         THROW 53004, 'Existing LLP schema: stop and check schema_history', 1;
     IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE database_id=DB_ID()
-        AND is_read_only=0 AND is_read_committed_snapshot_on=0
-        AND compatibility_level >= 160
-        AND (CONVERT(int,COLLATIONPROPERTY(collation_name,'ComparisonStyle')) & 3)=1)
-        THROW 53005, 'Review compatibility, CI/AS, RCSI or read-only state with DBA; do not change MIS settings', 1;
+        AND is_read_only=0 AND -- @databaseProfile
     -- @baseline
     IF NOT EXISTS (SELECT 1 FROM llp.schema_history
         WHERE schema_version=1 AND script_digest='$(ScriptDigest)')
         THROW 53007, 'Baseline mismatch', 1;
     -- @transfer
+    -- @method
     -- @verify
 
     SELECT SCHEMA_NAME(schema_id) AS schema_name, COUNT(*) AS table_count FROM sys.tables

@@ -1,4 +1,4 @@
-param([switch]$Full, [switch]$Reactor, [switch]$Pdf, [switch]$Transfer, [switch]$Semantics, [switch]$Scale, [switch]$E2E)
+param([switch]$Full, [switch]$Reactor, [switch]$Pdf, [switch]$Transfer, [switch]$Semantics, [switch]$Scale, [switch]$E2E, [switch]$Methods)
 $ErrorActionPreference = 'Stop'
 # Invoke via pwsh -File so the caller's environment remains untouched.
 Get-ChildItem Env: | Where-Object { $_.Name -match '^(APP_|SPRING_|LLP_|VITE_)' } |
@@ -65,6 +65,11 @@ Set-Location "$PSScriptRoot/../../backend"
 $goals = @('test', '-Dtest=LabTransferTest,MedicationSqlServerLabTest,LabAuditHashTest',
     '-Dsurefire.failIfNoSpecifiedTests=false')
 if ($Full) { $goals = @('verify') }
+if ($Methods) {
+    $env:SPRING_PROFILES_ACTIVE = 'llp-mssql-lab'
+    $goals = @('test', '-Dtest=PrescriptionControllerTest,PrescriptionItemServiceTest,PrescriptionItemPackageIntegrationTest,MedicineCategoryResolverTest,AntibioticReportTest',
+        '-Dsurefire.failIfNoSpecifiedTests=false')
+}
 $modules = @('-pl', 'medication-sheet', '-am')
 if ($Reactor) { $modules = @(); $goals = @('verify') }
 if ($Pdf) {

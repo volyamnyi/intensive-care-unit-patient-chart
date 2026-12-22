@@ -37,6 +37,32 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class PrescriptionItemService {
+    private static final java.util.Set<String> METHODS = java.util.Set.of(
+            "Пероральний",
+            "Сублінгвальний",
+            "Букальний (защічний)",
+            "Ректальний",
+            "Гастроентеральний (через зонд)",
+            "Внутрішньовенний",
+            "Внутрішньом’язовий",
+            "Підшкірний",
+            "Внутрішньошкірний",
+            "Внутрішньоартеріальний",
+            "Інтратекальний",
+            "Епідуральний",
+            "Внутрішньокістковий",
+            "Внутрішньосуглобовий",
+            "Внутрішньоплевральний",
+            "Внутрішньочеревний (інтраперитонеальний)",
+            "Нашкірний",
+            "Трансдермальний",
+            "Інгаляційний",
+            "Назальний (інтраназальний)",
+            "Очний",
+            "Вушний",
+            "Вагінальний",
+            "Уретральний");
+
 
     PrescriptionItemRepository itemRepository;
     PrescriptionItemDayRepository dayRepository;
@@ -81,6 +107,15 @@ public class PrescriptionItemService {
     @Transactional("medCommandTransactionManager")
     public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
             Long medicineCategoryId, String medicinePackageName) {
+        return addItem(listId, medicineName, atcCode, method, regime, medicineCategoryId, medicinePackageName, null);
+    }
+
+    @Transactional("medCommandTransactionManager")
+    public PrescriptionItem addItem(UUID listId, String medicineName, String atcCode, String method, String regime,
+            Long medicineCategoryId, String medicinePackageName, String medicineCategoryName) {
+        if (method == null || !METHODS.contains(method)) {
+            throw new com.superhumans.exception.BadRequestException("Оберіть спосіб введення препарату зі списку");
+        }
         PrescriptionList list = listRepository.findById(listId)
                 .orElseThrow(() -> new NotFoundException("List not found: " + listId));
         requireNotFinished(list);
@@ -93,6 +128,7 @@ public class PrescriptionItemService {
                 .medicineName(medicineName)
                 .medicineAtcCode(normalizeAtc(atcCode))
                 .medicineCategoryId(medicineCategoryId)
+                .medicineCategoryName(medicineCategoryName)
                 .medicinePackageName(normalizePackageName(medicinePackageName))
                 .medicineMethod(method)
                 .regime(regime)
@@ -181,6 +217,11 @@ public class PrescriptionItemService {
 
     @Transactional("medCommandTransactionManager")
     public PrescriptionItemDay addDay(UUID itemId) {
+        return addDays(itemId, 1, null);
+    }
+
+    @Transactional("medCommandTransactionManager")
+    public PrescriptionItemDay addDays(UUID itemId, int count, LocalDate expectedEnd) {
         PrescriptionItem item = itemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new NotFoundException("Item not found: " + itemId));
         if (Boolean.TRUE.equals(item.getDeleted())) {
@@ -189,7 +230,10 @@ public class PrescriptionItemService {
         requireNotFinished(item.getList());
 
         List<PrescriptionItemDay> existingDays = dayRepository.findByItemIdAndDeletedFalseOrderByDayDateAsc(itemId);
-        if (existingDays.size() >= MAX_DAYS_PER_ITEM) {
+        if (count < 1) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "Вкажіть кількість днів від 1");
+        }
+        if (count > MAX_DAYS_PER_ITEM - existingDays.size()) {
             throw new BusinessException(ErrorCode.BUSINESS_RULE,
                     "Досягнуто максимальну кількість днів призначення (" + MAX_DAYS_PER_ITEM + ")");
         }
@@ -199,6 +243,19 @@ public class PrescriptionItemService {
                 .map(d -> d.plusDays(1))
                 .orElse(LocalDate.now());
 
+        if (expectedEnd != null && (existingDays.isEmpty() || !expectedEnd.equals(nextDate.minusDays(1)))) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE,
+                    "Кінцева дата призначення змінилася. Перевірте оновлений листок.");
+        }
+        PrescriptionItemDay last = appendDay(item, nextDate);
+        for (int i = 1; i < count; i++) {
+            last = appendDay(item, nextDate.plusDays(i));
+        }
+        return last;
+    }
+
+    private PrescriptionItemDay appendDay(PrescriptionItem item, LocalDate nextDate) {
+        UUID itemId = item.getId();
         PrescriptionItemDay day = createDay(item, nextDate);
         log.info("Prescription day added: itemId={}, dayDate={}", item.getId(), nextDate);
         final UUID createdDayId = day.getId();

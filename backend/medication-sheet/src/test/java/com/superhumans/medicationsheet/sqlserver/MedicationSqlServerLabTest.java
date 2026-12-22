@@ -177,7 +177,7 @@ class MedicationSqlServerLabTest {
         new TransactionTemplate(tx).executeWithoutResult(status -> {
             status.setRollbackOnly();
             var list = lists.saveAndFlush(PrescriptionList.builder().patientId(-101L).status("Saved").build());
-            var item = items.addItem(list.getId(), "Синтетичний", null, null, null, 7L);
+            var item = items.addItem(list.getId(), "Синтетичний", null, "Пероральний", null, 7L);
             var em = SharedEntityManagerCreator.createSharedEntityManager(factory);
             em.flush();
             em.clear();

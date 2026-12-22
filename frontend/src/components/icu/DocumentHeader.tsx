@@ -70,7 +70,7 @@ export default function DocumentHeader({
             <b>Вік пацієнта:</b> {patientAge}
           </span>
         )}
-        <span className={cn('ml-auto max-w-[320px] truncate')} title={patientName || undefined}>
+        <span className={cn('sm:ml-auto max-w-full wrap-anywhere')} title={patientName || undefined}>
           <b>Пацієнт:</b> {patientName || '—'}
         </span>
       </div>

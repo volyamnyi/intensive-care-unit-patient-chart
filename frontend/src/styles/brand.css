@@ -1,0 +1,119 @@
+/* Superhumans display type and forms. Clinical charts keep their own density. */
+@media screen {
+  .login-screen { padding: clamp(1rem, 4vw, 4rem); }
+  .login-intro {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: clamp(1.25rem, 4vw, 4rem);
+    background: color-mix(in srgb, var(--color-sage) 62%, var(--color-card));
+    border-radius: var(--radius) var(--radius) 5rem var(--radius);
+  }
+  .dark .login-intro {
+    background: color-mix(in srgb, var(--color-sage) 15%, var(--color-card));
+  }
+  .login-purpose {
+    font: 300 clamp(1.35rem, 2.65vw, 2.1rem)/1.15 var(--font-brand);
+    letter-spacing: -.035em;
+    margin-block: clamp(1.5rem, 4vw, 4rem) 2rem;
+    max-width: 21ch;
+    text-wrap: balance;
+  }
+  .login-purpose strong { font-weight: 800; }
+  .login-module { display: flex; align-items: center; gap: .8rem; }
+  .login-module svg {
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: .5rem;
+    border-radius: 50%;
+    color: var(--color-foreground);
+    background: var(--color-card);
+  }
+  .login-form { padding: 1.5rem .25rem; }
+  .login-form input { border-radius: var(--radius); }
+  @media (min-width: 48rem) {
+    .login-intro {
+      width: 49%;
+      min-height: min(42rem, 80dvh);
+      padding-bottom: clamp(4rem, 7vw, 8rem);
+      border-bottom-right-radius: 50%;
+    }
+    .login-form { padding: 2rem clamp(2rem, 5vw, 5rem); }
+  }
+  @media (max-width: 47.99rem) {
+    .login-frame { max-width: 32rem; }
+    .login-purpose { margin-block: 1rem; max-width: 100%; }
+    .login-module svg { width: 1.625rem; height: 1.625rem; padding: .3rem; }
+    .login-form h1 { font-size: 1.875rem; }
+    .login-form > svg { width: 2rem; height: 2rem; margin-bottom: .25rem; }
+  }
+
+  .module-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .15rem clamp(.5rem, 2vw, 1rem);
+    padding-block: 1rem;
+  }
+  .module-item [data-slot="card-description"] { grid-column: 2; text-wrap: pretty; }
+  .module-icon, .module-arrow {
+    grid-row: 1 / 3;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .module-icon { grid-column: 1; background: color-mix(in srgb, currentColor 9%, transparent); }
+  .dark .module-icon svg { filter: brightness(1.65); }
+  .module-arrow {
+    grid-column: 3;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: .45rem;
+    background: var(--color-brand);
+    color: var(--color-brand-ink);
+    stroke-width: 1.5;
+  }
+  .module-card { transition: background-color .16s, box-shadow .16s; }
+  .module-card:hover {
+    background: color-mix(in srgb, var(--color-sage) 32%, var(--color-card));
+    box-shadow: var(--shadow-panel);
+  }
+  .module-card:hover .module-arrow { background: white; }
+  @media (max-width: 25rem) {
+    .module-item { padding-inline: .625rem; }
+    .module-icon, .module-arrow { width: 2rem; height: 2rem; }
+    .module-item [data-slot="card-description"] { font-size: .8125rem; }
+  }
+
+  .workspace h1, .equipment h1, [data-slot="dialog-title"], [data-slot="card-title"] {
+    font-family: var(--font-brand);
+    letter-spacing: -.025em;
+  }
+  .workspace h1.text-2xl { font-size: clamp(1.45rem, 2.1vw, 1.875rem); line-height: 1.2; }
+  .app-nav a { font-size: .875rem; }
+  .app-nav a svg { stroke-width: 1.75; }
+  .app-nav a[aria-current="page"] svg { color: var(--color-action); }
+  .dark .app-nav a[aria-current="page"] svg { color: var(--color-secondary); }
+  .app-nav a:last-child:not(:first-child) { margin-top: .875rem; position: relative; }
+  .app-nav a:last-child:not(:first-child)::before {
+    content: "";
+    position: absolute;
+    inset: -.55rem .4rem auto;
+    border-top: 1px solid var(--color-border);
+  }
+  .app-header > div { max-width: var(--container-page-wide); }
+  .app-header button[aria-label] { border-radius: 50%; }
+  .metric > svg {
+    width: 2.875rem;
+    height: 2.875rem;
+    border-radius: 50%;
+    padding: .65rem;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  .metric > div { min-width: 0; overflow-wrap: anywhere; }
+  .metric .font-brand { font-size: 1.875rem; font-variant-numeric: tabular-nums; }
+  .dark .eq-brand img { filter: invert(1); }
+}

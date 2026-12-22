@@ -359,6 +359,27 @@
         "height": 178,
         "weight": 80,
         "note": "Стаб-документ 121 для setup-order-documents (перевірка звуження до 120/121)"
+      },
+      {
+        "documentId": 6003,
+        "documentName": "Замовлення на ремонт ( нижні кінцівки )",
+        "documentCreationDate": "2026-12-19T12:37:53",
+        "documentUserLogin": "stub-doctor",
+        "documentTemplateId": 346,
+        "documentTemplateName": "Замовлення на ремонт ( нижні кінцівки )",
+        "documentKindCode": "ORDER",
+        "documentKindName": "Замовлення",
+        "documentUrl": "{STUB_BASE}/doc/6003",
+        "patientId": 13373,
+        "orderDate": "2026-12-19T00:00:00",
+        "orderNumber": "РПН-26-13373-1538",
+        "patientFullName": "Стабенко Іван Вигаданович",
+        "productCode": "06 24 09",
+        "productName": "Протез гомілки модульний з манжеткою на стегно 3 мобільності",
+        "mobilityLevel": "Інший / Не вказано",
+        "patientGender": "Жіноча",
+        "age": 36,
+        "note": "заміна стопи"
       }
     ],
     "900001": [
@@ -415,6 +436,25 @@
         "height": 168,
         "weight": 71,
         "note": "Стаб-документ 121 для сід-пацієнта 900002 (префіл бланку TP-LL-02)"
+      },
+      {
+        "documentId": 5003,
+        "documentName": "Замовлення на ремонт ( нижні кінцівки )",
+        "documentCreationDate": "2026-12-19T12:37:53",
+        "documentUserLogin": "stub-doctor",
+        "documentTemplateId": 346,
+        "documentTemplateName": "Замовлення на ремонт ( нижні кінцівки )",
+        "documentUrl": "{STUB_BASE}/doc/5003",
+        "patientId": 900002,
+        "orderDate": "2026-12-19T00:00:00",
+        "orderNumber": "РПН-26-900002-1538",
+        "patientFullName": "Гаврилюк Олена Миколаївна",
+        "productCode": "06 24 09",
+        "productName": "Протез гомілки модульний",
+        "mobilityLevel": "Інший / Не вказано",
+        "patientGender": "Жіноча",
+        "age": 39,
+        "note": "заміна стопи"
       }
     ],
     "10605": [

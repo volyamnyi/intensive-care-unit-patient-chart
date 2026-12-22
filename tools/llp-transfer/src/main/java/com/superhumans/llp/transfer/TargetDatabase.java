@@ -106,7 +106,7 @@ final class TargetDatabase implements AutoCloseable {
                         """)) {
             if (!rows.next() || !"LLPLab".equals(rows.getString(1))
                     || !"llp_test".equals(rows.getString(2)) || rows.getInt(3) != 1
-                    || rows.getInt(4) != 2 || rows.getInt(5) != 0
+                    || rows.getInt(4) != 4 || rows.getInt(5) != 0
                     || rows.getInt(6) != 1 || rows.getInt(7) != 1 || rows.getInt(8) != 1) {
                 throw new TransferException("TARGET_NOT_READY");
             }

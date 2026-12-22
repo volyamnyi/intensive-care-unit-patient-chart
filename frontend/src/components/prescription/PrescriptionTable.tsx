@@ -35,11 +35,11 @@ export default function PrescriptionTable({ prescriptions, onSelect, loading }: 
 
   return (
     <div className="overflow-x-auto touch-pan-x">
-      <Table>
+      <Table className="data-list">
         <TableHeader>
           <TableRow>
             <TableHead>Документ</TableHead>
-            <TableHead className="hidden sm:table-cell">Пацієнт ID</TableHead>
+            <TableHead className="table-cell">Пацієнт ID</TableHead>
             <TableHead>Статус</TableHead>
             <TableHead></TableHead>
           </TableRow>
@@ -51,8 +51,8 @@ export default function PrescriptionTable({ prescriptions, onSelect, loading }: 
               className={onSelect ? 'cursor-pointer hover:bg-accent' : ''}
               onClick={() => onSelect?.(prescription)}
             >
-              <TableCell className="font-semibold">{prescription.documentName}</TableCell>
-              <TableCell className="hidden sm:table-cell">{prescription.patientId}</TableCell>
+              <TableCell className="person-cell font-semibold">{prescription.documentName}</TableCell>
+              <TableCell className="table-cell">{prescription.patientId}</TableCell>
               <TableCell>
                 <Badge variant={statusVariant[prescription.status] || 'outline'}>
                   {statusLabels[prescription.status] || prescription.status}
@@ -61,7 +61,7 @@ export default function PrescriptionTable({ prescriptions, onSelect, loading }: 
               <TableCell>
                 {onSelect && (
                   <span
-                    className="text-primary font-semibold text-xs cursor-pointer flex items-center min-h-11"
+                    className="text-action dark:text-secondary font-semibold text-sm cursor-pointer flex items-center min-h-11"
                     role="button"
                     tabIndex={0}
                     onClick={(e) => { e.stopPropagation(); onSelect(prescription); }}

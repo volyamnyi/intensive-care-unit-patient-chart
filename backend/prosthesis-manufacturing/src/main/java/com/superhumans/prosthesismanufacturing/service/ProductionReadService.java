@@ -615,6 +615,7 @@ public class ProductionReadService {
         if (order != null) {
             row.patientPib(order.getPatient() == null ? null : order.getPatient().getPib());
             row.orderNumber(order.getOrderNumber());
+            row.misOrderNumber(order.getMisOrderNumber());
             row.productCode(order.getProductCode());
             row.productType(order.getProductType() == null ? null : order.getProductType().name());
             row.prosthesisType(order.getProsthesisType());

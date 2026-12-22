@@ -238,18 +238,41 @@ class PrescriptionControllerTest {
     }
 
     @Test
+    void reportRequiresPatientViewAndMedicationAccess() throws Exception {
+        when(permissionService.has("PATIENT_VIEW")).thenReturn(false);
+        mockMvc.perform(get("/api/prescriptions/{listId}/antibiotics", listId)
+                        .with(TestSecurityHelper.doctor()))
+                .andExpect(status().isForbidden());
+        when(permissionService.has("PATIENT_VIEW")).thenReturn(true);
+        when(permissionService.has("MODULE_MEDICATION_ACCESS")).thenReturn(false);
+        mockMvc.perform(get("/api/prescriptions/{listId}/antibiotics", listId)
+                        .with(TestSecurityHelper.doctor()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rejectsMissingMethod() throws Exception {
+        mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"medicineName\":\"Paracetamol\"}")
+                        .with(TestSecurityHelper.doctor()))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void addItem_returnsCreated() throws Exception {
         PrescriptionItem item = PrescriptionItem.builder()
                 .list(testList).medicineName("Paracetamol").status("Active").build();
         item.setId(itemId);
         when(medicineCategoryResolver.resolveMedicine("Paracetamol"))
                 .thenReturn(new MedicineCategoryResolver.ResolvedMedicine(3L, null));
-        when(itemService.addItem(eq(listId), eq("Paracetamol"), isNull(), eq("PO"), eq("BID"), eq(3L), isNull()))
+        when(itemService.addItem(eq(listId), eq("Paracetamol"), isNull(), eq("Пероральний"), eq("BID"),
+                eq(3L), isNull(), isNull()))
                 .thenReturn(item);
 
         mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"medicineName\":\"Paracetamol\",\"medicineMethod\":\"PO\",\"regime\":\"BID\"}")
+                        .content("{\"medicineName\":\"Paracetamol\",\"medicineMethod\":\"Пероральний\",\"regime\":\"BID\"}")
                         .with(TestSecurityHelper.doctor()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.medicineName").value("Paracetamol"));
@@ -267,14 +290,14 @@ class PrescriptionControllerTest {
         item.setId(itemId);
         when(medicineCategoryResolver.resolveMedicine("Amoxicillin"))
                 .thenReturn(new MedicineCategoryResolver.ResolvedMedicine(
-                        7L, "Компоненти та препарати крові"));
-        when(itemService.addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L),
-                eq("Компоненти та препарати крові")))
+                        7L, "Компоненти та препарати крові", "Антибіотики"));
+        when(itemService.addItem(eq(listId), eq("Amoxicillin"), isNull(), eq("Пероральний"), isNull(), eq(7L),
+                eq("Компоненти та препарати крові"), eq("Антибіотики")))
                 .thenReturn(item);
 
         mockMvc.perform(post("/api/prescriptions/{listId}/items", listId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"medicineName\":\"Amoxicillin\",\"medicineCategoryId\":1,"
+                        .content("{\"medicineName\":\"Amoxicillin\",\"medicineMethod\":\"Пероральний\",\"medicineCategoryId\":1,"
                                 + "\"medicinePackageName\":\"Spoofed package\"}")
                         .with(TestSecurityHelper.doctor()))
                 .andExpect(status().isCreated())
@@ -282,8 +305,8 @@ class PrescriptionControllerTest {
                 .andExpect(jsonPath("$.medicinePackageName").value("Компоненти та препарати крові"));
 
         verify(medicineCategoryResolver).resolveMedicine("Amoxicillin");
-        verify(itemService).addItem(eq(listId), eq("Amoxicillin"), isNull(), isNull(), isNull(), eq(7L),
-                eq("Компоненти та препарати крові"));
+        verify(itemService).addItem(eq(listId), eq("Amoxicillin"), isNull(), eq("Пероральний"), isNull(), eq(7L),
+                eq("Компоненти та препарати крові"), eq("Антибіотики"));
     }
 
     @Test
@@ -334,6 +357,19 @@ class PrescriptionControllerTest {
 
         verify(itemService).addDay(itemId);
         verify(itemService).getListItem(itemId);
+    }
+
+    @Test
+    void extendDays_passesCountAndExpectedDate() throws Exception {
+        when(itemService.getListItem(itemId)).thenReturn(itemWithDayAndParts("Paracetamol"));
+        mockMvc.perform(post("/api/prescriptions/items/{itemId}/days", itemId)
+                        .with(TestSecurityHelper.doctor())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"count":3,"expectedEnd":"2026-12-31"}
+                                """))
+                .andExpect(status().isCreated());
+        verify(itemService).addDays(itemId, 3, LocalDate.of(2026, 12, 31));
     }
 
     @Test

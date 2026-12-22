@@ -17,7 +17,7 @@ import { testUser } from '../../helpers/test-users';
 async function uiLogin(page: import('@playwright/test').Page, login: string, password: string) {
   await page.goto('/login');
   await page.getByLabel('Логін').fill(login);
-  await page.getByLabel('Пароль').fill(password);
+  await page.getByLabel('Пароль', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Увійти' }).click();
   await expect(page).toHaveURL(/\/select/, { timeout: 15000 });
 }

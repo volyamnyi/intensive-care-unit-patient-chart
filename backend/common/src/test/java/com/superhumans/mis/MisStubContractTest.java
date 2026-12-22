@@ -55,7 +55,8 @@ class MisStubContractTest {
                     MisApiClient.Param param = invocation.getArgument(1);
                     JsonNode docs = fixtures.get("documentsByPatientId").get(param.value());
                     ObjectNode envelope = mapper.createObjectNode();
-                    long templateId = procedure.equals(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE) ? 120L : 121L;
+                    long templateId = procedure.equals(MisServiceImpl.SPI_UPPER_DOCUMENT_PROCEDURE) ? 120L
+                            : procedure.equals(MisServiceImpl.SPI_LOWER_REPAIR_PROCEDURE) ? 346L : 121L;
                     var filtered = mapper.createArrayNode();
                     if (docs != null && docs.isArray()) {
                         docs.forEach(doc -> {
@@ -65,6 +66,17 @@ class MisStubContractTest {
                     envelope.set(procedure, filtered);
                     return envelope;
                 });
+    }
+
+    @Test
+    void lowerLimbRepairDocuments_parseTemplate346ForPatient13373() {
+        List<DocumentMisDTO> docs = service.getLowerLimbRepairDocuments(13373L);
+        assertThat(docs).hasSize(1);
+        DocumentMisDTO doc = docs.get(0);
+        assertThat(doc.getDocumentTemplateId()).isEqualTo(346L);
+        assertThat(doc.getOrderNumber()).isEqualTo("РПН-26-13373-1538");
+        assertThat(doc.getProductCode()).isEqualTo("06 24 09");
+        assertThat(doc.getDocumentUrl()).contains("/doc/6003");
     }
 
     @Test

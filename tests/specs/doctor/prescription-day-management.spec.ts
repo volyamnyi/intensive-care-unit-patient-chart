@@ -17,7 +17,7 @@ const MENU_LABEL = 'Контекстне меню дня';
 const MENU_WHOLE_DAY_DELETE = 'Видалити цей день';
 
 function formatUa(iso: string): string {
-  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: 'short' });
+  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 }
 
 // The detail page renders TWO tables (item grid AND vital-sign grid), so page-wide
@@ -34,23 +34,9 @@ async function scopeGrid(page: Page): Promise<Locator> {
   return itemsTable(page);
 }
 
-async function gotoDay(page: Page, grid: Locator, iso: string): Promise<void> {
-  const label = formatUa(iso);
-  const header = grid.locator('th', { hasText: label });
-  if (await header.first().isVisible({ timeout: 500 }).catch(() => false)) return;
-  // Items grid renders before the vital grid, so its chevron is the first in DOM order.
-  const shiftRight = page.locator('button:has(.lucide-chevron-right)').first();
-  for (let i = 0; i < 8; i++) {
-    if (await header.first().isVisible({ timeout: 200 }).catch(() => false)) return;
-    if (await shiftRight.isDisabled().catch(() => true)) break;
-    await shiftRight.click();
-    await page.waitForTimeout(150);
-  }
-  await expect(header.first()).toBeVisible({ timeout: 2_000 });
-}
-
 test.describe('Doctor — prescription day add + remove (UI)', () => {
   let doctorToken = '';
+  let medicine: string;
   test.beforeAll(async ({ request }) => {
     doctorToken = await getToken(request, 1);
   });
@@ -58,7 +44,8 @@ test.describe('Doctor — prescription day add + remove (UI)', () => {
   test.beforeEach(async ({ page, request }) => {
     // Direct navigation to the guaranteed-open list: the roster/drawer path
     // is covered by prescription-workflow; here only the detail grid matters.
-    const { listId } = await setupDetail(request);
+    const { listId, drugName } = await setupDetail(request);
+    medicine = drugName;
     await page.goto(`/prescriptions/doctor/${listId}`);
     await expect(page).toHaveTitle('Призначення — Деталі', { timeout: 10_000 });
     await expect(page.getByText(/Статус: Відкрито/)).toBeVisible({ timeout: 10_000 });
@@ -76,13 +63,14 @@ test.describe('Doctor — prescription day add + remove (UI)', () => {
   test('adds a new day via «+»; cell menu offers no whole-day delete (API cleanup)', async ({ page, request }) => {
     const grid = await scopeGrid(page);
     const itemRows = grid.locator('tbody tr');
-    const firstRow = itemRows.first();
+    const medicineRow = itemRows.filter({ hasText: medicine });
+    await expect(medicineRow).toHaveCount(1);
     const beforeCount = await itemRows.count();
     expect(beforeCount).toBeGreaterThan(0);
 
     const [addRes] = await Promise.all([
       page.waitForResponse(r => r.url().includes('/items/') && r.url().endsWith('/days') && r.request().method() === 'POST'),
-      firstRow.getByRole('button', { name: DODATI_DENY }).click(),
+      medicineRow.getByRole('button', { name: DODATI_DENY }).click(),
     ]);
     expect(addRes.status()).toBe(201);
     const body = await addRes.json();
@@ -91,50 +79,50 @@ test.describe('Doctor — prescription day add + remove (UI)', () => {
       .sort()
       .at(-1) as string;
     expect(addedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    // Only the NEWLY-ADDED day must be unplanned + uncompleted.
-    const newParts = (body.dayParts as { dayDate: string; period: string; isPlanned: boolean; isCompleted: boolean; isCompletedFinished: boolean }[])
-      .filter(p => p.dayDate === addedDate);
-    expect(newParts).toHaveLength(4);
-    for (const part of newParts) {
-      expect(part.isPlanned).toBe(false);
-      expect(part.isCompleted).toBe(false);
-      expect(part.isCompletedFinished).toBe(false);
+    try {
+      // Only the NEWLY-ADDED day must be unplanned + uncompleted.
+      const newParts = (body.dayParts as { dayDate: string; period: string; isPlanned: boolean; isCompleted: boolean; isCompletedFinished: boolean }[])
+        .filter(p => p.dayDate === addedDate);
+      expect(newParts).toHaveLength(4);
+      for (const part of newParts) {
+        expect(part.isPlanned).toBe(false);
+        expect(part.isCompleted).toBe(false);
+        expect(part.isCompletedFinished).toBe(false);
+      }
+      const periods = new Set(newParts.map(p => p.period));
+      expect(periods).toEqual(new Set(['morning', 'day', 'evening', 'night']));
+
+      // The add response arrives before the grid refresh and automatic navigation.
+      const header = grid.locator(`th[data-date="${addedDate}"]`);
+      await expect(header).toHaveText(formatUa(addedDate));
+      const dateColIdx = await grid.locator('th[data-date]').evaluateAll(
+        (ths, date) => ths.findIndex(th => th.getAttribute('data-date') === date),
+        addedDate,
+      );
+      expect(dateColIdx).toBeGreaterThanOrEqual(0);
+
+      const cell = medicineRow.locator('td').nth(1 + dateColIdx * 4);
+      await cell.click({ button: 'right', position: { x: 50, y: 16 } });
+      const menu = page.getByRole('menu', { name: MENU_LABEL });
+      await expect(menu).toBeVisible();
+      // The added day is unplanned/uncompleted → no "Відмінити препарат" expected.
+      await expect(menu.getByRole('menuitem', { name: 'Відмінити препарат' })).toHaveCount(0);
+      // Phase 3 removed whole-day deletion from the cell menu (it returns as the
+      // row-level «−» button in Phase 4).
+      await expect(menu.getByRole('menuitem', { name: MENU_WHOLE_DAY_DELETE })).toHaveCount(0);
+      await expect(menu.getByRole('menuitem', { name: 'Відмінити це призначення' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden({ timeout: 5_000 });
+    } finally {
+      const itemId = body.id as string;
+      const addedDay = (body.dayParts as { dayDate: string; dayId: string }[]).find(p => p.dayDate === addedDate);
+      expect(addedDay).toBeTruthy();
+      if (!addedDay) throw new Error('added day missing in add-day response');
+      const delRes = await request.delete(
+        `${API}/prescriptions/items/${itemId}/days/${addedDay.dayId}`,
+        { headers: { Authorization: `Bearer ${doctorToken}` } },
+      );
+      expect(delRes.status()).toBe(204);
     }
-    const periods = new Set(newParts.map(p => p.period));
-    expect(periods).toEqual(new Set(['morning', 'day', 'evening', 'night']));
-
-    // Navigate to the new day and right-click its first period cell.
-    await gotoDay(page, grid, addedDate);
-    const dateLabel = formatUa(addedDate);
-    const thead = grid.locator('thead tr').first();
-    const dateColIdx = await thead.locator('th[colspan]').evaluateAll(
-      (ths, target) => ths.findIndex(t => t.textContent?.trim() === target),
-      dateLabel,
-    );
-    expect(dateColIdx).toBeGreaterThanOrEqual(0);
-
-    const cell = firstRow.locator('td').nth(1 + dateColIdx * 4);
-    await cell.click({ button: 'right', position: { x: 50, y: 16 } });
-    const menu = page.getByRole('menu', { name: MENU_LABEL });
-    await expect(menu).toBeVisible();
-    // The added day is unplanned/uncompleted → no "Відмінити препарат" expected.
-    await expect(menu.getByRole('menuitem', { name: 'Відмінити препарат' })).toHaveCount(0);
-    // Phase 3 removed whole-day deletion from the cell menu (it returns as the
-    // row-level «−» button in Phase 4).
-    await expect(menu.getByRole('menuitem', { name: MENU_WHOLE_DAY_DELETE })).toHaveCount(0);
-    await expect(menu.getByRole('menuitem', { name: 'Відмінити це призначення' })).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden({ timeout: 5_000 });
-
-    // Net-zero cleanup via API (row-level «−» arrives in Phase 4).
-    const itemId = body.id as string;
-    const addedDay = (body.dayParts as { dayDate: string; dayId: string }[]).find(p => p.dayDate === addedDate);
-    expect(addedDay).toBeTruthy();
-    if (!addedDay) throw new Error('added day missing in add-day response');
-    const delRes = await request.delete(
-      `${API}/prescriptions/items/${itemId}/days/${addedDay.dayId}`,
-      { headers: { Authorization: `Bearer ${doctorToken}` } },
-    );
-    expect(delRes.status()).toBe(204);
   });
 });

@@ -412,9 +412,9 @@ export default function IntensiveCareCard({
   };
 
   const gridToolbar = (
-    <div className="flex h-9 items-center justify-between gap-2 border-b border-border bg-card px-2">
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border bg-card p-2">
       <span className="text-sm font-semibold text-card-foreground">{'Погодинна карта'}</span>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger

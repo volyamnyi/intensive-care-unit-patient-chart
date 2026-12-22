@@ -91,6 +91,12 @@ export default function PatientSearchPage() {
   const handleSelect = (patient: ProstheticsPatient) => {
     setDraftField('patientId', patient.id);
     setDraftField('orderId', null);
+    setDraftField('templateId', null);
+    setDraftField('instanceId', null);
+    setDraftField('misDocumentUrl', null);
+    setDraftField('misDocumentId', null);
+    setDraftField('misDocumentTemplateName', null);
+    setDraftField('misDocumentTemplateId', null);
     navigate('/prosthetics/new/select-order');
   };
 

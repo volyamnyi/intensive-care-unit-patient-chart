@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeModeProvider } from '../../styles/ThemeContext';
 import AdminPage from '../../pages/admin/AdminPage';
@@ -99,11 +99,13 @@ const mockMatrix = {
 };
 
 function renderPage() {
-  return render(
-    <ThemeModeProvider>
-        <AdminPage />
-    </ThemeModeProvider>
-  );
+  return act(async () => {
+  render(
+      <ThemeModeProvider>
+          <AdminPage />
+      </ThemeModeProvider>
+    );
+  });
 }
 
 describe('AdminPage', () => {
@@ -116,18 +118,18 @@ describe('AdminPage', () => {
     mockGetCatalog.mockResolvedValue({ data: emptyCatalog });
   });
 
-  it('sets document title on mount', () => {
-    renderPage();
+  it('sets document title on mount', async () => {
+    await renderPage();
     expect(document.title).toBe('Адмін — Superhumans Lviv');
   });
 
-  it('renders the page title', () => {
-    renderPage();
+  it('renders the page title', async () => {
+    await renderPage();
     expect(screen.getByText('Адміністративна панель')).toBeInTheDocument();
   });
 
   it('renders user rows after load', async () => {
-    renderPage();
+    await renderPage();
     await waitFor(() => {
       expect(screen.getByText('Доктор Іван')).toBeInTheDocument();
       expect(screen.getByText('Медсестра Олена')).toBeInTheDocument();
@@ -135,16 +137,16 @@ describe('AdminPage', () => {
   });
 
   it('renders tabs', async () => {
-    renderPage();
+    await renderPage();
     expect(screen.getByText('Користувачі')).toBeInTheDocument();
     expect(screen.getByText('Доступи та ролі')).toBeInTheDocument();
     expect(screen.getByText('Журнал аудиту')).toBeInTheDocument();
     expect(screen.getByText('Статистика')).toBeInTheDocument();
   });
 
-  it.each([true, false])('gates the administrator equipment tab (enabled=%s)', (enabled) => {
+  it.each([true, false])('gates the administrator equipment tab (enabled=%s)', async (enabled) => {
     equipmentGate.EQUIPMENT_ENABLED = enabled;
-    renderPage();
+    await renderPage();
     expect(screen.queryAllByRole('tab', { name: 'Доступ до обладнання' })).toHaveLength(enabled ? 1 : 0);
     expect(mockClientGet).not.toHaveBeenCalledWith('/equipment-checks/access');
   });
@@ -152,7 +154,7 @@ describe('AdminPage', () => {
   it('hides the equipment access tab for a non-administrator', async () => {
     equipmentGate.EQUIPMENT_ENABLED = true;
     authRole.value = 'HEAD_OF_DEPARTMENT';
-    renderPage();
+    await renderPage();
     expect(screen.queryByRole('tab', { name: 'Доступ до обладнання' })).not.toBeInTheDocument();
     expect(mockClientGet).not.toHaveBeenCalledWith('/equipment-checks/access');
   });
@@ -166,7 +168,7 @@ describe('AdminPage', () => {
       ],
       page: { content: [{ drugAAtc: 'M01AE01', drugBAtc: 'N02BE01', severity: 'high', interaction: 'текст взаємодії', interactionId: 'DI-0001' }], totalElements: 1, totalPages: 1 },
     }});
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'База взаємодій' }));
     await waitFor(() => {
       expect(screen.getByText('Парацетамол 500 мг')).toBeInTheDocument();
@@ -177,7 +179,7 @@ describe('AdminPage', () => {
   });
 
   it('passes the severity filter into the catalog request (#305)', async () => {
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'База взаємодій' }));
     await waitFor(() => expect(mockGetCatalog).toHaveBeenCalled());
     await userEvent.click(screen.getByRole('combobox', { name: 'Рівень взаємодії' }));
@@ -187,7 +189,7 @@ describe('AdminPage', () => {
     });
   });
   it('renders the permission matrix with role columns and grants', async () => {
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Доступи та ролі' }));
     await waitFor(() => {
       expect(screen.getByText('Матриця доступів')).toBeInTheDocument();
@@ -199,7 +201,7 @@ describe('AdminPage', () => {
   });
 
   it('renders the Audit v2 console beside the legacy log in the audit tab', async () => {
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Журнал аудиту' }));
     await userEvent.click(screen.getByRole('button', { name: 'Переглянути' }));
     expect(await screen.findByTestId('audit-event-console')).toBeInTheDocument();
@@ -213,7 +215,7 @@ describe('AdminPage', () => {
       legacySourceCount: 10, backfilledCount: 10,
       checksumMismatches: [], verified: true,
     } });
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Журнал аудиту' }));
     await userEvent.click(screen.getByRole('button', { name: 'Запустити backfill' }));
     expect(mockRunBackfill).toHaveBeenCalledTimes(1);
@@ -223,7 +225,7 @@ describe('AdminPage', () => {
 
   it('mints a fresh intent ID per matrix save (#397)', async () => {
     mockUpdateRolePermission.mockResolvedValue({ data: {} });
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Доступи та ролі' }));
     await waitFor(() => {
       expect(screen.getByText('Матриця доступів')).toBeInTheDocument();
@@ -257,7 +259,7 @@ describe('AdminPage', () => {
       archivedEvents: 0, archivedTargets: 0, archivedLegacy: 0,
       deletedOutboxByModule: {},
     } });
-    renderPage();
+    await renderPage();
     await userEvent.click(screen.getByRole('tab', { name: 'Журнал аудиту' }));
     await userEvent.click(screen.getByRole('button', { name: 'Запустити retention' }));
     expect(mockRunRetention).toHaveBeenCalledTimes(1);

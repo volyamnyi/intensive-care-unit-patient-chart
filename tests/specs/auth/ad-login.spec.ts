@@ -42,7 +42,7 @@ test.describe.serial('AD authentication (corporate directory, local-only)', () =
     const { login, password } = credsOrThrow(1);
     await page.goto('/login');
     await page.getByLabel('Логін').fill(login);
-    await page.getByLabel('Пароль').fill(password);
+    await page.getByLabel('Пароль', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page).toHaveURL(/\/select/);
     // The module title also appears in the sidebar, so assert via the card's
@@ -57,7 +57,7 @@ test.describe.serial('AD authentication (corporate directory, local-only)', () =
     const { login } = credsOrThrow(1);
     await page.goto('/login');
     await page.getByLabel('Логін').fill(login);
-    await page.getByLabel('Пароль').fill('definitely-wrong');
+    await page.getByLabel('Пароль', { exact: true }).fill('definitely-wrong');
     await page.getByRole('button', { name: 'Увійти' }).click();
     await expect(page.getByText('Невірний логін або пароль')).toBeVisible();
     await expect(page).toHaveURL('/login');

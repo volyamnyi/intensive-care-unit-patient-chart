@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeModeProvider } from '../../styles/ThemeContext';
 import { MemoryRouter } from 'react-router-dom';
@@ -73,8 +73,8 @@ describe('DepartmentDashboardPage', () => {
     mockGetStats.mockResolvedValue({ data: mockStats });
   });
 
-  it('sets document title on mount', () => {
-    renderPage();
+  it('sets document title on mount', async () => {
+    await act(async () => { renderPage(); });
     expect(document.title).toBe('ВАІТ — Завідувач відділення');
   });
 

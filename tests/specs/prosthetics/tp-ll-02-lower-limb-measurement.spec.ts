@@ -190,6 +190,10 @@ test.describe('TP-LL-02 — Lower Limb Measurement Form (КРОК 1)', () => {
   });
 
   test('persists entered values and completes the measurement step (positive flow)', async ({ page, request }) => {
+    // Manual entry starts with a blank form. MIS prefill and edits are covered in step1-prefill.
+    await page.route('**/api/prosthesis-manufacturing/orders/documents*', route =>
+      route.fulfill({ json: [] }),
+    );
     const headers = headersFor(prosthetistToken);
     const { id: instanceId } = await createAndStartLowerInstance(request);
     await page.goto(`/prosthetics/process/${instanceId}/wizard`);
@@ -199,6 +203,7 @@ test.describe('TP-LL-02 — Lower Limb Measurement Form (КРОК 1)', () => {
     await page.getByLabel('Номер бланку замірів').fill('999');
     await page.getByLabel('Дата').fill('2026-09-02');
     await page.getByLabel('П.І.Б').fill('Тест Пацієнт');
+    await expect(page.getByLabel('П.І.Б')).toHaveValue('Тест Пацієнт');
     await page.getByLabel('Стать').selectOption('Чоловіча');
     await page.getByLabel('Вік').fill('30');
     // Fill 3 diagram values; R/L are side checkboxes (both sides selected)
@@ -241,6 +246,10 @@ test.describe('TP-LL-02 — Lower Limb Measurement Form (КРОК 1)', () => {
   });
 
   test('saves the measurement step with empty values, then advances', async ({ page, request }) => {
+    // Manual entry starts with a blank form. MIS prefill and edits are covered in step1-prefill.
+    await page.route('**/api/prosthesis-manufacturing/orders/documents*', route =>
+      route.fulfill({ json: [] }),
+    );
     const { id: instanceId } = await createAndStartLowerInstance(request);
     await page.goto(`/prosthetics/process/${instanceId}/wizard`);
     await expect(page.getByText('Бланк замірів №')).toBeVisible({ timeout: 10000 });

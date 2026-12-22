@@ -5,6 +5,7 @@ import com.superhumans.entity.core.AuditLog;
 import com.superhumans.mapper.AuditLogMapper;
 import com.superhumans.prosthesismanufacturing.dto.InstanceCreateRequest;
 import com.superhumans.prosthesismanufacturing.dto.PauseRequest;
+import com.superhumans.prosthesismanufacturing.entity.PauseCategory;
 import com.superhumans.prosthesismanufacturing.dto.StepCompleteRequest;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstance;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstanceStatus;
@@ -165,7 +166,7 @@ class AuditServiceTest {
             stubOwnerLookup();
             when(instanceRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-            service.pause(instanceId, PauseRequest.builder().build(), prosthetistId);
+            service.pause(instanceId, new PauseRequest(PauseCategory.VLC_PASSING), prosthetistId);
 
             AuditLog log = captureAuditLog();
             assertThat(log.getEntity()).isEqualTo("FlowInstance");

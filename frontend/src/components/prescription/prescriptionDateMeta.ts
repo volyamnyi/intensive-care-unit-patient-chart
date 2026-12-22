@@ -21,6 +21,15 @@ export interface GridDateMeta {
 
 const DAY_MS = 86_400_000;
 const BASE_WINDOW_DAYS = 21;
+export const MAX_PRESCRIPTION_DAYS = 42;
+
+export function plusDays(iso: string, count: number): string {
+  return fromDayNumber(toDayNumber(iso) + count);
+}
+
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('uk-UA', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+}
 
 function toDayNumber(iso: string): number {
   return Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);

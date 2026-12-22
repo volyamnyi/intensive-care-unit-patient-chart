@@ -44,7 +44,7 @@ export function AuditEventDetailCard({ detail, onSelect }: {
   onSelect: (auditId: string) => void;
 }) {
   return (
-    <div className="mt-2 rounded-lg border p-2.5" data-testid="audit-event-detail">
+    <div className="mt-3 min-w-0 wrap-anywhere rounded-xl border bg-card p-4" data-testid="audit-event-detail">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={outcomeVariantMap[detail.outcome] || 'default'}>{detail.outcome}</Badge>
         {detail.legacy && <Badge variant="secondary">legacy</Badge>}
@@ -145,7 +145,7 @@ export function AuditObjectHistoryView({ history, onSelect }: {
   onSelect: (auditId: string) => void;
 }) {
   return (
-    <div className="mt-2 rounded-lg border p-2.5" data-testid="audit-object-history">
+    <div className="mt-3 min-w-0 wrap-anywhere rounded-xl border bg-card p-4" data-testid="audit-object-history">
       <div className="text-sm font-medium">
         Історія {history.entityType} #{history.entityId.slice(0, 8)} — подій: {history.eventCount}
       </div>
@@ -308,13 +308,13 @@ export default function AuditEventConsole() {
       {rows.length > 0 && (
         <>
           <div className="overflow-x-auto touch-pan-x">
-            <Table>
+            <Table className="data-list">
               <TableHeader>
                 <TableRow>
                   <TableHead>Час</TableHead>
                   <TableHead>Актор</TableHead>
                   <TableHead>Дія</TableHead>
-                  <TableHead className="hidden sm:table-cell">Ціль</TableHead>
+                  <TableHead className="table-cell">Ціль</TableHead>
                   <TableHead>Результат</TableHead>
                 </TableRow>
               </TableHeader>
@@ -327,7 +327,7 @@ export default function AuditEventConsole() {
                       <Badge variant="outline">{row.action}</Badge>
                       {row.legacy && <Badge variant="secondary" className="ml-1">legacy</Badge>}
                     </TableCell>
-                    <TableCell className="hidden sm:table-cell">
+                    <TableCell className="table-cell">
                       {row.targetType ? `${row.targetType} #${row.targetId?.slice(0, 8)}` : '—'}
                     </TableCell>
                     <TableCell>

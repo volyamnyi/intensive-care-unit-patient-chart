@@ -261,8 +261,8 @@ describe('prescriptionApi', () => {
   });
 
   it('addItem posts to /prescriptions/:id/items', () => {
-    prescriptionApi.addItem('list-1', { medicineName: 'Penicillin' });
-    expect(mockClient.post).toHaveBeenCalledWith('/prescriptions/list-1/items', { medicineName: 'Penicillin' });
+    prescriptionApi.addItem('list-1', { medicineName: 'Penicillin', medicineMethod: 'Пероральний' });
+    expect(mockClient.post).toHaveBeenCalledWith('/prescriptions/list-1/items', { medicineName: 'Penicillin', medicineMethod: 'Пероральний' });
   });
 
   it('removeItem deletes /prescriptions/items/:id', () => {

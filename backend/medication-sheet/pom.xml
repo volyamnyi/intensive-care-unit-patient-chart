@@ -19,6 +19,12 @@
         <dependency>
             <groupId>com.superhumans</groupId>
             <artifactId>common</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.postgresql</groupId>
+                    <artifactId>postgresql</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
@@ -47,9 +53,10 @@
             <version>${springdoc.version}</version>
         </dependency>
         <dependency>
+            <!-- Only LabTransferTest and LabAuditHashTest read the PostgreSQL fixture. -->
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.itextpdf</groupId>

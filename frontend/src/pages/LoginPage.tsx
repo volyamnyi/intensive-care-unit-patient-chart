@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Hospital, FileText, Wrench, Plus, Eye, EyeOff } from 'lucide-react';
+import { Hospital, FileText, Wrench, Plus, Eye, EyeOff, ArrowRight, Asterisk, LockKeyhole, UserRound } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -37,39 +37,36 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background">
-      <div className="pointer-events-none absolute -top-[30%] -right-[10%] size-[60%] rounded-full bg-gradient-radial from-primary/8 to-transparent to-70%" />
-      <div className="pointer-events-none absolute -bottom-[20%] -left-[10%] size-[50%] rounded-full bg-gradient-radial from-primary/6 to-transparent to-70%" />
-
-      <Card className="fade-in-up relative flex w-[calc(100%-32px)] flex-col overflow-hidden border-border bg-card shadow-lg sm:w-[800px] sm:flex-row">
-        <div className="flex flex-col justify-center p-3 sm:p-4 bg-accent sm:border-r sm:border-border">
+    <div className="login-screen flex min-h-dvh items-center justify-center bg-card">
+      <Card className="login-frame fade-in-up w-full max-w-[1120px] gap-0 py-0 shadow-none ring-0 md:flex-row">
+        <div className="login-intro">
           <img
             src="/superhumans.svg"
             alt="Superhumans"
-            className="mb-2.5 h-10 w-auto"
+            className="w-52 max-w-full md:w-64 dark:invert"
           />
-          <div className="font-rubik mb-2.5 text-[15px] font-bold leading-relaxed text-foreground">
-            Веб додаток до Медичної інформаційної системи
+          <div className="login-purpose">
+            Веб додаток до <strong>Медичної інформаційної системи</strong>
           </div>
 
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.5px] text-muted-foreground">
+          <div className="mb-3 text-xs font-medium uppercase tracking-widest text-muted-foreground">
             Модулі платформи
           </div>
-          <div className="mb-3 flex flex-col gap-1">
+          <div className="flex flex-col gap-2">
             {platformApps.map((app) => (
               <div
                 key={app.label}
-                className="flex items-center gap-1.5 rounded-xl border border-border bg-card/80 p-1.5 shadow-none"
+                className="login-module"
               >
                 {app.icon}
-                <span className="text-xs font-semibold text-muted-foreground">
+                <span className="text-sm font-medium">
                   {app.label}
                 </span>
               </div>
             ))}
-            <div className="flex items-center gap-1.5 rounded-xl border border-dashed border-border/60 p-1.5 shadow-none">
-              <Plus className="size-5 text-muted-foreground/70" />
-              <span className="text-xs italic text-muted-foreground/70">
+            <div className="login-module text-muted-foreground">
+              <Plus className="size-5" />
+              <span className="text-sm">
                 Ще більше модулів
               </span>
             </div>
@@ -77,11 +74,12 @@ export default function LoginPage() {
 
         </div>
 
-        <div className="flex flex-1 flex-col justify-center p-3 sm:p-4">
-          <div className="font-rubik mb-0.5 text-base font-bold text-foreground">
-            Ласкаво просимо
-          </div>
-          <div className="mb-3 text-[13px] text-muted-foreground">
+        <div className="login-form flex min-w-0 flex-1 flex-col justify-center">
+          <Asterisk aria-hidden strokeWidth={4} className="-ml-2 mb-3 size-12 text-brand" />
+          <h1 className="mb-3 font-brand text-4xl font-light leading-tight tracking-tight">
+            Ласкаво <strong className="font-extrabold">просимо</strong>
+          </h1>
+          <div className="mb-7 text-base text-muted-foreground">
             Увійдіть, щоб продовжити роботу
           </div>
 
@@ -91,32 +89,36 @@ export default function LoginPage() {
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} ref={formRef} className="flex flex-col gap-3.5">
-            <div>
-              <label htmlFor="login" className="mb-1 block text-xs font-medium text-muted-foreground">Логін</label>
+          <form onSubmit={handleSubmit} ref={formRef} className="flex flex-col gap-4 [&_input]:h-11">
+            <div className="relative">
+              <label htmlFor="login" className="mb-1.5 block text-sm font-medium text-heading">Логін</label>
+              <UserRound aria-hidden className="pointer-events-none absolute bottom-3 left-4 size-5 text-muted-foreground" />
               <Input
                 id="login"
+                className="pl-11"
                 value={loginField}
                 onChange={(e) => setLoginField(e.target.value)}
                 required
               />
             </div>
             <div>
-              <label htmlFor="password" className="mb-1 block text-xs font-medium text-muted-foreground">Пароль</label>
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-heading">Пароль</label>
               <div className="relative">
+                <LockKeyhole aria-hidden className="pointer-events-none absolute top-3 left-4 size-5 text-muted-foreground" />
                 <Input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pr-10"
+                  className="pr-12 pl-11"
                   required
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="absolute right-1 top-1/2 -translate-y-1/2"
+                  className="absolute inset-y-0 right-1 my-auto"
+                  aria-label={showPassword ? 'Приховати пароль' : 'Показати пароль'}
                   onClick={() => setShowPassword((p) => !p)}
                   tabIndex={-1}
                 >
@@ -126,11 +128,11 @@ export default function LoginPage() {
             </div>
             <Button
               type="submit"
-              className="w-full"
+              className="mt-2 h-12 w-full text-base"
               size="lg"
               onClick={handleButtonClick}
             >
-              Увійти
+              Увійти <ArrowRight aria-hidden className="size-5" />
             </Button>
           </form>
         </div>

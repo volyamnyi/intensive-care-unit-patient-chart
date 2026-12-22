@@ -57,7 +57,7 @@ public class ProstheticsPdfService {
     private static final String LOWER_LIMB_SIDE_R_KEY = "f0000312-0000-0000-0000-000000000312";
 
     /**
-     * Frontend-defined measurement keys (TP-UL-01/TP-UL-02): the 17 diagram
+     * Frontend-defined measurement keys (TP-UL-01/TP-UL-02): the diagram
      * fields (issue #465) plus the four additional millimetre fields below the
      * blank (issue #488). These never exist as snapshot elements, so the report
      * maps them to their human labels here instead of printing the raw key.
@@ -80,6 +80,11 @@ public class ProstheticsPdfService {
             Map.entry("distal_forearm_circumference", "Дистальний обхват передпліччя"),
             Map.entry("mid_forearm_circumference", "Обхват середньої третини передпліччя"),
             Map.entry("proximal_forearm_circumference", "Проксимальний обхват передпліччя"),
+            Map.entry("stump_forearm_width", "Ширина передпліччя (схема кукси)"),
+            Map.entry("stump_cast_height_at_epicondyle", "Висота гіпсу на надвиростку (схема кукси)"),
+            Map.entry("stump_proximal_forearm_circumference", "Проксимальний обхват передпліччя (схема кукси)"),
+            Map.entry("stump_mid_forearm_circumference", "Обхват середньої третини передпліччя (схема кукси)"),
+            Map.entry("stump_distal_forearm_circumference", "Дистальний обхват передпліччя (схема кукси)"),
             Map.entry("contralateral_forearm_length_mm",
                     "Довжина передпліччя контрлатеральної кінцівки (мм)"),
             Map.entry("contralateral_palm_circumference_mm",
@@ -110,7 +115,7 @@ public class ProstheticsPdfService {
             PdfFont bold = loadBoldFont(font);
             title(doc, bold, "ЗВІТ ПРО ВИКОНАННЯ ТЕХНОЛОГІЧНОГО ПРОЦЕСУ");
             infoLine(doc, font, "Екземпляр процесу", instance.getId().toString());
-            infoLine(doc, font, "Замовлення", order.getOrderNumber());
+            infoLine(doc, font, "Замовлення", order.displayOrderNumber());
             infoLine(doc, font, "Пацієнт", patientName(order));
             infoLine(doc, font, "Шаблон", snapshot.getName() == null ? "—"
                     : snapshot.getName() + " v" + snapshot.getVersion());
@@ -156,7 +161,7 @@ public class ProstheticsPdfService {
             PdfFont bold = loadBoldFont(font);
             title(doc, bold, "ЗВІТ ПРО НЕВИКОНАННЯ");
             infoLine(doc, font, "Екземпляр процесу", instance.getId().toString());
-            infoLine(doc, font, "Замовлення", order.getOrderNumber());
+            infoLine(doc, font, "Замовлення", order.displayOrderNumber());
             infoLine(doc, font, "Пацієнт", patientName(order));
             infoLine(doc, font, "Шаблон", snapshot.getName() == null ? "—"
                     : snapshot.getName() + " v" + snapshot.getVersion());
@@ -185,7 +190,7 @@ public class ProstheticsPdfService {
     }
 
     private void infoLine(Document doc, PdfFont font, String key, String value) {
-        doc.add(new Paragraph(key + ": " + value).setFont(font).setFontSize(10));
+        doc.add(new Paragraph(key + ": " + (value == null ? "—" : value)).setFont(font).setFontSize(10));
     }
 
     private void signatureLine(Document doc, PdfFont font, String label) {

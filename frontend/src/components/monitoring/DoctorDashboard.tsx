@@ -18,15 +18,15 @@ export default function DoctorDashboard(props: DashboardProps) {
     return 'outline';
   };
 
-  const badgeStyle = { fontWeight: 600, fontSize: 11 };
+  const badgeStyle = { fontWeight: 600, fontSize: 12 };
 
   return (
     <div>
       {/* Top bar: episode + day info */}
       <div
-        className="rounded-xl border border-border bg-card text-card-foreground shadow-sm p-1.5 mb-1.5 flex justify-between items-center flex-wrap gap-1"
+        className="rounded-xl border border-border bg-card text-card-foreground shadow-sm p-3 mb-2 flex justify-between items-center flex-wrap gap-1"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className="font-rubik font-extrabold text-base">
             {episode.patientName || 'Patient'}
           </h2>
@@ -46,7 +46,7 @@ export default function DoctorDashboard(props: DashboardProps) {
             </Badge>
           )}
           {episode.admissionDiagnosis && (
-            <Badge variant="outline" className="font-semibold text-xs max-w-[200px]" style={badgeStyle}>
+            <Badge variant="outline" className="h-auto max-w-full whitespace-normal wrap-anywhere rounded-lg py-1 font-semibold text-xs" style={badgeStyle}>
               {episode.admissionDiagnosis}
             </Badge>
           )}

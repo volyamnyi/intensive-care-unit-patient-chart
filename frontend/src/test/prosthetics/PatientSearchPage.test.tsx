@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import PatientSearchPage from '@/pages/prosthetics/setup/PatientSearchPage';
 import type { ProstheticsPatient } from '@/prosthetics/types';
@@ -47,8 +47,8 @@ describe('PatientSearchPage', () => {
     mockUseProsthetics();
   });
 
-  it('renders the page title and search input', () => {
-    renderPage();
+  it('renders the page title and search input', async () => {
+    await act(async () => { renderPage(); });
     expect(screen.getByText('Вибір пацієнта')).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/пошук пацієнта/i)).toBeInTheDocument();
   });
@@ -122,6 +122,10 @@ describe('PatientSearchPage', () => {
     await waitFor(() => expect(screen.getByText('Іван Іванов')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Обрати/i }));
     expect(setDraftField).toHaveBeenCalledWith('patientId', 'p1');
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentUrl', null);
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentId', null);
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentTemplateName', null);
+    expect(setDraftField).toHaveBeenCalledWith('misDocumentTemplateId', null);
   });
 
   it('shows error on search failure', async () => {

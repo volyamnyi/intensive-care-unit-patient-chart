@@ -321,7 +321,7 @@ export default function AdminPage() {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <h1 className="font-rubik text-xl font-bold">Адміністративна панель</h1>
+        <h1 className="font-rubik text-2xl font-bold">Адміністративна панель</h1>
       </div>
 
       <Tabs value={tabValue} onValueChange={setTabValue} className="mb-3">
@@ -341,8 +341,8 @@ export default function AdminPage() {
         {!loading && (
           <>
             <TabsContent value="users">
-              <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">
-                <div className="mb-1.5 flex items-center justify-between">
+              <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-rubik text-base font-medium">Користувачі ({users.length})</h2>
                   <Button size="sm" variant="outline" onClick={loadData}>
                     <RefreshCw className="mr-1 size-4" />
@@ -367,8 +367,8 @@ export default function AdminPage() {
                           className={u.deleted ? 'bg-destructive/20' : undefined}
                         >
                           <TableCell>{u.id}</TableCell>
-                          <TableCell className="font-semibold">{u.fullName}</TableCell>
-                          <TableCell>{u.login}</TableCell>
+                          <TableCell className="person-cell font-medium">{u.fullName}</TableCell>
+                          <TableCell className="person-cell">{u.login}</TableCell>
                           <TableCell>
                             <Select
                               value={u.role}
@@ -414,7 +414,7 @@ export default function AdminPage() {
             )}
 
             <TabsContent value="permissions">
-              <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">
+              <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="font-rubik flex items-center gap-1.5 text-base font-medium">
@@ -425,7 +425,7 @@ export default function AdminPage() {
                       Налаштуйте, які операції доступні кожній ролі. Зміни застосовуються одразу; для поточних сеансів — після повторного входу.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     {matrixDirty && (
                       <Badge variant="outline">Є незбережені зміни</Badge>
                     )}
@@ -446,7 +446,7 @@ export default function AdminPage() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="sticky left-0 z-10 min-w-[260px] bg-card">Операція</TableHead>
+                          <TableHead className="sticky left-0 z-10 min-w-[260px] bg-card permission-name">Операція</TableHead>
                           {matrix.roles.map((role) => (
                             <TableHead key={role} className="min-w-[72px] text-center">
                               {ROLE_LABELS[role] ?? role}
@@ -464,7 +464,7 @@ export default function AdminPage() {
                             </TableRow>
                             {perms.map((p) => (
                               <TableRow key={p.code}>
-                                <TableCell className="sticky left-0 z-10 bg-card">
+                                <TableCell className="sticky left-0 z-10 bg-card permission-name">
                                   <div className="font-medium">{p.label}</div>
                                   {p.description && (
                                     <div className="text-xs text-muted-foreground">{p.description}</div>
@@ -473,6 +473,7 @@ export default function AdminPage() {
                                 {matrix.roles.map((role) => (
                                   <TableCell key={role} className="text-center">
                                     <Checkbox
+                                      className="mx-auto"
                                       aria-label={`${p.label} — ${ROLE_LABELS[role] ?? role}`}
                                       checked={matrixDraft[role]?.[p.code] ?? false}
                                       onCheckedChange={(checked) => toggleGrant(role, p.code, checked === true)}
@@ -494,8 +495,8 @@ export default function AdminPage() {
             </TabsContent>
 
             <TabsContent value="audit">
-              <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">
-                <div className="mb-1.5 flex items-center justify-between">
+              <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-rubik text-base font-medium">Журнал аудиту</h2>
                   {hasPermission('AUDIT_ACCESS') ? (
                     <Button
@@ -527,7 +528,7 @@ export default function AdminPage() {
               <div className="mt-2.5">
                 <AuditEventConsole />
               </div>
-              <div className="mt-2.5 rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">
+              <div className="mt-2.5 rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-rubik text-base font-medium">Backfill legacy-історії (§H.4)</h2>
                   <div className="flex gap-1">
@@ -576,7 +577,7 @@ export default function AdminPage() {
             </TabsContent>
 
             <TabsContent value="drug-interactions">
-              <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">
+              <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-rubik text-base font-medium">База взаємодій ліків (Form 003-4/о)</h2>
                   <span className="text-xs text-muted-foreground">
@@ -724,7 +725,7 @@ export default function AdminPage() {
             </TabsContent>
 
             <TabsContent value="stats">
-              <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-2.5">
+              <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
                 <h2 className="font-rubik mb-2 text-base font-medium">Статистика системи</h2>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {Object.entries(stats).map(([key, val]) => (
@@ -750,8 +751,8 @@ export default function AdminPage() {
       </Tabs>
 
       {error && (
-        <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2">
-          <Alert variant="destructive" className="w-full">
+        <div className="fixed top-4 left-1/2 z-50 w-[min(30rem,100%-2rem)] -translate-x-1/2">
+          <Alert variant="destructive" className="w-full pr-12">
             <AlertDescription>{error}</AlertDescription>
             <Button variant="ghost" size="icon-sm" className="absolute right-2 top-2" onClick={() => setError(null)}>
               <span className="sr-only">Close</span>

@@ -15,7 +15,28 @@
 @import '@fontsource/inter/600.css';
 @import '@fontsource/inter/700.css';
 
+@import "./styles/manrope/index.css";
+@import "./workspace.css";
+@import "./styles/brand.css";
+
 @theme {
+  --color-control: #b5b2ab;
+  --color-action: #b83812;
+  --color-brand: #fc5e30;
+  --color-brand-ink: #0b0b0a;
+  --color-sage: #bed0d0;
+  --font-brand: "Manrope Variable", "Rubik", sans-serif;
+  --color-action-hover: #9e300f;
+  --color-danger-ink: #b42328;
+  --color-warning-ink: #804800;
+  --color-success-ink: #18623b;
+  --color-info-ink: #15578a;
+  --color-selection: #fff0e9;
+  --color-heading: #383630;
+  --color-table-head: #f2f1ee;
+  --spacing-control: 2.25rem;
+  --shadow-panel: 0 1px 2px rgb(31 31 31 / 5%), 0 4px 14px rgb(31 31 31 / 4%);
+  --shadow-floating: 0 8px 32px rgb(0 0 0 / 16%), 0 2px 6px rgb(0 0 0 / 8%);
   --color-primary: #FF5F33;
   --color-primary-foreground: #FFFFFF;
   --color-secondary: #FF8C66;
@@ -82,6 +103,14 @@
 
 .dark {
   --color-background: #0D0D0D;
+  --color-control: #686561;
+  --color-danger-ink: #ff9696;
+  --color-warning-ink: #ffce63;
+  --color-success-ink: #8adc9d;
+  --color-info-ink: #8ecaff;
+  --color-selection: #42251c;
+  --color-heading: #e8e6e1;
+  --color-table-head: #262523;
   --color-foreground: #FFFFFF;
   --color-card: #1A1A1A;
   --color-card-foreground: #FFFFFF;
@@ -116,14 +145,18 @@
   --chart-5: #FF8C66;
 }
 
+/* ThemeModeProvider controls the root class independently of the OS theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Base animations */
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(24px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .fade-in-up {
-  animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  /* A persistent transform would capture fixed drawers after scrolling. */
+  animation: fadeInUp 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes fadeIn {
@@ -510,7 +543,7 @@ body:has([data-slot="dialog-content"][data-fullscreen="true"]) [data-slot="dialo
 .field-input {
   width: 100%;
   border-radius: var(--radius);
-  border: 1px solid var(--color-input);
+  border: 1px solid var(--color-control);
   background-color: var(--color-card);
   padding: 0.55rem 0.7rem;
   font-size: 0.95rem;
@@ -527,7 +560,7 @@ body:has([data-slot="dialog-content"][data-fullscreen="true"]) [data-slot="dialo
 .diagram-input {
   position: absolute;
   border-radius: 3px;
-  border: 1px solid var(--color-input);
+  border: 1px solid var(--color-control);
   background-color: var(--color-card);
   text-align: center;
   font-weight: 600;
@@ -544,8 +577,8 @@ body:has([data-slot="dialog-content"][data-fullscreen="true"]) [data-slot="dialo
 
 /* Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track {
@@ -553,7 +586,7 @@ body:has([data-slot="dialog-content"][data-fullscreen="true"]) [data-slot="dialo
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #3A3A3A;
+  background: var(--color-control);
   border-radius: 3px;
 }
 

@@ -10,6 +10,7 @@ import com.superhumans.audit.AuditChanges;
 import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.DomainAuditEmitter;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
+import com.superhumans.medicationsheet.dto.AntibioticReport;
 import com.superhumans.exception.BusinessException;
 import com.superhumans.exception.DocumentLockedException;
 import com.superhumans.exception.ErrorCode;
@@ -34,6 +35,11 @@ public class PrescriptionListService {
     DomainAuditEmitter auditEmitter;
     MisService misService;
     PatientListLock patientListLock;
+
+    @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
+    public List<AntibioticReport.Plan> reportPlans(PrescriptionList list) {
+        return listRepository.reportPlans(list.getPatientId(), list.getHospitalizationId(), list.getId());
+    }
 
     @Transactional(transactionManager = "medCommandTransactionManager", readOnly = true)
     public List<PrescriptionList> getByPatient(Long patientId) {

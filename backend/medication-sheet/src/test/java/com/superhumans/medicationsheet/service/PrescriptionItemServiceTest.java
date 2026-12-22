@@ -59,7 +59,7 @@ class PrescriptionItemServiceTest {
         testItem = PrescriptionItem.builder()
                 .list(testList)
                 .medicineName("Dopamine")
-                .medicineMethod("IV")
+                .medicineMethod("Внутрішньовенний")
                 .regime("stat")
                 .status("Active")
                 .sortOrder(0)
@@ -88,12 +88,20 @@ class PrescriptionItemServiceTest {
     }
 
     @Test
+    void rejectsMissingOrUnknownMethod() {
+        for (String method : new String[] {null, "", " ", "IV", "Пероральний "}) {
+            assertThatThrownBy(() -> service.addItem(listId, "Drug", null, method, null, null))
+                    .isInstanceOf(com.superhumans.exception.BadRequestException.class);
+        }
+    }
+
+    @Test
     void addItem_throws_whenListFinished() {
         PrescriptionList finished = PrescriptionList.builder().patientId(1001L).status("Finished").build();
         finished.setId(listId);
         when(listRepository.findById(listId)).thenReturn(Optional.of(finished));
 
-        assertThatThrownBy(() -> service.addItem(listId, "Dopamine", null, "IV", "stat", null))
+        assertThatThrownBy(() -> service.addItem(listId, "Dopamine", null, "Внутрішньовенний", "stat", null))
                 .isInstanceOf(DocumentLockedException.class)
                 .hasMessageContaining("Листок завершено");
 
@@ -133,7 +141,7 @@ class PrescriptionItemServiceTest {
         });
         when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
-        PrescriptionItem result = service.addItem(listId, "Aspirin", null, "PO", "BID", 3L);
+        PrescriptionItem result = service.addItem(listId, "Aspirin", null, "Пероральний", "BID", 3L);
 
         // 1 item saved
         verify(itemRepository).save(itemCaptor.capture());
@@ -176,7 +184,7 @@ class PrescriptionItemServiceTest {
         when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
         String packageName = "Компоненти та препарати крові";
 
-        service.addItem(listId, "Еритроцитарна маса", null, "IV", "stat", 7L, packageName);
+        service.addItem(listId, "Еритроцитарна маса", null, "Внутрішньовенний", "stat", 7L, packageName);
 
         verify(itemRepository).save(itemCaptor.capture());
         assertThat(itemCaptor.getValue().getMedicinePackageName()).isEqualTo(packageName);
@@ -196,7 +204,7 @@ class PrescriptionItemServiceTest {
         });
         when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.addItem(listId, "Aspirin", null, "PO", "BID", 3L, "   ");
+        service.addItem(listId, "Aspirin", null, "Пероральний", "BID", 3L, "   ");
 
         verify(itemRepository).save(itemCaptor.capture());
         assertThat(itemCaptor.getValue().getMedicinePackageName()).isNull();
@@ -212,7 +220,7 @@ class PrescriptionItemServiceTest {
         when(dayRepository.saveAll(anyList())).thenAnswer(inv -> { java.util.List<PrescriptionItemDay> days = new java.util.ArrayList<>(inv.getArgument(0)); for (PrescriptionItemDay d : days) { d.setId(UUID.randomUUID()); } return days; });
         when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.addItem(listId, "NewDrug", null, "IV", "stat", null);
+        service.addItem(listId, "NewDrug", null, "Внутрішньовенний", "stat", null);
 
         verify(itemRepository).save(itemCaptor.capture());
         assertThat(itemCaptor.getValue().getSortOrder()).isEqualTo(1);
@@ -222,7 +230,7 @@ class PrescriptionItemServiceTest {
     void addItem_throws_whenListNotFound() {
         when(listRepository.findById(any())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.addItem(UUID.randomUUID(), "Drug", null, "PO", "BID", null))
+        assertThatThrownBy(() -> service.addItem(UUID.randomUUID(), "Drug", null, "Пероральний", "BID", null))
                 .isInstanceOf(NotFoundException.class);
     }
 
@@ -234,7 +242,7 @@ class PrescriptionItemServiceTest {
         when(dayRepository.saveAll(anyList())).thenAnswer(inv -> { java.util.List<PrescriptionItemDay> days = new java.util.ArrayList<>(inv.getArgument(0)); for (PrescriptionItemDay d : days) { d.setId(UUID.randomUUID()); } return days; });
         when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.addItem(listId, "Drug", null, "PO", "BID", null);
+        service.addItem(listId, "Drug", null, "Пероральний", "BID", null);
 
         verify(partRepository).saveAll(batchCaptor.capture());
         List<PrescriptionDayPart> allParts = batchCaptor.getValue();
@@ -245,6 +253,26 @@ class PrescriptionItemServiceTest {
     }
 
     // --- addDay ---
+
+    @Test
+    void extendChecksTheRangeBeforeWritingAndAppendsConsecutiveDays() {
+        LocalDate end = LocalDate.of(2026, 12, 31);
+        when(itemRepository.findByIdForUpdate(itemId)).thenReturn(Optional.of(testItem));
+        when(dayRepository.findByItemIdAndDeletedFalseOrderByDayDateAsc(itemId))
+                .thenReturn(List.of(dayWithDate(end)));
+        assertThatThrownBy(() -> service.addDays(itemId, 3, end.minusDays(1))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.addDays(itemId, 42, end)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.addDays(itemId, 0, end)).isInstanceOf(BusinessException.class);
+        verify(dayRepository, never()).save(any());
+        when(dayRepository.save(any(PrescriptionItemDay.class))).thenAnswer(inv -> {
+            PrescriptionItemDay day = inv.getArgument(0);
+            day.setId(UUID.randomUUID());
+            return day;
+        });
+        assertThat(service.addDays(itemId, 3, end).getDayDate()).isEqualTo(end.plusDays(3));
+        verify(dayRepository, times(3)).save(any());
+        verify(partRepository, times(12)).save(any());
+    }
 
     @Test
     void addDay_createsDayAfterLastExistingWithFourParts() {
@@ -485,7 +513,7 @@ class PrescriptionItemServiceTest {
         when(dayRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
         when(partRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
-        PrescriptionItem result = service.addItem(listId, "NewDrug", null, "IV", "stat", null);
+        PrescriptionItem result = service.addItem(listId, "NewDrug", null, "Внутрішньовенний", "stat", null);
 
         assertThat(result.getSortOrder())
                 .as("sortOrder must be max+1, not count() — avoids collision after deletion")

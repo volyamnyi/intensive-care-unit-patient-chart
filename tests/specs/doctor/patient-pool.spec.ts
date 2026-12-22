@@ -20,14 +20,8 @@ test.describe('Doctor — «Всі пацієнти» pool (MIS statuses)', () =
   // The pool table lives inside the expandable «Всі пацієнти» section; the
   // main roster above it can hold the SAME patient (e.g. 10601, PRG dept 19),
   // so every pool-row locator must be scoped here — never page-wide.
-  function poolSection(page: Page) {
-    return page.locator('div.mt-4', {
-      has: page.getByRole('button', { name: 'Всі пацієнти' }),
-    });
-  }
-
   function poolRow(page: Page, patientId: string) {
-    return poolSection(page).locator('tbody tr', {
+    return page.getByRole('table', { name: 'Всі пацієнти' }).getByRole('row').filter({
       has: page.getByRole('cell', { name: patientId, exact: true }),
     });
   }

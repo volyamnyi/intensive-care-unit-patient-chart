@@ -96,15 +96,26 @@ test.describe('TP-LL-02 — Brak audit trail, branch PDF & HTTP security (Issue 
     const branchId = branch.newInstanceId as string;
     expect(branchId).toBeTruthy();
 
-    // The branch is a fresh IN_PROGRESS instance; POST /pdf generates its report.
-    const res = await request.post(`${PROSTH}/instances/${branchId}/pdf`, { headers: p1Headers });
-    expect(res.status()).toBe(200);
-    expect((res.headers()['content-type'] ?? '')).toContain('application/pdf');
-    expect((await res.body()).length).toBeGreaterThan(0);
+    try {
+      const res = await request.post(`${PROSTH}/instances/${branchId}/pdf`, { headers: p1Headers });
+      expect(res.status()).toBe(200);
+      expect(res.headers()['content-type']).toContain('application/pdf');
+      expect((await res.body()).subarray(0, 5).toString()).toBe('%PDF-');
 
-    // Free the shared order: the original is BRANCHED (excluded from the active-order unique
-    // index), so fail the fresh IN_PROGRESS branch to clear the order.
-    await terminateInstance(request, p1Headers, branchId);
+      const headers = headersFor(await login(request, testUser(6).login, testUser(6).password));
+      const action = 'prosthetics.report.download';
+      await expect.poll(async () => {
+        const audit = await request.get(`${API}/audit/events`, {
+          headers, params: { action, targetType: 'FlowInstance', targetId: branchId },
+        });
+        await expect(audit).toBeOK();
+        return (await audit.json()).content;
+      }, { timeout: 30000 }).toEqual([
+        expect.objectContaining({ action, targetId: branchId, outcome: 'SUCCESS' }),
+      ]);
+    } finally {
+      await terminateInstance(request, p1Headers, branchId);
+    }
   });
 
   test('admin (AUDIT_ACCESS) reads a brak\'s audit trail: BrakEvent/CREATE, FlowInstance/BRANCH (original), FlowInstance/CREATE_BRANCH (branch)', async ({ request }) => {

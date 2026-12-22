@@ -36,8 +36,6 @@ import java.util.List;
      config = @SqlConfig(dataSource = "icuDataSource"))
 @Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS, scripts = "classpath:data-test-med.sql",
      config = @SqlConfig(dataSource = "medDataSource"))
-@Sql(executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS, scripts = "classpath:data-prescription.sql",
-     config = @SqlConfig(dataSource = "medDataSource", separator = "GO"))
 public abstract class AbstractIntegrationTest {
 
     /** Stub MisService — prevents context failure when no external MIS server is running. */

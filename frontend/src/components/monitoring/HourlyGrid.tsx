@@ -12,14 +12,14 @@ import type { ClinicalDay, HourlyRecord, MedicalOrder, OrderExecution } from '..
 
 function GridTable({ sticky, children }: { sticky: boolean; children: ReactNode }) {
   if (!sticky) {
-    return <Table className="min-w-[1100px]" style={{ tableLayout: 'fixed' }}>{children}</Table>;
+    return <Table className="min-w-[88rem]" style={{ tableLayout: 'fixed' }}>{children}</Table>;
   }
   // Sticky-режим: без обгортки ui Table (вона має власний overflow-x-auto —
   // два скрол-контейнери зламали б закріплення рядка годин при вертикальному скролі).
   return (
     <table
       data-slot="table"
-      className="w-full caption-bottom text-sm min-w-[1100px] border-separate"
+      className="w-full caption-bottom text-sm min-w-[88rem] border-separate"
       style={{ tableLayout: 'fixed' }}
     >
       {children}
@@ -153,7 +153,7 @@ const Cell = memo(function Cell({
           }
         }}
         className={cn(
-          'h-full w-full rounded-none p-0 text-center text-xs',
+          'h-full w-full rounded-none bg-transparent p-0 text-center text-xs dark:bg-transparent',
           isMobile && 'min-h-[44px]',
           critical && 'font-bold border border-destructive',
           !critical && 'border-0',
@@ -247,7 +247,7 @@ const TherapyCell = memo(function TherapyCell({
             onKeyDown={handleKeyDown}
             onBlur={handleConfirm}
             aria-label={mode === 'plan' ? `Запланувати ${order.drugName} ${hour}:00` : `Виконати ${order.drugName} ${hour}:00`}
-            className="h-full w-9 rounded-none border-0 text-center text-xs"
+            className="h-full w-9 rounded-none border-0 px-0.5 text-center text-xs"
           />
           {mode === 'plan' && execution && !completed && (
             <button
@@ -535,7 +535,7 @@ export default function HourlyGrid({
           <GridTable sticky={sticky}>
             <TableHeader>
               <TableRow className={cn('bg-muted', stickyRowClass)}>
-                <TableHead className={cn('font-bold min-w-[130px] md:min-w-[100px] border-r border-border', stickyCornerClass)}>
+                <TableHead className={cn('w-40 whitespace-normal text-[13px] font-bold border-r border-border', stickyCornerClass)}>
                   {onHeaderDoubleClick ? (
                     <TooltipProvider>
                       <Tooltip>
@@ -575,7 +575,7 @@ export default function HourlyGrid({
             <GroupHeader label="Показники" nurseEditable={!isNurse} />
             {VITAL_ROWS.map((row) => (
               <TableRow key={String(row.key)}>
-                <TableCell className={cn('font-semibold text-xs whitespace-nowrap border-r border-border', stickyColClass)}>{row.label}</TableCell>
+                <TableCell className={cn('font-semibold text-xs whitespace-normal wrap-anywhere border-r border-border', stickyColClass)}>{row.label}</TableCell>
                 {HOURS.map((h) => (
                   <Cell
                     key={h}
@@ -599,7 +599,7 @@ export default function HourlyGrid({
             <GroupHeader label="Втрати (мл)" nurseEditable />
             {LOSS_ROWS.map((row) => (
               <TableRow key={String(row.key)}>
-                <TableCell className={cn('font-semibold text-xs border-r border-border', stickyColClass)}>{row.label}</TableCell>
+                <TableCell className={cn('font-semibold text-xs whitespace-normal wrap-anywhere border-r border-border', stickyColClass)}>{row.label}</TableCell>
                 {HOURS.map((h) => (
                   <Cell
                     key={h}
@@ -623,7 +623,7 @@ export default function HourlyGrid({
             <GroupHeader label="Заходи по догляду" nurseEditable />
             {CARE_ROWS.map((row) => (
               <TableRow key={String(row.key)}>
-                <TableCell className={cn('font-semibold text-xs border-r border-border', stickyColClass)}>{row.label}</TableCell>
+                <TableCell className={cn('font-semibold text-xs whitespace-normal wrap-anywhere border-r border-border', stickyColClass)}>{row.label}</TableCell>
                 {HOURS.map((h) => (
                   <Cell
                     key={h}
@@ -647,7 +647,7 @@ export default function HourlyGrid({
             <GroupHeader label="Вазопресорна та інотропна підтримка (мкг/кг/хв)" nurseEditable />
             {VASOPRESSOR_ROWS.map((row) => (
               <TableRow key={String(row.key)}>
-                <TableCell className={cn('font-semibold text-xs border-r border-border', stickyColClass)}>{row.label}</TableCell>
+                <TableCell className={cn('font-semibold text-xs whitespace-normal wrap-anywhere border-r border-border', stickyColClass)}>{row.label}</TableCell>
                 {HOURS.map((h) => (
                   <Cell
                     key={h}
@@ -702,7 +702,7 @@ export default function HourlyGrid({
             )}
             {activeOrders.map((order) => (
               <TableRow key={order.id}>
-                <TableCell className={cn('text-[10px] whitespace-nowrap overflow-hidden text-ellipsis border-r border-border', stickyColClass)}>
+                <TableCell className={cn('text-xs whitespace-normal wrap-anywhere border-r border-border', stickyColClass)}>
                   {order.drugName} {order.dose}{order.unit}{' '}
                   <span className="text-xs font-bold text-success">{order.status === 'ACTIVE' ? 'Активне' : order.status === 'DRAFT' ? 'Чернетка' : ''}</span>
                 </TableCell>

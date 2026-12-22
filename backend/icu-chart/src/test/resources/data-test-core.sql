@@ -14,3 +14,6 @@ VALUES
 (15, 'head1', '$2a$10$5Ek0UuP6a0DO6ILpAME7ruklzng5wTrWkdOLYpDpHT30HI/XF6XDO', 'Василь Гончарук', 'HEAD_OF_DEPARTMENT', 'goncharuk@hospital.ua', '301', 'Завідувач ВАІТ', '380505555555', NOW(), 15, NOW(), 15, 0),
 (16, 'admin', '$2a$10$qlN4ZGI0YZGMiCUzf9OyGuK9N0oSx45Q8eH6KhNWUh6/5ajRpOjgu', 'Адмін Системи', 'ADMINISTRATOR', 'admin@hospital.ua', '999', 'Адміністратор', '380506666666', NOW(), 16, NOW(), 16, 0),
 (17, 'auditor1', '$2a$10$LQeytYedrrlf3Dzg5jaUiuALhgGwku50pJL64hUrc/PkMHm7ulPpO', 'Аудитор Системи', 'AUDITOR', 'auditor@hospital.ua', '998', 'Аудитор', '380507777777', NOW(), 17, NOW(), 17, 0);
+
+-- Explicit fixture IDs bypass PostgreSQL identity generation. Keep later inserts clear of them.
+SELECT setval(pg_get_serial_sequence('users', 'id'), MAX(id), true) FROM users;

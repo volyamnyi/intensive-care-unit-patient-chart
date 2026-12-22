@@ -1,3 +1,4 @@
+import { documentNumber } from './orderNumber';
 import type { MisOrderDocument } from './types';
 
 /**
@@ -113,7 +114,7 @@ export function buildLowerLimbPrefill(
   const put = (id: string, value: string | null) => {
     if (value !== null && value !== '') out[id] = value;
   };
-  put(ids.blankNumber, nonBlankString(doc.orderNumber));
+  put(ids.blankNumber, documentNumber(doc));
   if (today !== '') out[ids.date] = today;
   put(ids.pib, nonBlankString(doc.patientFullName));
   put(ids.address, nonBlankString(doc.patientAddress));
@@ -175,10 +176,8 @@ export function parseMisDocumentIdFromOrderNumber(orderNumber: unknown): string 
 }
 
 /**
- * Picks the MIS document backing the prefill: the wizard draft's
- * `misDocumentId` first (source of truth when the prosthetist picked a
- * document on setup step 2), then the order-number match, else the first
- * document. Never throws; null when there is nothing to prefill from.
+ * The opened process wins over a draft left by a different setup.
+ * Do not substitute another document if the linked document is missing.
  */
 export function selectMisDocumentForPrefill(
   docs: MisOrderDocument[],
@@ -186,16 +185,9 @@ export function selectMisDocumentForPrefill(
   orderNumber?: string | null,
 ): MisOrderDocument | null {
   if (!Array.isArray(docs) || docs.length === 0) return null;
-  if (preferredDocumentId !== undefined && preferredDocumentId !== null && preferredDocumentId !== '') {
-    const byDraft = docs.find((d) => d.documentId !== undefined && String(d.documentId) === preferredDocumentId);
-    if (byDraft) return byDraft;
-  }
-  const parsed = parseMisDocumentIdFromOrderNumber(orderNumber ?? null);
-  if (parsed !== null) {
-    const byOrder = docs.find((d) => d.documentId !== undefined && String(d.documentId) === parsed);
-    if (byOrder) return byOrder;
-  }
-  return docs[0] ?? null;
+  const id = parseMisDocumentIdFromOrderNumber(orderNumber) ?? preferredDocumentId;
+  if (!id) return docs[0] ?? null;
+  return docs.find((doc) => String(doc.documentId) === id) ?? null;
 }
 
 /**

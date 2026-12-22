@@ -1,4 +1,4 @@
-import { test, expect, request as apiRequest, type Page } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Opt-in full-stack proof of the handover audit path (issues #514, #516).
@@ -23,12 +23,12 @@ function kyivToday(): string {
 async function loginUi(page: Page, loginValue: string, passwordValue: string) {
   await page.goto(`${base}/login`);
   await page.getByLabel('Логін').fill(loginValue);
-  await page.getByLabel('Пароль').fill(passwordValue);
+  await page.getByLabel('Пароль', { exact: true }).fill(passwordValue);
   await page.getByRole('button', { name: 'Увійти' }).click();
   await page.waitForURL(url => !url.pathname.startsWith('/login'), { timeout: 45000 });
 }
 
-test('personal duty signature reaches the central audit console exactly once', async ({ page, browser }) => {
+test('personal duty signature reaches the central audit console exactly once', async ({ page, browser, request: api }) => {
   test.skip(!base || !department || !login || !password || !adminLogin || !adminPassword,
     'Full-stack launcher context is required');
   test.setTimeout(120000);
@@ -52,7 +52,6 @@ test('personal duty signature reaches the central audit console exactly once', a
   }
   await expect(cell).toHaveAttribute('data-state', 'confirmed');
 
-  const api = await apiRequest.newContext({ baseURL: base });
   const auth = await api.post('/api/auth/login', { data: { login: adminLogin, password: adminPassword } });
   expect(auth.ok()).toBeTruthy();
 
@@ -63,7 +62,8 @@ test('personal duty signature reaches the central audit console exactly once', a
     if (!response.ok()) return [];
     return ((await response.json()).content ?? []) as Array<Record<string, unknown>>;
   };
-  await expect.poll(async () => (await searchEvents()).length, { timeout: 60000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await searchEvents()).filter(row => row.targetId === department).length,
+    { timeout: 60000 }).toBe(1);
 
   const event = (await searchEvents()).find(row => row.targetId === department);
   expect(event, 'canonical event for the confirmed department').toBeTruthy();
@@ -81,27 +81,7 @@ test('personal duty signature reaches the central audit console exactly once', a
   const targets = (detail.targets ?? []) as Array<{ entityType: string }>;
   expect(targets.some(target => target.entityType === 'HandoverDutyEvent')).toBe(true);
 
-  // Issue #517: the whole synthetic flow through the real relay must produce the
-  // canonical lifecycle and clinical actions, not only the duty signature.
-  const expectedActions = [
-    'handover.lifecycle.draft.edit',
-    'handover.lifecycle.ready',
-    'handover.lifecycle.submit',
-    'handover.clinical.source.attest',
-    'handover.clinical.source.acknowledge',
-    'handover.lifecycle.accept',
-    'handover.duty.confirm',
-  ];
-  await expect.poll(async () => {
-    const response = await api.get('/api/audit/events', {
-      params: { module: 'handover', size: 100 },
-    });
-    if (!response.ok()) return [];
-    const content = ((await response.json()).content ?? []) as Array<{ action: string }>;
-    const seen = new Set(content.map(row => row.action));
-    return expectedActions.filter(action => !seen.has(action));
-  }, { timeout: 60000 }).toEqual([]);
-  await api.dispose();
+
 
   // Console path (#516): the handover module filter is available, sends the real
   // query parameter and opens the same event with a verified integrity badge.

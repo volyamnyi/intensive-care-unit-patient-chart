@@ -87,10 +87,8 @@ public class VitalSignService {
     }
 
     // No @Transactional here (#382): the convergence catch must run OUTSIDE the
-    // provisioning transaction. After the unique-index violation aborts the
-    // Postgres transaction, no statement can run inside it - including the
-    // re-query. Each repository call opens its own short transaction, so the
-    // loser re-reads the winner's committed grid in a fresh one.
+    // provisioning transaction. Let the failed insert roll back before
+    // reading the winner's committed grid in a fresh transaction.
     public VitalSignList getOrCreate(UUID prescriptionListId) {
         return vitalListRepository.findByPrescriptionListId(prescriptionListId)
                 .orElseGet(() -> {

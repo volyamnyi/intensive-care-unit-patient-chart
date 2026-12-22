@@ -9,14 +9,12 @@ import { UpperLimbStumpDiagram } from '@/pages/prosthetics/process/UpperLimbStum
  * Layout (the reference blank):
  *  - side selector above the blank (R / L / BILATERAL, exclusive);
  *  - left tall panel: form1.png + 10 diagram fields;
- *  - right top panel: new stump schematic + 5 inputs (2 squares + 3 circles),
- *    a second view of five of the same 7 diagram keys;
- *  - right bottom panel: form2.png + the same 7 diagram fields as before;
+ *  - right top panel: 5 stump fields (2 squares + 3 circles);
+ *  - right bottom panel: form2.png + 7 diagram fields;
  *  - four optional millimetre fields below the blank.
  *
- * Every graphic panel carries its own inputs. The two right-hand panels share
- * the 5 overlapping keys, so typing in either view updates both; the
- * accessible name of the top view carries a «схема кукси» suffix.
+ * TP-UL-02 uses independent inputs. TP-UL-01 retains the original shared
+ * values for the five measurements shown on both right-hand panels.
  *
  * Transition rule: the step completes when at least MIN_MEASUREMENT_VALUES
  * diagram fields are filled (enforced by the backend validator). The
@@ -110,11 +108,7 @@ const FORM_1_FIELDS: MeasurementFieldDef[] = [
   { key: 'styloid_to_thumb_tip', label: 'Шилоподібний відросток — кінчик великого пальця', shape: 'square', top: 437, left: 223, w: 50, h: 48 },
 ];
 
-/**
- * Right-bottom panel fields (form2.png, 343×264) — the same 7 interactive
- * fields as before the redesign. The top-right panel is a second interactive
- * view of five of these keys.
- */
+/** Right-bottom panel (form2.png, 343×264). */
 const FORM_2_FIELDS: MeasurementFieldDef[] = [
   { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 61, left: 66, w: 56, h: 56 },
   { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 61, left: 225, w: 57, h: 56 },
@@ -125,15 +119,8 @@ const FORM_2_FIELDS: MeasurementFieldDef[] = [
   { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 204, left: 125, w: 58, h: 59 },
 ];
 
-/**
- * Right-top panel — a second interactive view of five FORM_2 keys, copied
- * 1:1 from the reference Lovable `section.measure-sheet-third` (335×260):
- * two squares + three circles at the exact reference positions. Values are
- * shared with FORM_2_FIELDS; the DOM order and accessible names distinguish
- * the two views. The two remaining FORM_2 circles stay only on the bottom
- * form (proximal/distal circumference), so no key is lost.
- */
-const STUMP_FIELDS: MeasurementFieldDef[] = [
+/** Stump schematic, 335×260. */
+const SHARED_STUMP_FIELDS: MeasurementFieldDef[] = [
   { key: 'forearm_width', label: 'Ширина передпліччя', shape: 'square', top: 143, left: 37, w: 53, h: 53 },
   { key: 'cast_height_at_epicondyle', label: 'Висота гіпсу на надвиростку', shape: 'square', top: 106, left: 246, w: 52, h: 54 },
   { key: 'proximal_forearm_circumference', label: 'Проксимальний обхват передпліччя', shape: 'circle', top: 88, left: 182, w: 53, h: 54 },
@@ -141,8 +128,11 @@ const STUMP_FIELDS: MeasurementFieldDef[] = [
   { key: 'distal_forearm_circumference', label: 'Дистальний обхват передпліччя', shape: 'circle', top: 193, left: 182, w: 53, h: 54 },
 ];
 
-/** Unique keys used by the transition counter (the top view duplicates 5 of them). */
-const ALL_FIELDS = [...FORM_1_FIELDS, ...FORM_2_FIELDS];
+const STUMP_FIELDS = SHARED_STUMP_FIELDS.map(field => ({
+  ...field,
+  key: 'stump_' + field.key,
+}));
+const ALL_FIELDS = [...FORM_1_FIELDS, ...FORM_2_FIELDS, ...STUMP_FIELDS];
 
 function stringValue(values: Record<string, unknown>, key: string): string {
   const value = values[key];
@@ -190,10 +180,12 @@ export function MeasurementForms({
   values,
   onChange,
   disabled = false,
+  shareStumpValues = false,
 }: {
   values: Record<string, unknown>;
   onChange: (key: string, value: unknown) => void;
   disabled?: boolean;
+  shareStumpValues?: boolean;
 }) {
   const sideGroupId = useId();
   const bilateralId = `${sideGroupId}-bilateral`;
@@ -321,7 +313,7 @@ export function MeasurementForms({
                 <UpperLimbStumpDiagram className="pointer-events-none absolute inset-0 h-full w-full" />,
                 335,
                 260,
-                STUMP_FIELDS,
+                shareStumpValues ? SHARED_STUMP_FIELDS : STUMP_FIELDS,
                 'схема кукси',
                 2,
               )}

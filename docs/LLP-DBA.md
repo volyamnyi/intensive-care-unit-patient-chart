@@ -16,11 +16,11 @@
 | Параметр | Лабораторний референс | Корпоративне рішення |
 |---|---|---|
 | SQL Server, edition, CU | 2022, Developer, 16.0.4335.5 | заповнити |
-| Compatibility level | 160 | заповнити |
+| Compatibility level | 160 | 110 на SQL Server 2022 (16.x) |
 | Розміщення | `LLPLab` | наявна БД МІС `DoctorEleks`, лише власні схеми `llp`, `llp_transfer` |
-| Тексти | `SQL_Latin1_General_CP1_CI_AS` | успадковують CI/AS `DoctorEleks`; DBA вказує точне ім’я |
+| Тексти | `SQL_Latin1_General_CP1_CI_AS` | `Latin1_General_CI_AI` (успадковано від БД) |
 | Коди, включно з `catalog_metadata.setting_key` | `Latin1_General_100_BIN2` | `Latin1_General_100_BIN2` |
-| READ COMMITTED | RCSI OFF | `READ_COMMITTED_SNAPSHOT OFF` |
+| READ COMMITTED | RCSI OFF | `READ_COMMITTED_SNAPSHOT ON` |
 | Час | JVM `Europe/Kyiv` | JVM `Europe/Kyiv`; локальні `datetime2(6)` без зсуву, моменти `datetimeoffset(6)` у UTC; бізнес-час передавати явно, без залежності від `SYSDATETIME()` |
 | TLS | шифрування без перевірки сертифіката | `encrypt=true;trustServerCertificate=true` (без перевірки сертифіката) |
 | JDBC/JDK | mssql-jdbc 12.8.1, JDK 25 | підтвердити сумісність |
@@ -52,7 +52,8 @@ TLS — свідоме рішення власника: канал шифрує�
 
 | Артефакт | Призначення |
 |---|---|
-| `db/mssql/llp/DoctorEleks.sql` | один пакет для SSMS, за замовчуванням відкат; [інструкція](../db/mssql/llp/DoctorEleks.md) |
+| `db/mssql/llp/DoctorEleks-110.sql` | SQL Server 2022, рівень 110, `Latin1_General_CI_AI`, RCSI ON; [інструкція](../db/mssql/llp/DoctorEleks.md) |
+| `db/mssql/llp/DoctorEleks.sql` | альтернативний пакет для рівня ≥160, CI/AS, RCSI OFF |
 | `db/mssql/llp/V001__baseline.sql` | 11 бізнес-таблиць, `audit_outbox`, `catalog_metadata`, `schema_history` |
 | `db/mssql/llp/V002__transfer.sql` | `llp_transfer`: run, checkpoint, verification |
 | `db/mssql/llp/manifest.sha256` | SHA-256 обох пакетів |
@@ -69,7 +70,7 @@ TLS — свідоме рішення власника: канал шифрує�
 Закрити записи, імпорт, PDF-аудит, relay та планувальники на всіх репліках; дочекатися завершення транзакцій
 Зафіксувати узгоджені знімки PG med і core; DBA перевіряє резервування DoctorEleks та ізольоване відновлення
 DBA перевіряє SHA-256 пакета
-DBA запускає DoctorEleks.sql за інструкцією; успіх встановлення — «LLP COMMITTED»
+DBA запускає лише один пакет відповідно до параметрів БД; успіх встановлення — «LLP COMMITTED»
 Переносник використовує наявний технічний обліковий запис МІС зі змінних середовища; запис із застосунку та relay заблоковано на всіх репліках
 Незалежна звірка -> VERIFIED; перевірити readiness сумісного JAR на версії 2
 Лише після цього відкрити запис у SQL Server; PG лишається закритим для записів ЛЛП

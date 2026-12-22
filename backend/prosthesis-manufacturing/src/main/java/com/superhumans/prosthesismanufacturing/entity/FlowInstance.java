@@ -64,6 +64,9 @@ public class FlowInstance extends BaseEntity {
     @Enumerated(EnumType.STRING)
     PauseCategory pauseCategory;
 
+    @Column(name = "pause_note", length = 1000)
+    String pauseNote;
+
     @Column(name = "total_active_seconds")
     @Builder.Default
     Long totalActiveSeconds = 0L;

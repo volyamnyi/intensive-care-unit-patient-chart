@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.superhumans.exception.BadRequestException;
 import com.superhumans.prosthesismanufacturing.dto.FlowInstanceResponse;
 import com.superhumans.prosthesismanufacturing.dto.InstanceCreateRequest;
+import com.superhumans.prosthesismanufacturing.dto.PauseRequest;
 import com.superhumans.prosthesismanufacturing.dto.StepCompleteRequest;
 import com.superhumans.prosthesismanufacturing.entity.FlowInstanceStatus;
 import com.superhumans.prosthesismanufacturing.entity.OrderStatus;
+import com.superhumans.prosthesismanufacturing.entity.PauseCategory;
 import com.superhumans.prosthesismanufacturing.entity.ProductType;
 import com.superhumans.prosthesismanufacturing.entity.ProstheticsOrder;
 import com.superhumans.prosthesismanufacturing.entity.ProstheticsPatient;
@@ -78,6 +80,40 @@ class UpperLimbMeasurementIntegrationTest {
         return instanceService.start(created.getId(), USER_ID);
     }
 
+    @Test
+    void otherPauseReasonSurvivesReloadUntilResume() {
+        for (UUID templateId : java.util.List.of(UL01_TEMPLATE_ID, UL02_TEMPLATE_ID)) {
+            UUID id = startInstance(templateId).getId();
+            instanceService.pause(id, new PauseRequest(PauseCategory.OTHER, "  Перенесено візит  "), USER_ID);
+            em.flush();
+            em.clear();
+            FlowInstanceResponse paused = instanceService.get(id, USER_ID, false);
+            assertThat(paused.getPauseCategory()).isEqualTo("OTHER");
+            assertThat(paused.getPauseNote()).isEqualTo("Перенесено візит");
+            instanceService.resume(id, USER_ID);
+            em.flush();
+            em.clear();
+            FlowInstanceResponse resumed = instanceService.get(id, USER_ID, false);
+            assertThat(resumed.getPauseCategory()).isNull();
+            assertThat(resumed.getPauseNote()).isNull();
+        }
+    }
+
+    @Test
+    void ul02StageSixKeepsPpeWithLaminationThenProcessing() {
+        var started = startInstance(UL02_TEMPLATE_ID);
+        var snapshot = new tools.jackson.databind.ObjectMapper().valueToTree(
+                instanceService.getSnapshot(started.getId(), USER_ID, false));
+        var steps = snapshot.at("/stages/5/steps");
+        assertThat(steps.size()).isEqualTo(3);
+        assertThat(steps.at("/1/name").asString()).isEqualTo("Ламінація зовнішньої несучої гільзи");
+        assertThat(steps.at("/1/elements/0/label").asString()).isEqualTo("ЗІЗ: Ламінація");
+        assertThat(steps.at("/1/elements/1/label").asString()).contains("нітрилові рукавички");
+        assertThat(steps.at("/2/name").asString()).isEqualTo("Обробка зовнішньої несучої гільзи");
+        assertThat(steps.at("/2/elements/0/label").asString()).isEqualTo("ЗІЗ: Обробка гільзи");
+        assertThat(steps.at("/2/elements/1/label").asString()).contains("захисні окуляри");
+    }
+
     private FlowInstanceResponse completeStartStep(FlowInstanceResponse started, String values) {
         assertThat(started.getCurrentExecutionId()).isNotNull();
         return instanceService.completeStep(
@@ -123,6 +159,23 @@ class UpperLimbMeasurementIntegrationTest {
                 .contains("\"contralateral_palm_circumference_mm\":\"210\"")
                 .contains("\"epicondyle_cross_section_mm\":\"95\"")
                 .contains("\"above_epicondyle_cross_section_mm\":\"100\"");
+    }
+
+    @Test
+    void ul02Measurement_reloadsDistinctStumpAndForearmValues() throws Exception {
+        var started = startInstance(UL02_TEMPLATE_ID);
+        completeStartStep(started, """
+                {"stump_cast_height_at_epicondyle":"3","cast_height_at_epicondyle":"7",
+                 "stump_forearm_width":"42"}
+                """);
+        em.flush();
+        em.clear();
+        String saved = instanceService.get(started.getId(), USER_ID, false).getPriorStepValues().get(UL02_STEP_ID);
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        assertThat(mapper.readTree(saved)).isEqualTo(mapper.readTree("""
+                {"stump_cast_height_at_epicondyle":"3","cast_height_at_epicondyle":"7",
+                 "stump_forearm_width":"42"}
+                """));
     }
 
     @Test

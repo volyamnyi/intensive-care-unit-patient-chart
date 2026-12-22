@@ -228,7 +228,7 @@ export default function PatientDayPage() {
         cardNumber={episode.hospitalizationId ?? episode.id.slice(0, 8).toUpperCase()}
       />
       {/* Float action bar */}
-      <div className="no-print mb-1 flex flex-wrap items-center justify-between gap-0.5">
+      <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
         <Button
           variant="link"
           size="sm"
@@ -238,7 +238,7 @@ export default function PatientDayPage() {
           <ArrowLeft />
           {isNurse ? '← Назад до пацієнтів' : '← Назад до пацієнтів'}
         </Button>
-        <div className="flex items-center gap-0.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {dayLoading && <Loader2 className="mr-0.5 size-4 animate-spin" />}
           {selectedDay && selectedDay.status === 'CLOSED' && (
             <Button size="sm" variant="outline" onClick={handleGeneratePDF}>
@@ -351,7 +351,7 @@ export default function PatientDayPage() {
             value={reopenReason}
             onChange={e => setReopenReason(e.target.value)}
             rows={2}
-            className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
+            className="h-8 w-full min-w-0 rounded-lg border border-control bg-card px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40"
           />
           <div className="flex gap-1 mt-1">
             <Button variant="secondary" onClick={handleReopen} disabled={!reopenReason.trim() || reopenLoading}>

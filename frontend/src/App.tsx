@@ -47,6 +47,7 @@ const EquipmentChecks = __EQUIPMENT_ENABLED__
 
 const MODULE_ICU = 'MODULE_ICU_ACCESS';
 const MODULE_MEDICATION = 'MODULE_MEDICATION_ACCESS';
+const AntibioticPage = lazy(() => import('./pages/prescription/antibiotics/AntibioticPage'));
 const MODULE_PROSTHETICS = 'MODULE_PROSTHETICS_ACCESS';
 const MODULE_ADMIN = 'MODULE_ADMIN_ACCESS';
 const MODULE_HANDOVER = 'MODULE_HANDOVER_ACCESS';
@@ -183,6 +184,11 @@ function AppRoutes() {
         </Route>
 
         <Route path="/prescriptions">
+          <Route path="antibiotics" element={
+            <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT']} permissions={[MODULE_MEDICATION]} excludeRoles={['NURSE']}>
+              <Suspense fallback={<p>Завантаження звіту…</p>}><AntibioticPage /></Suspense>
+            </Guard>
+          } />
           <Route path="doctor" element={
             <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT']} permissions={[MODULE_MEDICATION]} excludeRoles={['NURSE']}>
               <PrescriptionPage />

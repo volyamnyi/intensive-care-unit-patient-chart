@@ -1,6 +1,8 @@
 package com.superhumans.prosthesismanufacturing.service;
 
 import com.superhumans.exception.NotFoundException;
+import com.superhumans.mis.dto.DocumentMisDTO;
+import com.superhumans.prosthesismanufacturing.entity.ProductType;
 import com.superhumans.prosthesismanufacturing.dto.ProstheticsOrderResponse;
 import com.superhumans.prosthesismanufacturing.entity.OrderStatus;
 import com.superhumans.prosthesismanufacturing.entity.ProstheticsOrder;
@@ -65,6 +67,22 @@ class ProstheticsOrderServiceTest {
                 .orderNumber("PR-2026-0001")
                 .status(OrderStatus.IN_PROGRESS.name())
                 .build();
+    }
+
+    @Test
+    void repairsAreRestrictedToTheLowerLimbOrdersPatient() {
+        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        order.setProductType(ProductType.UPPER_LIMB);
+        assertThatThrownBy(() -> orderService.lowerLimbRepairs(orderId)).isInstanceOf(NotFoundException.class);
+        verify(misService, never()).getLowerLimbRepairDocuments(any());
+        order.setProductType(ProductType.LOWER_LIMB);
+        when(misService.getLowerLimbRepairDocuments(900001L)).thenReturn(List.of(
+                DocumentMisDTO.builder().patientId(900002L).documentTemplateId(346L).documentUrl("https://mis/a").build(),
+                DocumentMisDTO.builder().patientId(900001L).documentTemplateId(121L).documentUrl("https://mis/b").build(),
+                DocumentMisDTO.builder().patientId(900001L).documentTemplateId(346L).build(),
+                DocumentMisDTO.builder().patientId(900001L).documentTemplateId(346L).documentUrl("https://mis/c").build()));
+        assertThat(orderService.lowerLimbRepairs(orderId)).extracting(ProstheticsOrderService.RepairDocument::documentUrl)
+                .containsExactly("https://mis/c");
     }
 
     @Test

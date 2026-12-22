@@ -1,3 +1,5 @@
+import { pauseDescription } from '@/prosthetics/pauseReasons';
+import { useOrderNumber } from '@/prosthetics/useOrderNumber';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -93,7 +95,7 @@ function buildEvents(
       id: 'created',
       kind: 'created',
       title: 'Процес створено',
-      description: `${instance.orderNumber ?? instance.orderId} · ${instance.templateName ?? ''}`,
+      description: `${instance.orderNumber ?? '—'} · ${instance.templateName ?? ''}`,
       timestamp: instance.createdAt,
     },
   ];
@@ -149,7 +151,7 @@ function buildEvents(
       id: 'pause',
       kind: 'pause',
       title: 'Роботу призупинено',
-      description: instance.pauseCategory ?? undefined,
+      description: pauseDescription(instance),
       timestamp: instance.pausedAt,
     });
   }
@@ -245,10 +247,11 @@ export default function ProcessHistoryPage() {
     load();
   }, [id]);
 
+  const orderNumber = useOrderNumber(instance);
   const events = useMemo(() => {
     if (!instance || !snapshot) return [];
-    return buildEvents(instance, executions, toStepMap(snapshot), brakEvents);
-  }, [instance, snapshot, executions, brakEvents]);
+    return buildEvents({ ...instance, orderNumber }, executions, toStepMap(snapshot), brakEvents);
+  }, [instance, orderNumber, snapshot, executions, brakEvents]);
 
   const visible = useMemo(
     () => {
@@ -286,7 +289,7 @@ export default function ProcessHistoryPage() {
         <div>
           <h1 className="font-display text-2xl font-semibold">Аудит-лог процесу</h1>
           <p className="text-sm text-muted-foreground">
-            {instance.id.slice(0, 8)} · {instance.orderNumber ?? instance.orderId} ·{' '}
+            {instance.id.slice(0, 8)} · {orderNumber ?? '—'} ·{' '}
             {instance.patientPib ?? instance.patientId}
           </p>
         </div>

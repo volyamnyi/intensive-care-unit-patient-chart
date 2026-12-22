@@ -42,9 +42,34 @@ export interface PrescriptionItem {
   dayParts?: PrescriptionDayPart[];
 }
 
+export interface AntibioticPlanCell {
+  listId: string;
+  closed: boolean;
+  itemId: string;
+  medicine: string;
+  method: string | null;
+  regime: string | null;
+  day: string;
+  partId: string;
+  period: string;
+  dose: string | null;
+  cancelled: boolean;
+  executionId: string | null;
+  administeredDay: string | null;
+  actualDose: string | null;
+}
+
+export interface AntibioticSnapshot {
+  patientId: number;
+  hospitalizationId: string | null;
+  listId: string;
+  unclassified: number;
+  cells: AntibioticPlanCell[];
+}
+
 export interface PrescriptionItemAddRequest {
   medicineName: string;
-  medicineMethod?: string;
+  medicineMethod: string;
   regime?: string;
   /** ATC code of the selected catalog item (issue #304). */
   medicineAtcCode?: string | null;

@@ -255,8 +255,8 @@ export function LowerLimbMeasurementForm({
 
   return (
     <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border bg-secondary px-4 py-5 sm:px-8">
-        <h1 className="min-w-0 truncate text-lg font-bold tracking-tight text-secondary-foreground sm:text-2xl">Бланк замірів №</h1>
+      <header className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border bg-secondary px-4 py-5 sm:px-8">
+        <h1 className="min-w-0 wrap-anywhere text-lg font-bold tracking-tight text-brand-ink sm:text-2xl">Бланк замірів №</h1>
         <input
           type="text"
           inputMode="text"
@@ -265,7 +265,7 @@ export function LowerLimbMeasurementForm({
           value={getVal(LOWER_LIMB_ELEMENT_IDS.blankNumber)}
           disabled={disabled}
           onChange={(e) => setVal(LOWER_LIMB_ELEMENT_IDS.blankNumber, e.target.value)}
-          className={`field-input w-24 shrink-0 text-center font-semibold sm:w-32 ${errors[LOWER_LIMB_ELEMENT_IDS.blankNumber] ? 'border-destructive ring-1 ring-destructive' : ''}`}
+          className={`field-input w-full min-w-0 text-center font-semibold sm:w-52 ${errors[LOWER_LIMB_ELEMENT_IDS.blankNumber] ? 'border-destructive ring-1 ring-destructive' : ''}`}
         />
       </header>
 

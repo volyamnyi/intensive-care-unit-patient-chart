@@ -64,6 +64,7 @@ function Harness({
       <ExecuteDosePopover
         execAnchor={anchor}
         execDp={dp}
+        execItem={{ medicineName: 'Тест', medicineMethod: 'Пероральний' }}
         execDose="5mg"
         onExecDoseChange={vi.fn()}
         execAdministeredAt={administeredAt}

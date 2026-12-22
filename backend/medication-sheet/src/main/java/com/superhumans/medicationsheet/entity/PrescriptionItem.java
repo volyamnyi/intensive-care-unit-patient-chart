@@ -38,6 +38,9 @@ public class PrescriptionItem extends BaseEntity {
     @Column(name = "medicine_category_id")
     Long medicineCategoryId;
 
+    @Column(name = "medicine_category_name", length = 255)
+    String medicineCategoryName;
+
     /**
      * MIS medicine package name ({@code medicinePackageName} from
      * {@code spiMedicineItemKindDetails}) captured from the live MIS catalog

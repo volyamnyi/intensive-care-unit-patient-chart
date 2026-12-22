@@ -51,7 +51,7 @@ Exit codes: `0` success; `1` controlled configuration/transfer/verification prec
 * Each batch is written in one SQL Server transaction together with its checkpoint (`llp_transfer.transfer_checkpoint`). The checkpoint stores table, cursor, last-row digest, seen/inserted counters and completion. A crash before commit loses both; a crash after commit leaves both.
 * A second run resumes only after re-reading the cursor row and comparing its digest. Every existing target row with the same PK is compared by typed digest: identical rows are skipped, different rows abort the whole batch. Rows are never updated or overwritten.
 * All target values are bound explicitly. UUIDs keep their text form; local timestamps are `datetime2(6)`; instants are `datetimeoffset(6)` UTC; decimals keep scale; JSON is stored as text and checked by the target `ISJSON` constraint. Text length is measured in UTF-16 code units and rejected before the batch when the target column would truncate.
-* The target schema is validated against the code manifest before the first write. `V001` and `V002` are versioned DBA packages; the application performs no DDL.
+* The target schema is validated against the code manifest before the first write. V003 requires a catalogued Ukrainian administration route on every inserted prescription item. Missing or unrecognized historical methods prevent transfer to v3. The loader does not infer a route or rewrite the source. The application performs no DDL.
 * One exclusive `sp_getapplock` loader lock prevents two transfer sessions on the same target.
 
 ## Verification contract

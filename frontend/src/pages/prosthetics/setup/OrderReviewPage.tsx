@@ -1,3 +1,4 @@
+import { useOrderNumber } from '@/prosthetics/useOrderNumber';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Check, Clock, FileText, Layers, Loader2, Package } from 'lucide-react';
@@ -13,6 +14,87 @@ import { flowTemplateApi, flowInstanceApi, prostheticsOrderApi, prostheticsPatie
 import { getErrorMessage } from '@/utils/errorMessage';
 import type { FlowTemplate, ProstheticsOrder, ProstheticsPatient } from '@/prosthetics/types';
 import { SetupSteps } from '@/components/prosthetics/SetupSteps';
+import type { LowerLimbRepairDocument } from '@/api/prosthetics';
+import {
+  isLowerLimbRepairDraft,
+  LOWER_LIMB_REPAIR_TITLE,
+} from '@/prosthetics/lowerLimbRepair';
+
+function RepairDocumentPreview({ url }: { url: string }) {
+  return (
+    <>
+      <iframe
+        src={url}
+        title={`${LOWER_LIMB_REPAIR_TITLE} (MIS)`}
+        referrerPolicy="no-referrer"
+        className="w-full min-h-[520px] rounded-md border bg-white"
+      />
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center justify-center gap-2 rounded-md border p-2 hover:bg-muted"
+      >
+        <FileText className="size-4" /> Відкрити замовлення на ремонт у MIS
+      </a>
+    </>
+  );
+}
+
+function RepairOrders({ orderId }: { orderId: string }) {
+  const [documents, setDocuments] = useState<LowerLimbRepairDocument[] | null>(null);
+  const [selected, setSelected] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    prostheticsOrderApi.lowerLimbRepairs(orderId, signal).then(
+      ({ data }) => { if (!signal.aborted) setDocuments(data); },
+      () => { if (!signal.aborted) setFailed(true); },
+    );
+    return () => controller.abort();
+  }, [orderId, attempt]);
+
+  const current = documents?.[selected];
+  return (
+    <Card>
+      <CardHeader><CardTitle>{LOWER_LIMB_REPAIR_TITLE}</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        {failed ? (
+          <Alert variant="destructive">
+            <AlertTitle>Не вдалося завантажити замовлення на ремонт із MIS</AlertTitle>
+            <AlertDescription>
+              <Button variant="outline" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>
+                Спробувати ще раз
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : !documents ? (
+          <p role="status">Завантаження замовлень на ремонт…</p>
+        ) : !current ? (
+          <p role="status">Для цього пацієнта немає доступних замовлень на ремонт у MIS.</p>
+        ) : (
+          <>
+            {documents.length > 1 && (
+              <select className="w-full rounded-md border bg-background p-2" aria-label="Замовлення на ремонт пацієнта"
+                value={selected} onChange={e => setSelected(Number(e.target.value))}>
+                {documents.map((doc, i) => (
+                  <option key={i} value={i}>
+                    {doc.orderNumber || `Документ №${doc.documentId ?? i + 1}`}
+                    {doc.orderDate && ` · ${doc.orderDate.slice(0, 10).split('-').reverse().join('.')}`}
+                  </option>
+                ))}
+              </select>
+            )}
+            <RepairDocumentPreview url={current.documentUrl} />
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 interface OrderWithPatient extends ProstheticsOrder {
   patient: ProstheticsPatient | null;
@@ -43,6 +125,7 @@ export default function OrderReviewPage() {
   const navigate = useNavigate();
   const { draft, setDraftField } = useProsthetics();
   const [order, setOrder] = useState<OrderWithPatient | null>(null);
+  const orderNumber = useOrderNumber(order);
   const [documentUrl, setDocumentUrl] = useState<string | null>(null);
   const [docTemplateName, setDocTemplateName] = useState<string | null>(null);
   const [docLoaded, setDocLoaded] = useState(false);
@@ -62,13 +145,17 @@ export default function OrderReviewPage() {
   }, []);
 
   // The MIS document picked on step 2 (draft.misDocumentUrl) takes
-  // precedence: it feeds the «Замовлення на протез» tab directly without
-  // resolving anything through the local order.
-  const draftDocUrl = draft.misDocumentUrl ?? null;
+  // precedence: it feeds the selected document tab directly without
+  // resolving anything through the local order. A lower-limb repair pick is
+  // view-only and opens the repair tab instead of the prosthesis tab.
+  const isRepairDraft = isLowerLimbRepairDraft(draft);
+  const selectedMisDocUrl = draft.misDocumentUrl ?? null;
+  const draftDocUrl = isRepairDraft ? null : selectedMisDocUrl;
+  const repairDraftUrl = isRepairDraft ? selectedMisDocUrl : null;
   const draftDocTemplate = draft.misDocumentTemplateName ?? null;
 
   useEffect(() => {
-    if (!draft.orderId && !draftDocUrl) {
+    if (!draft.orderId && !draftDocUrl && !repairDraftUrl) {
       navigate('/prosthetics/new/select-order');
       return;
     }
@@ -172,7 +259,7 @@ export default function OrderReviewPage() {
     };
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.orderId, draftDocUrl, navigate]);
+  }, [draft.orderId, draftDocUrl, repairDraftUrl, navigate]);
 
   const handleSelectTemplate = (templateId: string) => {
     setSelectedTemplateId(templateId);
@@ -217,7 +304,7 @@ export default function OrderReviewPage() {
     }
   };
 
-  if (!draft.orderId && !draftDocUrl) {
+  if (!draft.orderId && !draftDocUrl && !repairDraftUrl) {
     return (
       <div className="max-w-page-narrow mx-auto py-8">
         <div className="mb-6 flex items-center gap-3">
@@ -247,7 +334,7 @@ export default function OrderReviewPage() {
     );
   }
 
-  if (error || (!order && !draftDocUrl)) {
+  if (error || (!order && !draftDocUrl && !repairDraftUrl)) {
     return (
       <div className="max-w-page-narrow mx-auto py-8">
         <div className="mb-6 flex items-center gap-3">
@@ -271,7 +358,7 @@ export default function OrderReviewPage() {
         <div>
           <h1 className="font-display text-2xl font-bold">Перевірка замовлення</h1>
           <p className="text-sm text-muted-foreground">
-            Крок 3 з 3{order ? ` · ${order.orderNumber}` : draftDocTemplate ? ` · ${draftDocTemplate}` : ''}
+            Крок 3 з 3{order ? ` · ${orderNumber ?? '—'}` : draftDocTemplate ? ` · ${draftDocTemplate}` : ''}
           </p>
         </div>
         <SetupSteps current={3} />
@@ -362,11 +449,17 @@ export default function OrderReviewPage() {
         </Card>
       )}
 
-      <Tabs defaultValue="document">
+      <Tabs
+        key={order?.id ?? (isRepairDraft ? 'repair-selection' : 'document')}
+        defaultValue={isRepairDraft ? 'repair' : 'document'}
+      >
         <TabsList className="mb-4">
           <TabsTrigger value="details">Деталі</TabsTrigger>
-          <TabsTrigger value="document">Замовлення на протез</TabsTrigger>
-          <TabsTrigger value="materials">Матеріали</TabsTrigger>
+          {!isRepairDraft && <TabsTrigger value="document">Замовлення на протез</TabsTrigger>}
+          {(isRepairDraft || order?.productType === 'LOWER_LIMB') && (
+            <TabsTrigger value="repair">{LOWER_LIMB_REPAIR_TITLE}</TabsTrigger>
+          )}
+          {!isRepairDraft && <TabsTrigger value="materials">Матеріали</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="details">
@@ -387,7 +480,7 @@ export default function OrderReviewPage() {
                   <CardTitle>Замовлення</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  <p className="text-base">Замовлення #{order.orderNumber}</p>
+                  <p className="text-base">Замовлення #{orderNumber ?? '—'}</p>
                   <p className="text-muted-foreground">{order.productType}</p>
                   <p className="text-sm text-muted-foreground">
                     Рівень ампутації: {order.amputationLevel || '—'}
@@ -398,11 +491,14 @@ export default function OrderReviewPage() {
             </div>
           ) : (
             <p className="text-muted-foreground">
-              Локальне замовлення не обрано — показано документ MIS, обраний на кроці 2.
+              {isRepairDraft
+                ? 'Обрано замовлення на ремонт нижніх кінцівок — технологічний процес для нього не створюється.'
+                : 'Локальне замовлення не обрано — показано документ MIS, обраний на кроці 2.'}
             </p>
           )}
         </TabsContent>
 
+        {!isRepairDraft && (
         <TabsContent value="document">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
@@ -441,7 +537,29 @@ export default function OrderReviewPage() {
             </CardContent>
           </Card>
         </TabsContent>
+        )}
 
+        {isRepairDraft && repairDraftUrl ? (
+          <TabsContent value="repair">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle>{LOWER_LIMB_REPAIR_TITLE}</CardTitle>
+                <CardDescription>
+                  {draftDocTemplate ? `MIS: ${draftDocTemplate}` : 'Документ замовлення на ремонт'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <RepairDocumentPreview url={repairDraftUrl} />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        ) : order?.productType === 'LOWER_LIMB' && (
+          <TabsContent value="repair">
+            <RepairOrders orderId={order.id} />
+          </TabsContent>
+        )}
+
+        {!isRepairDraft && (
         <TabsContent value="materials">
           <Card>
             <CardHeader>
@@ -477,6 +595,7 @@ export default function OrderReviewPage() {
             </CardContent>
           </Card>
         </TabsContent>
+        )}
       </Tabs>
 
       {startError && (
@@ -527,7 +646,9 @@ export default function OrderReviewPage() {
             </Button>
           ) : (
             <p className="text-sm text-muted-foreground sm:self-center">
-              Для старту процесу оберіть локальне замовлення на кроці 2.
+              {isRepairDraft
+                ? 'Замовлення на ремонт доступне для перегляду. Для старту технологічного процесу оберіть замовлення на протез на кроці 2.'
+                : 'Для старту процесу оберіть локальне замовлення на кроці 2.'}
             </p>
           )}
         </div>

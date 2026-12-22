@@ -119,4 +119,7 @@ public interface MisService {
      * MIS patient documents.
      */
     List<DocumentMisDTO> getPatientDocuments(Long patientId);
+
+    /** Repair orders are for viewing only and cannot start a manufacturing process. */
+    List<DocumentMisDTO> getLowerLimbRepairDocuments(Long patientId);
 }

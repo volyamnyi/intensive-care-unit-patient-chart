@@ -67,6 +67,7 @@ test.describe('TP-LL-02 — Step 1 prefill from MIS (#283)', () => {
       expect(docs.length, `need 1 stub order document for patient ${patientId}`).toBeGreaterThan(0);
       const doc = docs[0];
 
+      await page.clock.install();
       await page.goto(`/prosthetics/process/${instanceId}/wizard`);
       await expect(page.getByText('Бланк замірів №')).toBeVisible({ timeout: 15000 });
 
@@ -145,7 +146,7 @@ test.describe('TP-LL-02 — Step 1 prefill from MIS (#283)', () => {
       // re-renders + any background refetch never overwrite filled fields).
       await pibInput.fill('Ручне ПІБ');
       await ageInput.fill('51');
-      await page.waitForTimeout(3000);
+      await page.clock.runFor(3000);
       await expect(pibInput).toHaveValue('Ручне ПІБ');
       await expect(ageInput).toHaveValue('51');
       await expect(dateInput).toHaveValue(localToday());

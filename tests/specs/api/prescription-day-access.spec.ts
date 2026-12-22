@@ -1,5 +1,7 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import { testUser } from '../../helpers/test-users';
+import { test as base, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { getToken, openStubMedicationList } from '../../helpers/medication';
+import { ensureActualTimeItem, executeDose, planDose } from '../../helpers/actual-time';
 
 // API contract for per-item prescription day endpoints (issue #169):
 //   POST   /api/prescriptions/items/{itemId}/days         201  (PRESCRIPTION_CREATE)
@@ -8,18 +10,6 @@ import { testUser } from '../../helpers/test-users';
 // DELETE on a day with completed parts → 422 BUSINESS_RULE.
 
 const API = 'http://localhost:8085/api';
-
-// Patient 1001 seed: морфін item + completed day → 422; open day → 204.
-const MORFIN_ITEM_ID = '40f40760-4807-997e-d706-7293273f0769';
-const MORFIN_COMPLETED_DAY_ID = '138b0217-910b-6b52-75e5-2af782041333';
-const MORFIN_OPEN_DAY_ID = '13e71c36-1def-1eaa-82d0-98c6d441a435';
-
-async function login(request: APIRequestContext, login: string, password: string): Promise<string> {
-  const res = await request.post(`${API}/auth/login`, { data: { login, password } });
-  expect(res.ok()).toBeTruthy();
-  const body = await res.json();
-  return body.token as string;
-}
 
 type DayPart = {
   id: string;
@@ -32,14 +22,31 @@ type DayPart = {
   isCompletedFinished: boolean;
 };
 
-test.describe('Prescription-day API access controls', () => {
-  test.beforeAll(async ({ request }) => {
-    const token = await login(request, testUser(1).login, testUser(1).password);
-  });
+const test = base.extend<{ item: { id: string; part: DayPart; doctor: string } }>({
+  item: async ({ request }, use) => {
+    const doctor = await getToken(request, 1);
+    const list = await openStubMedicationList(request, doctor);
+    const { itemId, dayPartId } = await ensureActualTimeItem(request, doctor, list, 'Day-' + randomUUID());
+    const headers = { Authorization: 'Bearer ' + doctor };
+    try {
+      const response = await request.get(API + '/prescriptions/' + list + '/items', { headers });
+      await expect(response).toBeOK();
+      const items: { id: string; dayParts: DayPart[] }[] = await response.json();
+      const part = items.find(i => i.id === itemId)?.dayParts.find(p => p.id === dayPartId);
+      if (!part) throw new Error('Missing morning part for new prescription item ' + itemId);
+      expect(part.isCompleted).toBe(false);
+      await use({ id: itemId, part, doctor });
+    } finally {
+      await expect(await request.delete(API + '/prescriptions/items/' + itemId, { headers })).toBeOK();
+    }
+  },
+});
 
-  test('nurse is rejected (403) on POST /items/{id}/days', async ({ request }) => {
-    const token = await login(request, testUser(3).login, testUser(3).password);
-    const res = await request.post(`${API}/prescriptions/items/${MORFIN_ITEM_ID}/days`, {
+test.describe('Prescription-day API access controls', () => {
+
+  test('nurse is rejected (403) on POST /items/{id}/days', async ({ request, item }) => {
+    const token = await getToken(request, 3);
+    const res = await request.post(`${API}/prescriptions/items/${item.id}/days`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(res.status()).toBe(403);
@@ -49,25 +56,25 @@ test.describe('Prescription-day API access controls', () => {
     expect(typeof body.correlationId).toBe('string');
   });
 
-  test('nurse is rejected (403) on DELETE /items/{id}/days/{dayId}', async ({ request }) => {
-    const token = await login(request, testUser(3).login, testUser(3).password);
+  test('nurse is rejected (403) on DELETE /items/{id}/days/{dayId}', async ({ request, item }) => {
+    const token = await getToken(request, 3);
     const res = await request.delete(
-      `${API}/prescriptions/items/${MORFIN_ITEM_ID}/days/${MORFIN_OPEN_DAY_ID}`,
+      `${API}/prescriptions/items/${item.id}/days/${item.part.dayId}`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
     expect(res.status()).toBe(403);
   });
 
-  test('doctor adds a new day (201) — new day has 4 unplanned parts', async ({ request }) => {
-    const token = await login(request, testUser(1).login, testUser(1).password);
-    const res = await request.post(`${API}/prescriptions/items/${MORFIN_ITEM_ID}/days`, {
+  test('doctor adds a new day (201) — new day has 4 unplanned parts', async ({ request, item }) => {
+    const token = item.doctor;
+    const res = await request.post(`${API}/prescriptions/items/${item.id}/days`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     expect(res.status()).toBe(201);
     const body = await res.json();
-    expect(body.id).toBe(MORFIN_ITEM_ID);
+    expect(body.id).toBe(item.id);
     expect(Array.isArray(body.dayParts)).toBeTruthy();
-    expect((body.dayParts as unknown[]).length).toBeGreaterThan(0);
+    expect(body.dayParts).toHaveLength(22 * 4);
 
     // The newly added day is max(dayDate).
     const parts = body.dayParts as DayPart[];
@@ -90,10 +97,12 @@ test.describe('Prescription-day API access controls', () => {
     }
   });
 
-  test('doctor is rejected (422) when removing a completed day', async ({ request }) => {
-    const token = await login(request, testUser(1).login, testUser(1).password);
+  test('doctor is rejected (422) when removing a completed day', async ({ request, item }) => {
+    await planDose(request, item.doctor, item.part.id, '1 mg');
+    await executeDose(request, await getToken(request, 3), item.part.id, { actualDose: '1 mg' });
+    const token = item.doctor;
     const res = await request.delete(
-      `${API}/prescriptions/items/${MORFIN_ITEM_ID}/days/${MORFIN_COMPLETED_DAY_ID}`,
+      `${API}/prescriptions/items/${item.id}/days/${item.part.dayId}`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
     expect(res.status()).toBe(422);
@@ -104,10 +113,10 @@ test.describe('Prescription-day API access controls', () => {
     expect(typeof body.correlationId).toBe('string');
   });
 
-  test('doctor deletes an open day (204)', async ({ request }) => {
-    const token = await login(request, testUser(1).login, testUser(1).password);
+  test('doctor deletes an open day (204)', async ({ request, item }) => {
+    const token = item.doctor;
     const res = await request.delete(
-      `${API}/prescriptions/items/${MORFIN_ITEM_ID}/days/${MORFIN_OPEN_DAY_ID}`,
+      `${API}/prescriptions/items/${item.id}/days/${item.part.dayId}`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
     expect(res.status()).toBe(204);
