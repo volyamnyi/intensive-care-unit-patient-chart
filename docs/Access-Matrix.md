@@ -316,11 +316,11 @@ Endpoint count (code): **248**
 | `common` | `UserController` | GET | `/api/users/nurses` | `spEl(USERS_READ_SPEL)` | `-` | - |
 | `icu-chart` | `VentilationSettingsController` | PATCH | `/api/ventilation/{id}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.hasAny('SCALE_APACHE_SOFA','SCALE_CAMICU_BRADEN_RASS','VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs` | `hasAnyRole(CLINICAL_ROLES)` | `-` | - |
-| `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
-| `medication-sheet` | `VitalSignController` | PUT | `/api/vital-signs/cells` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
+| `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('NURSE') and @permissionService.has('VITALS_ENTER')` | - |
+| `medication-sheet` | `VitalSignController` | PUT | `/api/vital-signs/cells` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('NURSE') and @permissionService.has('VITALS_ENTER')` | - |
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/days/{dayId}/entries` | `spEl(MEDICATION_READ_SPEL)` | `-` | - |
-| `medication-sheet` | `VitalSignController` | PUT | `/api/vital-signs/entries/{entryId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
-| `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('VITALS_ENTER')` | - |
-| `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('VITALS_ENTER')` | - |
+| `medication-sheet` | `VitalSignController` | PUT | `/api/vital-signs/entries/{entryId}` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('NURSE') and @permissionService.has('VITALS_ENTER')` | - |
+| `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `-` | - |
+| `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('NURSE') and @permissionService.has('VITALS_ENTER')` | - |
 
 Endpoints: **248** (with an ownership check: **41**).

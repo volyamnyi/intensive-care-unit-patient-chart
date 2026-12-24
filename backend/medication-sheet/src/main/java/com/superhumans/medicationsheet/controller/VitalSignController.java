@@ -68,8 +68,8 @@ public class VitalSignController {
      * med-leg transaction (#382), so a lost race can still converge by
      * re-reading outside the aborted transaction.
      */
-    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PostMapping("/grid")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     public List<Map<String, Object>> ensureGrid(@RequestParam UUID prescriptionListId) {
         VitalSignList list = vitalSignService.getOrCreate(prescriptionListId);
         return gridFor(prescriptionListId, list);
@@ -90,8 +90,8 @@ public class VitalSignController {
         return grid;
     }
 
-    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PostMapping
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     public VitalSignEntryResponse create(@Valid @RequestBody VitalSignEntryRequest req) {
         VitalSignEntry entry = vitalSignEntryMapper.toEntity(req);
         VitalSignEntry saved = vitalSignService.saveEntry(
@@ -99,8 +99,8 @@ public class VitalSignController {
         return vitalSignEntryMapper.toResponse(saved);
     }
 
-    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PutMapping("/entries/{entryId}")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     public ResponseEntity<VitalSignEntryResponse> updateEntry(
             @PathVariable UUID entryId,
             @Valid @RequestBody VitalSignEntryPatchRequest req) {
@@ -109,8 +109,8 @@ public class VitalSignController {
         return ResponseEntity.ok(vitalSignEntryMapper.toResponse(saved));
     }
 
-    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PutMapping("/cells")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     public ResponseEntity<VitalSignEntryResponse> updateCell(
             @RequestParam UUID dayId,
             @RequestParam String period,
