@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import type { VitalSignEntry } from '../../types/medication';
@@ -41,7 +41,6 @@ const VITAL_PARAMS: VitalParam[] = [
 interface VitalSignGridProps {
   days: { id: string; dayDate: string; entries: VitalSignEntry[] }[];
   canEdit: boolean;
-  isDoctor: boolean;
   onCellUpdate: (dayId: string, period: string, paramKey: string, value: string) => Promise<void>;
   loading?: boolean;
 }
@@ -56,7 +55,7 @@ function entryValue(entry: VitalSignEntry | undefined, key: string): string {
 function dayPartKey(dayId: string, period: string) { return `${dayId}|${period}`; }
 
 export default function VitalSignGrid({
-  days, canEdit, isDoctor, onCellUpdate, loading,
+  days, canEdit, onCellUpdate, loading,
 }: VitalSignGridProps) {
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const startIdx = Math.max(0, days.findIndex(d => d.dayDate >= today));
@@ -79,27 +78,40 @@ export default function VitalSignGrid({
     return map;
   }, [days]);
 
-  const [editingCell, setEditingCell] = useState<string | null>(null);
-  const [editingValue, setEditingValue] = useState('');
+  const [draft, setDraft] = useState<{
+    dayId: string; date: string; period: string; param: VitalParam; value: string;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  const startEdit = (dayId: string, period: string, paramKey: string, currentValue: string) => {
-    if (!canEdit || !isDoctor) return;
-    setEditingCell(`${dayId}|${period}|${paramKey}`);
-    setEditingValue(currentValue);
-  };
-
-  const commitEdit = async (dayId: string, period: string, paramKey: string) => {
-    const value = editingValue.trim();
-    setEditingCell(null);
-    setEditingValue('');
+  const commitEdit = async () => {
+    if (!draft || !canEdit || saving || loading) return;
+    const { dayId, period, param } = draft;
+    let value = draft.value.trim();
     if (!value) return;
-    await onCellUpdate(dayId, period, paramKey, value);
+    if (param.numeric) {
+      value = value.replace(',', '.');
+      const format = param.step === 1 ? /^\d+$/ : /^\d+(?:\.\d)?$/;
+      if (!format.test(value) || Number(value) < param.min! || Number(value) > param.max!) {
+        setError(`Введіть ${param.step === 1 ? 'ціле число' : 'число з точністю до десятих'} від ${param.min} до ${param.max}.`);
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      await onCellUpdate(dayId, period, param.key, value);
+      setDraft(null);
+    } catch {
+      setError('Не вдалося зберегти показник. Перевірте доступ і стан листка.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-sm">
-        <Button variant="ghost" size="icon-sm" onClick={shiftLeft} disabled={viewStart === 0}>
+        <Button variant="ghost" className="size-11" aria-label="Попередні дати показників" onClick={shiftLeft} disabled={viewStart === 0}>
           <ChevronLeft className="size-4" />
         </Button>
         <span className="min-w-[120px] text-center text-sm font-semibold font-rubik">
@@ -107,9 +119,12 @@ export default function VitalSignGrid({
             ? `${formatDate(visibleDays[0].dayDate)} — ${formatDate(visibleDays[visibleDays.length - 1].dayDate)}`
             : 'Немає даних'}
         </span>
-        <Button variant="ghost" size="icon-sm" onClick={shiftRight} disabled={viewStart + daysToShow >= days.length}>
+        <Button variant="ghost" className="size-11" aria-label="Наступні дати показників" onClick={shiftRight} disabled={viewStart + daysToShow >= days.length}>
           <ChevronRight className="size-4" />
         </Button>
+        <span className="text-sm text-muted-foreground">
+          {canEdit ? 'Торкніться клітинки для введення' : 'Лише перегляд'}
+        </span>
       </div>
 
       {loading ? (
@@ -179,20 +194,12 @@ export default function VitalSignGrid({
                       const entry = entriesByDayPeriod.get(dayPartKey(day.id, period));
                       const value = entryValue(entry, param.key);
                       const cellKey = `${day.id}|${period}|${param.key}`;
-                      const isEditing = editingCell === cellKey;
-
-                      const onClick = () => {
-                        if (!canEdit || !isDoctor) return;
-                        startEdit(day.id, period, param.key, value);
-                      };
-
+                      const label = `${param.label}, ${day.dayDate}, ${PERIOD_FULL[period]}`;
                       return (
                         <td
                           key={cellKey}
-                          className={cn(
-                            'relative h-8 w-[68px] bg-white text-center align-middle',
-                            canEdit && isDoctor ? 'cursor-pointer' : 'cursor-default',
-                          )}
+                          className={cn('w-[68px] bg-card text-center align-middle text-sm break-words',
+                            value && 'font-semibold text-primary')}
                           style={{
                             border: '1px solid var(--color-border)',
                             ...(pIdx === PERIODS.length - 1 && dayIdx !== visibleDays.length - 1
@@ -200,40 +207,20 @@ export default function VitalSignGrid({
                             ...(param.key === VITAL_PARAMS[VITAL_PARAMS.length - 1].key
                               ? { borderBottom: '2px solid #94a3b8' } : {}),
                           }}
-                          onClick={onClick}
                         >
-                          {isEditing ? (
-                            <form
-                              onSubmit={e => { e.preventDefault(); commitEdit(day.id, period, param.key); }}
-                              className="absolute inset-0 z-[3] flex"
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              aria-label={`${label}, ${value || 'порожньо'}`}
+                              className="min-h-11 w-full cursor-pointer hover:bg-muted focus-visible:ring-2"
+                              onClick={() => {
+                                setError('');
+                                setDraft({ dayId: day.id, date: day.dayDate, period, param, value });
+                              }}
                             >
-                              <input
-                                autoFocus
-                                value={editingValue}
-                                onChange={e => setEditingValue(e.target.value)}
-                                onBlur={() => commitEdit(day.id, period, param.key)}
-                                className="w-full border-2 border-[#1976d2] p-0 text-center text-[11px] outline-none"
-                              />
-                            </form>
-                          ) : (
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <span
-                                  className={cn(
-                                    'inline-block leading-[32px] select-none text-[10px]',
-                                    value ? 'font-semibold text-[#1565c0]' : 'text-muted-foreground',
-                                  )}
-                                >
-                                  {value || ''}
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="top">
-                                <span className="text-xs">
-                                  {entry ? `${PERIOD_FULL[entry.period]}: ${value || '—'}` : '—'}
-                                </span>
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
+                              {value}
+                            </button>
+                          ) : <span title={label}>{value}</span>}
                         </td>
                       );
                     })
@@ -243,6 +230,33 @@ export default function VitalSignGrid({
             </tbody>
           </table>
         </div>
+      )}
+      {draft && canEdit && (
+        <Dialog open onOpenChange={open => { if (!open && !saving) setDraft(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{draft.param.label} {draft.param.unit}</DialogTitle>
+              <DialogDescription>{draft.date} • {PERIOD_FULL[draft.period]}</DialogDescription>
+            </DialogHeader>
+            <form className="grid gap-4" onSubmit={event => { event.preventDefault(); void commitEdit(); }}>
+              <input
+                autoFocus
+                aria-label={draft.param.label}
+                className="h-12 rounded-lg border px-3 text-lg"
+                inputMode={!draft.param.numeric ? 'text' : draft.param.step === 1 ? 'numeric' : 'decimal'}
+                value={draft.value}
+                disabled={saving}
+                onChange={event => { setError(''); setDraft({ ...draft, value: event.target.value }); }}
+              />
+              {error && <p role="alert" className="text-destructive">{error}</p>}
+              <DialogFooter>
+                <Button className="min-h-11" type="button" variant="outline" disabled={saving}
+                  onClick={() => setDraft(null)}>Скасувати</Button>
+                <Button className="min-h-11" type="submit" disabled={saving || !draft.value.trim()}>Зберегти</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

@@ -21,8 +21,14 @@ import { getErrorMessage } from '../../utils/errorMessage'
 import type { PrescriptionList, PrescriptionItem } from '../../types/medication';
 
 export default function PrescriptionDetailPage() {
-  useEffect(() => { document.title = 'Призначення — Деталі' }, [])
   const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
+  // Drop drafts and in-flight results when switching sheets or users.
+  return <PrescriptionDetail key={`${id}:${user?.id}:${user?.role}`} id={id} />
+}
+
+function PrescriptionDetail({ id }: { id?: string }) {
+  useEffect(() => { document.title = 'Призначення — Деталі' }, [])
   const { user, hasPermission } = useAuth()
   const isNurseUser = user?.role === 'NURSE'
   // The handover module is doctor/head-of-department/administrator only; nurses never see the strip.
@@ -59,12 +65,20 @@ export default function PrescriptionDetailPage() {
     } catch { /* non-blocking */ }
   }, [])
 
-  const loadVitalGrid = useCallback(async (listId: string) => {
+  const mayEnterVitals = isNurseUser && hasPermission('VITALS_ENTER')
+  const [vitalReadOnly, setVitalReadOnly] = useState(false)
+  const canEditVitals = mayEnterVitals && !!prescription && !isFinished && !vitalReadOnly
+  const [vitalError, setVitalError] = useState(false)
+  const loadVitalGrid = useCallback(async (listId: string, provision = false) => {
+    setVitalError(false)
     try {
       setVitalLoading(true)
-      const res = await vitalSignApi.getGrid(listId)
+      const res = await vitalSignApi.getGrid(listId, provision)
+      if (provision) setVitalReadOnly('readOnly' in res && res.readOnly === true)
       setVitalDays(res.data)
-    } catch { /* vital signs optional */
+    } catch {
+      setVitalDays([])
+      setVitalError(true)
     } finally {
       setVitalLoading(false)
     }
@@ -79,11 +93,11 @@ export default function PrescriptionDetailPage() {
         setPrescription(res.data)
         void loadItems(res.data.id)
         void loadInteractions(res.data.id)
-        void loadVitalGrid(res.data.id)
+        void loadVitalGrid(res.data.id, mayEnterVitals && res.data.status !== 'Finished')
       })
       .catch((err) => setError(getErrorMessage(err, 'Не вдалося завантажити листок призначень')))
       .finally(() => setLoading(false))
-  }, [id, loadItems, loadInteractions, loadVitalGrid])
+  }, [id, loadItems, loadInteractions, loadVitalGrid, mayEnterVitals])
 
   // Any mutation of the planned set changes the interaction warnings — refetch both.
   const reloadAfterMutation = useCallback(async (listId: string) => {
@@ -182,18 +196,11 @@ export default function PrescriptionDetailPage() {
   }
 
   const handleCellUpdate = async (dayId: string, period: string, paramKey: string, value: string) => {
-    if (!id) return
-    setError(null)
-    const numericKey = paramKey !== 'stool'
-    const numValue = numericKey ? (value ? Number(value) : null) : (value || null)
-    try {
-      await vitalSignApi.updateCell(dayId, period, {
-        [paramKey]: numValue,
-      } as Record<string, unknown> as { temperature?: number; systolicBp?: number; diastolicBp?: number; spo2?: number; pulse?: number; stool?: string; painScore?: number })
-      await loadVitalGrid(id)
-    } catch (err) {
-      setError(getErrorMessage(err, 'Не вдалося зберегти показник'))
-    }
+    if (!id || !canEditVitals) return
+    await vitalSignApi.updateCell(dayId, period, {
+      [paramKey]: paramKey === 'stool' ? value : Number(value),
+    })
+    await loadVitalGrid(id)
   }
 
   const handleExecute: GridProps['onExecute'] = async (
@@ -355,29 +362,28 @@ export default function PrescriptionDetailPage() {
         onActualTimeUpdated={handleActualTimeUpdated}
       />
 
+      <Separator className="my-3" />
+      <h2 className="font-rubik text-lg font-semibold mb-1.5">Життєві показники</h2>
+      {vitalError ? (
+        <p role="alert">Не вдалося завантажити показники. Відкрийте листок повторно.</p>
+      ) : (
+        <VitalSignGrid
+          key={String(canEditVitals)}
+          days={vitalDays}
+          canEdit={canEditVitals}
+          onCellUpdate={handleCellUpdate}
+          loading={vitalLoading}
+        />
+      )}
+
       {!isNurseUser && (
-        <>
-          <Separator className="my-3" />
-
-          <h2 className="font-rubik text-lg font-semibold mb-1.5">
-            Життєві показники
-          </h2>
-          <VitalSignGrid
-            days={vitalDays}
-            canEdit={!isFinished}
-            isDoctor={true}
-            onCellUpdate={handleCellUpdate}
-            loading={vitalLoading}
-          />
-
-          <ClosePrescriptionDialog
-            open={closeDialogOpen}
-            onClose={() => setCloseDialogOpen(false)}
-            onConfirm={handleClose}
-            allCompleted={false}
-            closing={closing}
-          />
-        </>
+        <ClosePrescriptionDialog
+          open={closeDialogOpen}
+          onClose={() => setCloseDialogOpen(false)}
+          onConfirm={handleClose}
+          allCompleted={false}
+          closing={closing}
+        />
       )}
 
       {id && (

@@ -161,6 +161,30 @@ when(vitalListRepository.save(any(VitalSignList.class))).thenReturn(vitalList);
         assertThat(result.get(0).getTemperature()).isEqualTo(36.6);
     }
 
+    @Test
+    void finishedPrescriptionBlocksGridCreation() {
+        prescriptionList.setStatus("Finished");
+        when(listRepository.findById(prescriptionListId)).thenReturn(Optional.of(prescriptionList));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getOrCreate(prescriptionListId))
+                .isInstanceOf(com.superhumans.exception.DocumentLockedException.class);
+    }
+
+    @Test
+    void finishedPrescriptionBlocksNewAndExistingMeasurements() {
+        prescriptionList.setStatus("Finished");
+        UUID dayId = UUID.randomUUID();
+        UUID entryId = UUID.randomUUID();
+        VitalSignDay day = VitalSignDay.builder().vitalList(vitalList).build();
+        when(vitalDayRepository.findById(dayId)).thenReturn(Optional.of(day));
+        when(vitalEntryRepository.findById(entryId))
+                .thenReturn(Optional.of(VitalSignEntry.builder().day(day).build()));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.saveEntry(dayId, "day", new VitalSignEntry()))
+                .isInstanceOf(com.superhumans.exception.DocumentLockedException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.updateEntry(entryId, new VitalSignEntry()))
+                .isInstanceOf(com.superhumans.exception.DocumentLockedException.class);
+        verify(vitalEntryRepository, org.mockito.Mockito.never()).save(any());
+    }
+
     // --- updateEntry ---
 
     @Test

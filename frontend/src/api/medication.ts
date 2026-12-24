@@ -85,19 +85,17 @@ export const vitalSignApi = {
     client.get<VitalSignDay[]>(`/vital-signs`, { params: { prescriptionListId } }),
   getEntries: (dayId: string) =>
     client.get<VitalSignEntry[]>(`/vital-signs/days/${dayId}/entries`),
-  // #365: a GET must never provision rows, so the grid load goes through the
-  // POST ensure first (nurses and VITALS_ENTER holders provision on open). A
-  // read-only visitor gets 403 there and falls back to the pure GET - the grid
-  // shows whatever data exists, provisioning is a clinical act.
-  getGrid: async (prescriptionListId: string) => {
+  // Only provision rows for a nurse opening an editable sheet.
+  getGrid: async (prescriptionListId: string, provision = false) => {
+    if (!provision) return client.get<VitalGridDay[]>('/vital-signs/grid', { params: { prescriptionListId } });
     try {
       return await client.post<VitalGridDay[]>(`/vital-signs/grid`, null,
         { params: { prescriptionListId } });
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 403) {
-        return await client.get<VitalGridDay[]>(`/vital-signs/grid`,
-          { params: { prescriptionListId } });
+        const response = await client.get<VitalGridDay[]>('/vital-signs/grid', { params: { prescriptionListId } });
+        return { ...response, readOnly: true };
       }
       throw err;
     }

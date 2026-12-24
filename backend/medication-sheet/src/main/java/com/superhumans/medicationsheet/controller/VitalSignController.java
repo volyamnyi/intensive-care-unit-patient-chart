@@ -68,7 +68,7 @@ public class VitalSignController {
      * med-leg transaction (#382), so a lost race can still converge by
      * re-reading outside the aborted transaction.
      */
-    @PreAuthorize("@permissionService.has('VITALS_ENTER')")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PostMapping("/grid")
     public List<Map<String, Object>> ensureGrid(@RequestParam UUID prescriptionListId) {
         VitalSignList list = vitalSignService.getOrCreate(prescriptionListId);
@@ -90,7 +90,7 @@ public class VitalSignController {
         return grid;
     }
 
-    @PreAuthorize("@permissionService.has('VITALS_ENTER')")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PostMapping
     public VitalSignEntryResponse create(@Valid @RequestBody VitalSignEntryRequest req) {
         VitalSignEntry entry = vitalSignEntryMapper.toEntity(req);
@@ -99,7 +99,7 @@ public class VitalSignController {
         return vitalSignEntryMapper.toResponse(saved);
     }
 
-    @PreAuthorize("@permissionService.has('VITALS_ENTER')")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PutMapping("/entries/{entryId}")
     public ResponseEntity<VitalSignEntryResponse> updateEntry(
             @PathVariable UUID entryId,
@@ -109,7 +109,7 @@ public class VitalSignController {
         return ResponseEntity.ok(vitalSignEntryMapper.toResponse(saved));
     }
 
-    @PreAuthorize("@permissionService.has('VITALS_ENTER')")
+    @PreAuthorize("hasRole('NURSE') and @permissionService.has('VITALS_ENTER')")
     @PutMapping("/cells")
     public ResponseEntity<VitalSignEntryResponse> updateCell(
             @RequestParam UUID dayId,

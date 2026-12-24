@@ -1,4 +1,5 @@
 package com.superhumans.medicationsheet.service;
+import com.superhumans.exception.DocumentLockedException;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
@@ -107,10 +108,17 @@ public class VitalSignService {
     // Plain private body: the transaction is owned by the TransactionTemplate in
     // getOrCreate - never annotate this, the convergence depends on the caller
     // sitting outside the transaction.
+    private static void requireOpen(PrescriptionList list) {
+        if (list.isFinished()) {
+            throw new DocumentLockedException("Листок завершено — зміни заборонені");
+        }
+    }
+
     private VitalSignList createGrid(UUID prescriptionListId) {
                     PrescriptionList list = listRepository.findById(prescriptionListId)
                             .orElseThrow(() -> new com.superhumans.exception.NotFoundException(
                                     "Prescription list not found: " + prescriptionListId));
+                    requireOpen(list);
                     VitalSignList vitalList = VitalSignList.builder()
                             .prescriptionList(list)
                             .build();
@@ -181,6 +189,7 @@ public class VitalSignService {
     @Transactional("medCommandTransactionManager")
     public VitalSignEntry updateEntry(UUID entryId, VitalSignEntry update) {
         VitalSignEntry entry = vitalEntryRepository.findById(entryId).orElseThrow();
+        requireOpen(entry.getDay().getVitalList().getPrescriptionList());
         if (update.getTemperature() != null) entry.setTemperature(update.getTemperature());
         if (update.getSystolicBp() != null) entry.setSystolicBp(update.getSystolicBp());
         if (update.getDiastolicBp() != null) entry.setDiastolicBp(update.getDiastolicBp());
@@ -223,6 +232,7 @@ public VitalSignEntry getOrCreateEntry(UUID dayId, String period) {
 
     private VitalSignEntry createEntry(UUID dayId, String period) {
                     VitalSignDay day = vitalDayRepository.findById(dayId).orElseThrow();
+                    requireOpen(day.getVitalList().getPrescriptionList());
                     VitalSignEntry entry = VitalSignEntry.builder()
                             .day(day)
                             .period(period)

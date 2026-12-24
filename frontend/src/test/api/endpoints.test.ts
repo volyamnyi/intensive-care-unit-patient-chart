@@ -362,6 +362,12 @@ describe('prescriptionApi', () => {
 });
 
 describe('vitalSignApi', () => {
+  it('reads by default without provisioning', async () => {
+    await vitalSignApi.getGrid('list-1');
+    expect(mockClient.post).not.toHaveBeenCalled();
+    expect(mockClient.get).toHaveBeenCalledWith('/vital-signs/grid', { params: { prescriptionListId: 'list-1' } });
+  });
+
   it('getByPrescriptionList calls /vital-signs', () => {
     vitalSignApi.getByPrescriptionList('list-1');
     expect(mockClient.get).toHaveBeenCalledWith('/vital-signs', { params: { prescriptionListId: 'list-1' } });
@@ -373,7 +379,7 @@ describe('vitalSignApi', () => {
   });
 
   it('getGrid ensures via POST first - a GET must never provision (#365)', async () => {
-    await vitalSignApi.getGrid('list-1');
+    await vitalSignApi.getGrid('list-1', true);
     expect(mockClient.post).toHaveBeenCalledWith('/vital-signs/grid', null,
       { params: { prescriptionListId: 'list-1' } });
   });
@@ -382,7 +388,7 @@ describe('vitalSignApi', () => {
     mockClient.post.mockRejectedValueOnce({ response: { status: 403 } });
     mockClient.get.mockResolvedValueOnce({ data: [] });
 
-    await vitalSignApi.getGrid('list-1');
+    expect(await vitalSignApi.getGrid('list-1', true)).toMatchObject({ readOnly: true, data: [] });
 
     expect(mockClient.get).toHaveBeenCalledWith('/vital-signs/grid',
       { params: { prescriptionListId: 'list-1' } });
@@ -391,7 +397,7 @@ describe('vitalSignApi', () => {
   it('getGrid rethrows non-403 failures instead of masking them', async () => {
     mockClient.post.mockRejectedValueOnce({ response: { status: 500 } });
 
-    await expect(vitalSignApi.getGrid('list-1')).rejects.toMatchObject({
+    await expect(vitalSignApi.getGrid('list-1', true)).rejects.toMatchObject({
       response: { status: 500 },
     });
     expect(mockClient.get).not.toHaveBeenCalled();

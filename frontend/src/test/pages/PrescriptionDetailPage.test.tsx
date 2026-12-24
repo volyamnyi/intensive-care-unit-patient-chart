@@ -6,6 +6,7 @@ import { ThemeModeProvider } from '../../styles/ThemeContext';
 const mockUseParams = vi.fn();
 const mockGetById = vi.fn();
 const mockGetItems = vi.fn();
+const mockCell = vi.fn();
 const mockGetGrid = vi.fn().mockResolvedValue({ data: [] });
 const mockAddItemDay = vi.fn();
 const mockRemoveItemDay = vi.fn();
@@ -51,7 +52,7 @@ vi.mock('../../api/medication', () => ({
   vitalSignApi: {
     getGrid: (...a: unknown[]) => mockGetGrid(...a),
     getByPrescriptionList: vi.fn(), getEntries: vi.fn(), create: vi.fn(),
-    updateEntry: vi.fn(), updateCell: vi.fn(),
+    updateEntry: vi.fn(), updateCell: (...args: unknown[]) => mockCell(...args),
   },
 }));
 
@@ -61,7 +62,7 @@ const doctorAuth = {
   isAuthenticated: true,
   logout: vi.fn(),
   hasRole: (...roles: string[]) => roles.includes('DOCTOR'),
-  hasPermission: () => true,
+  hasPermission: (): boolean => true,
   permissions: [],
 };
 
@@ -574,5 +575,52 @@ describe('PrescriptionDetailPage — actual time correction (#446)', () => {
 
     await waitFor(() => expect(screen.queryByText('Коригування фактичного часу')).not.toBeInTheDocument());
     expect(mockUpdateActualTime).not.toHaveBeenCalled();
+  });
+});
+
+describe('vital sign access', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetGrid.mockResolvedValueOnce({ data: [{ id: 'd1', dayDate: '2026-01-01', entries: [
+      { period: 'morning', temperature: 36.6 },
+    ] }] });
+  });
+
+  it.each([
+    ['doctor', doctorAuth, false],
+    ['nurse without permission', { ...nurseAuth, hasPermission: (): boolean => false }, false],
+    ['closed sheet', nurseAuth, true],
+  ] as const)('shows measurements read-only for %s', async (_, auth, closed) => {
+    if (closed) mockGetById.mockResolvedValueOnce({ data: { ...makeList(), status: 'Finished' } });
+    renderPage(() => auth);
+    expect(await screen.findByText('36.6')).toBeInTheDocument();
+    expect(screen.getByText('Лише перегляд')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Температура,/)).toBeNull();
+    expect(mockGetGrid).toHaveBeenCalledWith('list-1', false);
+  });
+
+  it('locks the grid when the server denies provisioning', async () => {
+    mockGetGrid.mockReset().mockResolvedValueOnce({
+      readOnly: true, data: [{ id: 'd1', dayDate: '2026-01-01', entries: [] }],
+    }).mockResolvedValue({ data: [] });
+    renderPage(() => nurseAuth);
+    expect(await screen.findByText('Пульс')).toBeInTheDocument();
+    expect(screen.getByText('Лише перегляд')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Температура,/)).toBeNull();
+  });
+
+  it('allows explicit nurse entry and validates before sending a single parameter', async () => {
+    renderPage(() => nurseAuth);
+    fireEvent.click(await screen.findByLabelText(/^Температура, .*День/));
+    expect(mockGetGrid).toHaveBeenCalledWith('list-1', true);
+    const input = screen.getByLabelText('Температура');
+    expect(input).toHaveAttribute('inputmode', 'decimal');
+    fireEvent.change(input, { target: { value: '36,66' } });
+    fireEvent.click(screen.getByText('Зберегти'));
+    expect(mockCell).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '36,7' } });
+    fireEvent.click(screen.getByText('Зберегти'));
+    await waitFor(() => expect(mockCell).toHaveBeenCalledWith('d1', 'day', { temperature: 36.7 }));
+    expect(mockCell).toHaveBeenCalledTimes(1);
   });
 });
