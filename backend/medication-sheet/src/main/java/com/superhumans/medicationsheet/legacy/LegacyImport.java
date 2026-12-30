@@ -37,6 +37,15 @@ public final class LegacyImport {
     }
 
     public static Plan run(Connection c, String scope, String token, Long actor) throws Exception {
+        return run(c, scope, token, actor, null);
+    }
+
+    public interface Audit {
+        void previewed(int count) throws SQLException;
+        void created(int patient, String id) throws SQLException;
+    }
+
+    public static Plan run(Connection c, String scope, String token, Long actor, Audit audit) throws Exception {
         require(c.getAutoCommit(),"dedicated connection required");
         c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
         c.setAutoCommit(false);
@@ -44,7 +53,12 @@ public final class LegacyImport {
             require("4".equals(scalar(c,"SELECT MAX(schema_version) FROM llp.schema_history")), "expected llp v4");
             Plan plan = preview(c,scope);
             if (token == null) {
-                c.rollback();
+                if (audit == null) {
+                    c.rollback();
+                } else {
+                    audit.previewed(plan.pending.size() + plan.skipped);
+                    c.commit();
+                }
                 return plan;
             }
             require(plan.token.equals(token),"stale preview");
@@ -71,6 +85,7 @@ public final class LegacyImport {
                 }
                 require(archive.equals(scalar(c,"SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=?",key.document)),
                         "archive mismatch");
+                if (audit != null) audit.created(key.patient, target);
             }
             c.commit();
             return plan;

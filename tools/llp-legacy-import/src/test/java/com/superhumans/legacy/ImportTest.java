@@ -80,6 +80,26 @@ class ImportTest {
         run("sheet=1",run("sheet=1",null).token());
         assertThrows(Projection.Invalid.class,()->run("sheet=2",null));
     }
+    @Test void failedAuditRollsBackImport() throws Exception {
+        var token = run("all",null).token();
+        var audit = new LegacyImport.Audit() {
+            public void previewed(int count) { fail("Unexpected preview"); }
+            public void created(int patient,String id) throws SQLException {
+                assertEquals("1",scalarCount());
+                throw new SQLException("Audit unavailable");
+            }
+            private String scalarCount() throws SQLException {
+                try (var rs = s.executeQuery("SELECT COUNT(*) FROM llp_import.legacy_sheet")) {
+                    rs.next();
+                    return rs.getString(1);
+                }
+            }
+        };
+        var error = assertThrows(SQLException.class, () -> LegacyImport.run(c,"all",token,42L,audit));
+        assertEquals("Audit unavailable",error.getMessage());
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+    }
     @Test void rollbackWholeRun() throws Exception {
         add(2,8,"Finished");
         s.execute("ALTER TABLE llp_import.legacy_sheet ADD CHECK(source_id <> 2)");
