@@ -122,6 +122,49 @@ class ImportTest {
         s.execute("UPDATE llp.prescription_lists SET is_deleted=1");
         assertThrows(Projection.Invalid.class,()->run("all",null));
     }
+    private void updateDetails(int sheet, String details) throws SQLException {
+        try (var ps = c.prepareStatement("UPDATE dbo.MedicineListItem SET MedicineDetails=? WHERE MedicineListRef=?")) {
+            ps.setString(1,details);
+            ps.setInt(2,sheet);
+            ps.executeUpdate();
+        }
+    }
+
+    @Test void patientPreviewAndApplyNormalizeRoutesWithoutRewritingSource() throws Exception {
+        add(2,7,"Finished");
+        String[] old = {"  ПЕРОРАЛЬНО ", "В / В", "внутрішньом'ЯЗОВО", "внутрішньовенно", "П/Ш", "Внутрішньомʼязовий"};
+        String[] expected = {"Пероральний", "Внутрішньовенний", "Внутрішньом’язовий", "Внутрішньовенний", "Підшкірний", "Внутрішньом’язовий"};
+        var rows = new java.util.StringJoiner(",","[","]");
+        String row = DETAILS.strip().substring(1,DETAILS.strip().length()-1);
+        for (String method : old) rows.add(row.replace("Пероральний",method));
+        updateDetails(2,rows.toString());
+        assertEquals(1,run("sheet=2",null).pending().size());
+        assertEquals(2,run("all",null).pending().size());
+        var plan = run("patient=7",null);
+        assertEquals(2,plan.pending().size());
+        run("patient=7",plan.token());
+        for (int i=0;i<expected.length;i++) {
+            assertEquals(expected[i],scalar("SELECT medicine_method FROM llp.prescription_items i "
+                    + "JOIN llp_import.legacy_sheet m ON m.target_id=i.list_id WHERE source_id=2 AND sort_order="+i));
+        }
+        assertEquals(rows.toString(),scalar("SELECT MedicineDetails FROM dbo.MedicineListItem WHERE MedicineListRef=2"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=2").contains(old[2]));
+        assertEquals(2,run("patient=7",null).skipped());
+    }
+
+    @Test void unknownOrAbsentMethodBlocksWholeSelectionAndIdentifiesRow() throws Exception {
+        add(2,7,"Finished");
+        String row = DETAILS.strip().substring(1,DETAILS.strip().length()-1);
+        for (String bad : new String[]{"в/в або в/м","в/в крапельно","", "  "}) {
+            updateDetails(2,"["+row+","+row.replace("Пероральний",bad)+"]");
+            var failure = assertThrows(Projection.InvalidRoute.class,()->run("patient=7",null));
+            assertEquals(2,failure.document());
+            assertEquals(2,failure.row());
+            assertEquals(bad.replace(' ',' ').isBlank(),failure.missing());
+        }
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+    }
+
     @Test void invalidRouteOrApproval() throws Exception {
         s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[1]'");
         assertThrows(SQLException.class,()->run("all",null));

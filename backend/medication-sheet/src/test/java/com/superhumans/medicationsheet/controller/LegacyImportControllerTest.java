@@ -77,6 +77,15 @@ class LegacyImportControllerTest {
         assertFalse(result.getBody().toString().contains("secret"));
     }
 
+    @Test void routeConflictIdentifiesSourceSheetAndOneBasedRow() {
+        var auth = login("ADMINISTRATOR");
+        when(service.execute("patient=7",null,42L))
+                .thenThrow(new com.superhumans.medicationsheet.legacy.Projection.InvalidRoute(58,3,true));
+        var response = api.preview(new Request("patient=7",null),auth);
+        assertEquals(409, response.getStatusCode().value());
+        assertTrue(response.getBody().toString().contains("Листок №58, рядок 3 — спосіб введення не вказано"));
+    }
+
     @Test void adminCanConfirmOnlyWithToken() {
         var auth = login("ADMINISTRATOR");
         var result = new LegacyImportService.Report(1,0,Map.of(),TOKEN);

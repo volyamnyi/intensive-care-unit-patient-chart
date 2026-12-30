@@ -5,20 +5,77 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.*;
 
 public final class Projection {
     static final List<String> PERIODS = List.of("morning","day","evening","night");
-    static final Set<String> ROUTES = routes();
-    private static Set<String> routes() {
+    private static final Map<String,String> ROUTES = routes();
+    private static Map<String,String> routes() {
         try (var in = Projection.class.getResourceAsStream("/legacy-routes.txt")) {
-            return Set.copyOf(new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList());
+            var routes = new HashMap<String,String>();
+            new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
+                    .forEach(route -> routes.put(routeKey(route), route));
+            aliases(routes, "Пероральний", "перорально");
+            aliases(routes, "Внутрішньовенний", "внутрішньовенно", "в/в");
+            aliases(routes, "Внутрішньом’язовий", "внутрішньом’язово", "в/м");
+            aliases(routes, "Підшкірний", "підшкірно", "п/ш");
+            aliases(routes, "Сублінгвальний", "сублінгвально");
+            aliases(routes, "Ректальний", "ректально");
+            aliases(routes, "Інгаляційний", "інгаляційно");
+            aliases(routes, "Внутрішньошкірний", "внутрішньошкірно");
+            aliases(routes, "Назальний (інтраназальний)", "назальний", "інтраназальний", "інтраназально");
+            aliases(routes, "Вагінальний", "вагінально");
+            aliases(routes, "Букальний (защічний)", "букальний", "букально");
+            return Map.copyOf(routes);
         } catch (IOException e) { throw new UncheckedIOException(e); }
     }
 
-    public static final class Invalid extends RuntimeException {
+    private static void aliases(Map<String,String> routes, String canonical, String... variants) {
+        if (!canonical.equals(routes.get(routeKey(canonical)))) throw new IllegalStateException("Missing canonical route");
+        for (String variant : variants) {
+            String existing = routes.putIfAbsent(routeKey(variant), canonical);
+            if (existing != null && !existing.equals(canonical)) throw new IllegalStateException("Ambiguous route");
+        }
+    }
+
+    // Only whole-field matches. A suffix may carry administration instructions.
+    private static String routeKey(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT)
+                .replaceAll("['ʼ‘]", "’").replaceAll("(?U)\\s+", " ").strip().replaceAll(" */ *", "/");
+    }
+
+    public static class Invalid extends RuntimeException {
         Invalid(String reason) { super(reason); }
+    }
+
+    public static final class InvalidRoute extends Invalid {
+        private final int document;
+        private final int row;
+        private final boolean missing;
+
+        public InvalidRoute(int document, int row, boolean missing) {
+            super("medicineMethod");
+            this.document = document;
+            this.row = row;
+            this.missing = missing;
+        }
+
+        public int document() { return document; }
+        public int row() { return row; }
+        public boolean missing() { return missing; }
+    }
+
+    private static String method(JsonNode raw, int document, int row) {
+        boolean absent = raw == null || raw.isNull();
+        if (!absent && (!raw.isString() || raw.asString().length() > 255)) {
+            throw new InvalidRoute(document, row, false);
+        }
+        String key = absent ? "" : routeKey(raw.asString());
+        String canonical = ROUTES.get(key);
+        if (canonical == null) throw new InvalidRoute(document, row, key.isEmpty());
+        return canonical;
     }
     public static void require(boolean ok, String field) {
         if (!ok) throw new Invalid(field);
@@ -62,17 +119,16 @@ public final class Projection {
         return v;
     }
 
-    static void project(LegacySheetReader.Sheet sheet, int patient, String list, Sink sink) throws SQLException {
+    static void project(LegacySheetReader.Sheet sheet, LegacyImport.Key key, String list, Sink sink) throws SQLException {
         require(!sheet.busy(), "busy/unknown status");
         require(sheet.created() != null && (sheet.name() == null || sheet.name().length() <= 255), "header");
         sink.insert("prescription_lists","id,patient_id,document_name,status,created_at",
-                list,patient,sheet.name(),sheet.status(),sheet.created().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+                list,key.patient(),sheet.name(),sheet.status(),sheet.created().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         int order = 0;
         for (JsonNode row : LegacySheetReader.parse(sheet.details())) {
             String name = text(row,"medicineName",500);
-            String method = text(row,"medicineMethod",255);
             require(name != null && !name.isBlank(),"medicineName");
-            require(method != null && ROUTES.contains(method),"medicineMethod");
+            String method = method(row.get("medicineMethod"), key.document(), order + 1);
             String item = id();
             sink.insert("prescription_items","id,list_id,medicine_name,medicine_method,regime,status,sort_order",
                     item,list,name,method,text(row,"regime",255),text(row,"status",32),order++);

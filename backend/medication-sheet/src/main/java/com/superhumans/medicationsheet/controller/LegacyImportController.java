@@ -58,6 +58,10 @@ public class LegacyImportController {
     private ResponseEntity<?> respond(Supplier<?> action) {
         try {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(action.get());
+        } catch (Projection.InvalidRoute e) {
+            String reason = e.missing() ? "спосіб введення не вказано" : "спосіб введення не розпізнано";
+            return error(409, "Листок №" + e.document() + ", рядок " + e.row() + " — " + reason
+                    + ". Звірте поле «Спосіб введення» у старому листку. Вибірку не імпортовано.");
         } catch (Projection.Invalid e) {
             String message = switch (e.getMessage()) {
                 case "stale preview" -> "Дані змінилися. Виконайте попередній перегляд ще раз.";
@@ -66,7 +70,6 @@ public class LegacyImportController {
                 case "empty selection" -> "За цим запитом листків не знайдено.";
                 case "changed legacy sheet" -> "Джерело змінилося після імпорту. Звірте листки вручну.";
                 case "missing or deleted target" -> "Раніше перенесений листок відсутній або видалений.";
-                case "medicineMethod" -> "Спосіб введення препарату не відповідає довіднику Supercare.";
                 case "expected llp v4" -> "Для імпорту потрібна схема ЛЛП версії 4.";
                 default -> "Дані листка не пройшли перевірку. Звірте їх зі старою версією.";
             };

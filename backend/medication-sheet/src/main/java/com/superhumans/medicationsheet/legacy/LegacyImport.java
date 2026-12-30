@@ -67,7 +67,7 @@ public final class LegacyImport {
                 var sheet = LegacySheetReader.read(c,key.patient,key.document);
                 String target = Projection.id();
                 var rows = new LinkedHashMap<String,List<Object[]>>();
-                Projection.project(sheet,key.patient,target,(table,columns,values) ->
+                Projection.project(sheet,key,target,(table,columns,values) ->
                         rows.computeIfAbsent(table+" "+columns, ignored -> new ArrayList<>()).add(values));
                 for (var group : rows.entrySet()) {
                     String[] parts = group.getKey().split(" ",2);
@@ -180,7 +180,7 @@ public final class LegacyImport {
                         "SELECT COUNT(*) FROM llp.prescription_lists WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)"
                         + " AND (status IS NULL OR status <> 'Finished')",key.patient)), "another open sheet");
             }
-            Projection.project(sheet,key.patient,Projection.id(),(table,cols,values) -> counts.merge(table,1,Integer::sum));
+            Projection.project(sheet,key,Projection.id(),(table,cols,values) -> counts.merge(table,1,Integer::sum));
             pending.add(key);
         }
         return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,counts);
