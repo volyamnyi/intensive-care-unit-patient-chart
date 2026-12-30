@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react';
+import { ArrowRight, CheckCircle2, ClipboardList, History, Loader2, RefreshCw, Search, Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import client from '../../api/client';
+import { getErrorMessage } from '../../utils/errorMessage';
+
+const endpoint = '/admin/legacy-prescriptions';
+const options = { sheet: 'Один листок', patient: 'За пацієнтом', all: 'Усі листки' };
+type Mode = keyof typeof options;
+type Report = { sheets: number; skipped: number; rows: Record<string, number>; token: string | null };
+type Run = { time: string; actor: string; sheets: number };
+const rowNames = {
+  prescription_items: 'Призначення', prescription_item_days: 'Дні призначень',
+  prescription_day_parts: 'Періоди прийому', vital_sign_lists: 'Листки показників',
+  vital_sign_days: 'Дні спостережень', vital_sign_entries: 'Записи показників',
+};
+const panel = 'rounded-xl border bg-card p-4 shadow-panel sm:p-5';
+const date = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'short', timeStyle: 'medium' });
+
+function ImportHistory({ revision }: { revision: number }) {
+  const [runs, setRuns] = useState<Run[] | null>(null);
+  const [failure, setFailure] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setFailure('');
+    setRuns(null);
+    client.get<Run[]>(endpoint + '/history').then(({ data }) => {
+      if (active) setRuns(data);
+    }).catch(error => {
+      if (active) setFailure(getErrorMessage(error, 'Журнал недоступний. Перевірте встановлення таблиці імпорту та права доступу.'));
+    });
+    return () => { active = false; };
+  }, [refresh, revision]);
+  return <section className={panel}>
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h3 className="flex items-center gap-2 font-rubik font-medium"><History className="size-4" />Останні імпорти</h3>
+      <Button variant="ghost" size="sm" onClick={() => setRefresh(n => n + 1)}><RefreshCw className="size-4" />Оновити</Button>
+    </div>
+    {failure ? <p role="alert">{failure}</p>
+      : !runs ? <p role="status">Завантаження журналу…</p>
+      : !runs.length ? <p className="text-sm text-muted-foreground">У журналі ще немає перенесених листків.</p>
+      : <div className="overflow-x-auto"><table className="w-full text-left text-sm tabular-nums">
+        <thead className="text-muted-foreground"><tr><th className="py-2 font-medium">Дата й час</th><th className="font-medium">Ініціатор</th><th className="text-right font-medium">Листків</th></tr></thead>
+        <tbody>{runs.map((run, i) => <tr key={run.time + i} className="border-t">
+          <td className="py-2 pr-4">{date.format(new Date(run.time))}</td><td>{run.actor}</td><td className="text-right">{run.sheets}</td>
+        </tr>)}</tbody>
+      </table></div>}
+  </section>;
+}
+
+export default function LegacyImportPanel() {
+  const [mode, setMode] = useState<Mode>('sheet');
+  const [id, setId] = useState('');
+  const [busy, setBusy] = useState<'preview' | 'apply' | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const valid = mode === 'all' || (/^[1-9][0-9]{0,9}$/.test(id) && Number(id) <= 2147483647);
+  const scope = mode === 'all' ? 'all' : mode + '=' + id;
+  const selection = mode === 'all' ? options.all : (mode === 'sheet' ? 'Листок №' : 'Пацієнт №') + id;
+
+  function reset() {
+    setReport(null);
+    setError('');
+    setDone(false);
+    setConfirm(false);
+  }
+  async function submit(action: 'preview' | 'apply') {
+    if (busy || !valid || (action === 'apply' && !report?.token)) return;
+    setBusy(action);
+    reset();
+    try {
+      const body = action === 'apply' ? { scope, token: report?.token } : { scope };
+      const { data } = await client.post<Report>(endpoint + '/' + action, body);
+      setReport(data);
+      setDone(action === 'apply');
+    } catch (e) {
+      setError(getErrorMessage(e, 'Операцію не завершено.') +
+        (action === 'apply' ? ' Перед повторною спробою перевірте журнал і оновіть перегляд.' : ''));
+    } finally {
+      if (action === 'apply') setRevision(n => n + 1);
+      setBusy(null);
+    }
+  }
+
+  return <div className="space-y-4 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-rubik text-lg font-medium">Імпорт листків лікарських призначень</h2>
+      <span className="flex items-center gap-2 text-muted-foreground">Стара версія <ArrowRight className="size-4" /> Supercare</span>
+    </div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <form className={panel} onSubmit={event => { event.preventDefault(); void submit('preview'); }}>
+        <fieldset disabled={!!busy} className="min-w-0 space-y-4">
+          <legend className="mb-3 font-rubik text-base font-medium">Що імпортувати?</legend>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(options) as Mode[]).map(key => <label key={key} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+              <input type="radio" name="legacy-scope" checked={mode === key} onChange={() => { setMode(key); setId(''); reset(); }} />
+              {options[key]}
+            </label>)}
+          </div>
+          {mode === 'all' ? <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
+            Вибрано всю історію. Масовий імпорт може тривати довго й тимчасово блокувати редагування.
+          </p> : <div className="space-y-1.5">
+            <label htmlFor="legacy-id" className="font-medium">{mode === 'sheet' ? 'ID листка у старій версії' : 'ID пацієнта в МІС'}</label>
+            <Input id="legacy-id" inputMode="numeric" autoComplete="off" value={id} placeholder="Введіть числовий ID"
+              aria-invalid={!!id && !valid} onChange={event => { setId(event.target.value.trim()); reset(); }} />
+            {id && !valid && <p className="text-destructive">Введіть ціле число від 1 до 2147483647.</p>}
+          </div>}
+          <p className="text-muted-foreground">Перегляд не змінює даних. Уже перенесені листки буде пропущено. У разі конфлікту зупиниться весь імпорт.</p>
+          <Button type="submit" disabled={!valid || !!busy} variant="outline">
+            {busy === 'preview' ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}Попередній перегляд
+          </Button>
+        </fieldset>
+      </form>
+      <section className={panel + ' flex flex-col'} aria-live="polite">
+        <h3 className="font-rubik text-base font-medium">{done ? 'Результат імпорту' : 'Попередній перегляд'}</h3>
+        {busy ? <p className="m-auto flex items-center gap-2 py-6"><Loader2 className="size-5 animate-spin" />{busy === 'apply' ? 'Переносимо листки…' : 'Звіряємо дані…'}</p>
+          : error ? <p role="alert" className="mt-4 rounded-lg bg-destructive/10 p-3 text-destructive">{error}</p>
+          : !report ? <div className="m-auto max-w-xs py-6 text-center text-muted-foreground"><ClipboardList className="mx-auto mb-3 size-7" />Виберіть листки й виконайте перегляд, щоб побачити обсяг перенесення.</div>
+          : <>
+            <p className="mt-3 flex items-center gap-2 font-medium">{done && <CheckCircle2 className="size-4 text-emerald-600" />}{selection}</p>
+            <div className="my-3 grid grid-cols-2 divide-x rounded-lg bg-muted/60 py-3">
+              <div className="px-4">{done ? 'Перенесено' : 'До імпорту'}<strong className="block text-2xl">{report.sheets}</strong></div>
+              <div className="px-4">Пропущено<strong className="block text-2xl">{report.skipped}</strong></div>
+            </div>
+            {!report.sheets ? <p>Усі вибрані листки вже перенесено.</p> : <dl className="space-y-1">
+              {Object.entries(rowNames).map(([key, name]) => <div key={key} className="flex justify-between"><dt>{name}</dt><dd>{report.rows[key] ?? 0}</dd></div>)}
+            </dl>}
+            {report.token && !done && <Button className="mt-4 self-start" onClick={() => setConfirm(true)}><Upload className="size-4" />Імпортувати</Button>}
+          </>}
+      </section>
+    </div>
+    <ImportHistory revision={revision} />
+    <Dialog open={confirm} onOpenChange={setConfirm}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Підтвердити імпорт?</DialogTitle>
+          <DialogDescription>{selection}. Кількість нових листків — {report?.sheets}. Переконайтеся, що редагування зупинено. Старі дані залишаться без змін. Позначки затвердження збережуться в архіві без створення підписів у Supercare.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter><Button variant="outline" onClick={() => setConfirm(false)}>Скасувати</Button>
+          <Button disabled={!!busy || !report?.token} onClick={() => void submit('apply')}>Підтвердити імпорт</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>;
+}

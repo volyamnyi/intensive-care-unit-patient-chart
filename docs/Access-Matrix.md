@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **248**
+Endpoint count (code): **251**
 
 ## URL rules (first match wins)
 
@@ -64,7 +64,7 @@ Endpoint count (code): **248**
 |---|---|---|
 | `common` | 212 | 45 |
 | `icu-chart` | 89 | 54 |
-| `medication-sheet` | 77 | 33 |
+| `medication-sheet` | 82 | 36 |
 | `prosthesis-manufacturing` | 120 | 54 |
 | `shift-handover` | 55 | 62 |
 
@@ -78,6 +78,9 @@ Endpoint count (code): **248**
 | `common` | `AdminController` | POST | `/api/admin/audit/retention/run` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
 | `medication-sheet` | `DrugInteractionController` | GET | `/api/admin/drug-interactions` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
 | `medication-sheet` | `DrugInteractionController` | POST | `/api/admin/drug-interactions/import` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
+| `medication-sheet` | `LegacyImportController` | POST | `/api/admin/legacy-prescriptions/apply` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
+| `medication-sheet` | `LegacyImportController` | GET | `/api/admin/legacy-prescriptions/history` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
+| `medication-sheet` | `LegacyImportController` | POST | `/api/admin/legacy-prescriptions/preview` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
 | `common` | `AdminController` | GET | `/api/admin/permissions` | `hasAnyRole("ADMINISTRATOR")` | `(class-level)` | - |
 | `common` | `AdminController` | PUT | `/api/admin/permissions` | `hasAnyRole("ADMINISTRATOR")` | `hasRole('ADMINISTRATOR')` | - |
 | `common` | `AdminController` | GET | `/api/admin/stats` | `hasAnyRole("ADMINISTRATOR")` | `(class-level)` | - |
@@ -323,4 +326,4 @@ Endpoint count (code): **248**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `-` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('NURSE') and @permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **248** (with an ownership check: **41**).
+Endpoints: **251** (with an ownership check: **41**).

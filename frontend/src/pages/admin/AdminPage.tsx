@@ -42,6 +42,7 @@ import type { LegacyBackfillReport, AuditRetentionReport } from '../../types/cor
 import AuditLogTable from '../../components/common/AuditLogTable';
 import { SEVERITY_LABELS } from '../../components/prescription/interactionSeverity';
 import AuditEventConsole from '../../components/common/AuditEventConsole';
+import LegacyImportPanel from './LegacyImportPanel';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { EQUIPMENT_ENABLED } from '../../equipment/featureGate';
 
@@ -333,6 +334,7 @@ export default function AdminPage() {
           <TabsTrigger value="permissions">Доступи та ролі</TabsTrigger>
           <TabsTrigger value="audit">Журнал аудиту</TabsTrigger>
           <TabsTrigger value="drug-interactions">База взаємодій</TabsTrigger>
+          {isDiAdmin && <TabsTrigger value="legacy-import">Імпорт ЛЛП</TabsTrigger>}
           <TabsTrigger value="stats">Статистика</TabsTrigger>
         </TabsList>
 
@@ -724,6 +726,11 @@ export default function AdminPage() {
               </div>
             </TabsContent>
 
+            {isDiAdmin && tabValue === 'legacy-import' && (
+              <TabsContent value="legacy-import">
+                <LegacyImportPanel />
+              </TabsContent>
+            )}
             <TabsContent value="stats">
               <div className="rounded-xl border bg-card text-card-foreground shadow-panel p-3 sm:p-4">
                 <h2 className="font-rubik mb-2 text-base font-medium">Статистика системи</h2>

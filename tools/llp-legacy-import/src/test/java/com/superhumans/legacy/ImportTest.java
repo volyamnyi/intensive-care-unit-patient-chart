@@ -1,0 +1,123 @@
+package com.superhumans.legacy;
+
+import com.superhumans.medicationsheet.legacy.LegacyImport;
+import com.superhumans.medicationsheet.legacy.Projection;
+import org.junit.jupiter.api.*;
+import java.sql.*;
+import java.nio.charset.StandardCharsets;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ImportTest {
+    Connection c;
+    Statement s;
+    private static final String PART = """
+            {"isPlanned":true,"isPlannedAndFinished":false,"isCompleted":true,
+             "isCompletedAndFinished":false,"medicineDose":"1","time":"07:30"}
+            """;
+    private static final String DETAILS = """
+            [{"medicineName":"Тест","medicineMethod":"Пероральний","medicineDetails":[
+            {"date":"2026-01-01","morning":%1$s,"day":%1$s,"evening":%1$s,"night":%1$s}]}]
+            """.formatted(PART);
+    private static final String VITAL = """
+            {"vitalList":[{"date":"2026-01-01","morning":{"saturation":"98","temperature":"36,6",
+            "bloodPressure":"120/80","pain":"0","pulse":"72"},"evening":{}}]}
+            """;
+
+    @BeforeEach void setup() throws Exception {
+        c = DriverManager.getConnection("jdbc:h2:mem:legacy;MODE=MSSQLServer");
+        s = c.createStatement();
+        try (var file = getClass().getResourceAsStream("/schema.sql")) {
+            s.execute(new String(file.readAllBytes(),StandardCharsets.UTF_8));
+        }
+        add(1,7,"Saved");
+    }
+    @AfterEach void close() throws Exception { if (c != null) c.close(); }
+    void add(int id,int patient,String status) throws Exception {
+        s.execute("INSERT INTO dbo.MedicineList VALUES("+id+","+patient+",'A','test',CURRENT_TIMESTAMP,'[\"0\"]')");
+        try(var p = c.prepareStatement("INSERT INTO dbo.MedicineListItem VALUES(?,?,?,?,'test',CURRENT_TIMESTAMP)")) {
+            p.setInt(1,id); p.setString(2,DETAILS); p.setString(3,VITAL); p.setString(4,status);
+            p.executeUpdate();
+        }
+    }
+    String scalar(String query) throws Exception {
+        try(var r = s.executeQuery(query)) { assertTrue(r.next()); return r.getString(1); }
+    }
+    LegacyImport.Plan run(String scope,String token) throws Exception {
+        try { return LegacyImport.run(c,scope,token); }
+        finally { c.setAutoCommit(true); }
+    }
+    @Test void roundTrip() throws Exception {
+        add(2,8,"Finished");
+        var plan = run("patient=7",null);
+        assertEquals(4,plan.rows().get("prescription_day_parts"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        run("patient=7",plan.token());
+        assertEquals("Тест",scalar("SELECT medicine_name FROM llp.prescription_items"));
+        assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts WHERE is_completed=1 AND dose='1'"));
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.vital_sign_entries WHERE spo2=98 AND temperature=36.6 AND systolic_bp=120 AND diastolic_bp=80 AND pain_score=0"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet").contains("07:30"));
+        assertEquals(DETAILS,scalar("SELECT MedicineDetails FROM dbo.MedicineListItem WHERE MedicineListRef=1"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_executions"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_signatures"));
+        var repeat = run("all",null);
+        assertEquals(1,repeat.skipped());
+        run("all",repeat.token());
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        assertEquals(2,run("all",null).skipped());
+    }
+    @Test void staleAndChangedSource() throws Exception {
+        var token = run("sheet=1",null).token();
+        s.execute("UPDATE dbo.MedicineListItem SET VitalList=null");
+        assertThrows(Projection.Invalid.class,()->run("sheet=1",token));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        run("all",run("all",null).token());
+        s.execute("UPDATE dbo.MedicineListItem SET Status='Finished'");
+        assertThrows(Projection.Invalid.class,()->run("all",null));
+    }
+    @Test void duplicateActive() throws Exception {
+        add(2,7,"Saved");
+        assertThrows(Projection.Invalid.class,()->run("all",null));
+        run("sheet=1",run("sheet=1",null).token());
+        assertThrows(Projection.Invalid.class,()->run("sheet=2",null));
+    }
+    @Test void rollbackWholeRun() throws Exception {
+        add(2,8,"Finished");
+        s.execute("ALTER TABLE llp_import.legacy_sheet ADD CHECK(source_id <> 2)");
+        var token = run("all",null).token();
+        assertThrows(SQLException.class,()->run("all",token));
+        for (String t : new String[]{"llp_import.legacy_sheet","llp.prescription_lists","llp.prescription_day_parts","llp.vital_sign_entries"})
+            assertEquals("0",scalar("SELECT COUNT(*) FROM "+t));
+    }
+    @Test void batchBoundaryAndPreservedChanges() throws Exception {
+        String many = "["+String.join(",",java.util.Collections.nCopies(64,DETAILS.strip().substring(1,DETAILS.strip().length()-1)))+"]";
+        try (var ps = c.prepareStatement("UPDATE dbo.MedicineListItem SET MedicineDetails=?")) {
+            ps.setString(1,many);
+            ps.executeUpdate();
+        }
+        run("all",run("all",null).token());
+        assertEquals("256",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts"));
+        s.execute("UPDATE llp.prescription_lists SET document_name='updated'");
+        run("all",run("all",null).token());
+        assertEquals("updated",scalar("SELECT document_name FROM llp.prescription_lists"));
+        s.execute("UPDATE llp.prescription_lists SET is_deleted=1");
+        assertThrows(Projection.Invalid.class,()->run("all",null));
+    }
+    @Test void invalidRouteOrApproval() throws Exception {
+        s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[1]'");
+        assertThrows(SQLException.class,()->run("all",null));
+        s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[0]'");
+        s.execute("UPDATE dbo.MedicineListItem SET MedicineDetails=REPLACE(MedicineDetails,N'Пероральний','?')");
+        assertThrows(Projection.Invalid.class,()->run("all",null));
+    }
+    @Test void malformedAndDuplicate() throws Exception {
+        s.execute("UPDATE dbo.MedicineListItem SET Status='editor'");
+        assertThrows(Projection.Invalid.class,()->run("all",null));
+        s.execute("UPDATE dbo.MedicineListItem SET Status='Saved',VitalList=REPLACE(VitalList,'98','999')");
+        assertThrows(Projection.Invalid.class,()->run("all",null));
+        s.execute("UPDATE dbo.MedicineListItem SET VitalList='{'");
+        assertThrows(SQLException.class,()->run("all",null));
+        s.execute("UPDATE dbo.MedicineListItem SET VitalList=null");
+        s.execute("INSERT INTO dbo.MedicineListItem SELECT * FROM dbo.MedicineListItem");
+        assertThrows(SQLException.class,()->run("all",null));
+    }
+}

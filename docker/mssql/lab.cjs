@@ -38,7 +38,20 @@ function sql(text, db = 'LLPLab') {
     'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -b -C -x -h -1 -W -S localhost -U sa -d ' + db],
     'SET NOCOUNT ON;\n' + text + '\n');
 }
-if (action === 'up') {
+function legacyImport(demo) {
+  const guard = `IF DB_NAME() <> N'LLPLab' OR NOT EXISTS
+    (SELECT 1 FROM sys.extended_properties WHERE class=0 AND name='LLPLab' AND value=N'synthetic-v1')
+    OR NOT EXISTS (SELECT 1 FROM llp.schema_history WHERE schema_version=4)
+    OR USER_ID('llp_test') IS NULL THROW 52101,'Expected initialized LLPLab v4',1;`;
+  if (sql(guard + " SELECT IIF(OBJECT_ID(N'llp_import.legacy_sheet','U') IS NULL,1,0)") === '1')
+    sql(guard + '\n' + read('../../tools/llp-legacy-import/install.sql'));
+  sql(guard + '\n' + read('legacy-source.sql'));
+  if (demo) sql(guard + '\n' + read('legacy-demo.sql'));
+  process.stdout.write('LLPLab legacy import ready' + (demo ? ' (demo sheet 900001, patient 10101)' : '') + '\n');
+}
+if (action === 'legacy-demo' || action === 'legacy-init') {
+  legacyImport(action === 'legacy-demo');
+} else if (action === 'up') {
   if (process.env.ACCEPT_EULA !== 'Y') throw Error('Confirm EULA before launch');
   process.stdout.write(compose(['up', '-d', '--wait', 'mssql']) + '\n');
 } else if (action === 'source') {
@@ -136,4 +149,5 @@ if (action === 'up') {
     GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::llp_transfer TO llp_test;
     DENY INSERT, UPDATE, DELETE ON llp.schema_history TO llp_test;
     COMMIT;`);
-} else throw Error('Expected setup, up, source, init or verify');
+  if (action === 'init') legacyImport(false);
+} else throw Error('Expected setup, up, source, init, legacy-init, legacy-demo or verify');

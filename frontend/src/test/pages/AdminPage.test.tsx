@@ -136,6 +136,20 @@ describe('AdminPage', () => {
     });
   });
 
+  it('hides legacy import from auditors', async () => {
+    authRole.value = 'AUDITOR';
+    await renderPage();
+    expect(screen.queryByText('Імпорт ЛЛП')).not.toBeInTheDocument();
+  });
+
+  it('opens legacy import from the administrator tab', async () => {
+    mockClientGet.mockResolvedValueOnce({ data: [] });
+    await renderPage();
+    await userEvent.click(screen.getByRole('tab', { name: 'Імпорт ЛЛП' }));
+    expect(await screen.findByText('Імпорт листків лікарських призначень')).toBeInTheDocument();
+    expect(mockClientGet).toHaveBeenCalledWith('/admin/legacy-prescriptions/history');
+  });
+
   it('renders tabs', async () => {
     await renderPage();
     expect(screen.getByText('Користувачі')).toBeInTheDocument();
