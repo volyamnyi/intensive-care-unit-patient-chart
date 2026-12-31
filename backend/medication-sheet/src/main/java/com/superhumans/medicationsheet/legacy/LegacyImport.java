@@ -84,7 +84,7 @@ public final class LegacyImport {
                             + "(source_id,patient_id,target_id,source_digest,source_json,run_id,imported_by) VALUES (?,?,?,?,?,?,?)",
                             key.document,key.patient,target,digest(archive),archive,run,"Supercare #"+actor);
                 }
-                require(archive.equals(scalar(c,"SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=?",key.document)),
+                require(archive.equals(scalar(c,"SELECT source_json FROM llp_import.legacy_sheet WHERE target_id=?",target)),
                         "archive mismatch");
                 for (var group : rows.entrySet()) {
                     String[] parts = group.getKey().split(" ",2);
@@ -150,6 +150,7 @@ public final class LegacyImport {
             case "all" -> "";
             default -> throw new Projection.Invalid("scope");
         };
+        var counts = new TreeMap<String,Integer>();
         List<Key> keys = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT PatientRef,MedicineListID FROM dbo.MedicineList" + filter + " ORDER BY PatientRef,MedicineListCreationDate DESC,MedicineListID DESC")) {
@@ -157,29 +158,44 @@ public final class LegacyImport {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Key key = new Key(rs.getInt(1),rs.getInt(2));
-                    require(key.patient > 0 && key.document > 0,"invalid identifier");
+                    if (key.patient <= 0 || key.document <= 0) counts.merge("unlinked",1,Integer::sum);
                     keys.add(key);
                 }
             }
         }
-        require(!keys.isEmpty(),"empty selection");
+        require(!keys.isEmpty() || scope.equals("all"),"empty selection");
         var pending = new ArrayList<Key>();
-        var counts = new TreeMap<String,Integer>();
         var seenSaved = new HashSet<Integer>();
         var archiveAsFinished = new HashSet<Key>();
-        StringBuilder fingerprint = new StringBuilder("legacy-v3/").append(c.getCatalog()).append('/').append(scope);
+        StringBuilder fingerprint = new StringBuilder("legacy-v4/").append(c.getCatalog()).append('/').append(scope);
         for (Key key : keys) {
-            var sheet = LegacySheetReader.read(c,key.patient,key.document);
-            String hash = digest(archive(sheet));
-            String old = scalar(c,"SELECT source_digest FROM llp_import.legacy_sheet WHERE source_id=?",key.document);
-            fingerprint.append('/').append(key.patient).append('/').append(key.document).append('/').append(hash).append('/').append(old);
-            if (old != null) {
-                require(old.equals(hash),"changed legacy sheet");
-                require("1".equals(scalar(c,"SELECT COUNT(*) FROM llp_import.legacy_sheet m "
-                        + "JOIN llp.prescription_lists p ON p.id=m.target_id AND p.patient_id=m.patient_id "
-                        + "WHERE m.source_id=? AND m.patient_id=? AND p.is_deleted=0",key.document,key.patient)),
-                        "missing or deleted target");
+            fingerprint.append('/').append(key.patient).append('/').append(key.document);
+            if (key.patient <= 0 || key.document <= 0) continue;
+            LegacySheetReader.Sheet sheet;
+            try {
+                sheet = LegacySheetReader.read(c,key.patient,key.document);
+            } catch (LegacySheetReader.Unlinked e) {
+                counts.merge("unlinked",1,Integer::sum);
+                fingerprint.append("/unlinked");
                 continue;
+            }
+            String hash = digest(archive(sheet));
+            fingerprint.append('/').append(hash);
+            // Compare only the most recent import, including when the source reverts A -> B -> A.
+            try (var ps = c.prepareStatement("""
+                    SELECT TOP (1) revision_id, source_digest
+                    FROM llp_import.legacy_sheet
+                    WHERE source_id=? AND patient_id=? ORDER BY revision_id DESC
+                    """)) {
+                ps.setInt(1,key.document);
+                ps.setInt(2,key.patient);
+                try (var rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        fingerprint.append("/revision/").append(rs.getLong(1));
+                        if (hash.equals(rs.getString(2))) continue;
+                        counts.merge("changed_sheets",1,Integer::sum);
+                    }
+                }
             }
             if ("Saved".equals(sheet.status())) {
                 // The first Saved sheet per patient is the newest one in the selection.

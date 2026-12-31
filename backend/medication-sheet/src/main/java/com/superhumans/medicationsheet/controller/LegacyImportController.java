@@ -61,10 +61,7 @@ public class LegacyImportController {
         } catch (Projection.Invalid e) {
             String message = switch (e.getMessage()) {
                 case "stale preview" -> "Дані змінилися. Виконайте попередній перегляд ще раз.";
-                case "invalid identifier" -> "У dbo.MedicineList поле PatientRef або MedicineListID порожнє чи не є додатним числом.";
                 case "empty selection" -> "За цим запитом листків не знайдено.";
-                case "changed legacy sheet" -> "Джерело змінилося після імпорту. Звірте листки вручну.";
-                case "missing or deleted target" -> "Раніше перенесений листок відсутній або видалений.";
                 case "expected llp v4" -> "Для імпорту потрібна схема ЛЛП версії 4.";
                 default -> "Не вдалося підтвердити цілісність запису в Supercare. Зміни не збережено.";
             };
@@ -88,6 +85,9 @@ public class LegacyImportController {
                         return error(503, "Обліковий запис підключення ЛЛП не має потрібних прав на таблиці імпорту.");
                     }
                     if (sql.getErrorCode() == 207) {
+                        if (String.valueOf(sql.getMessage()).contains("revision_id")) {
+                            return error(503, "Для повторного імпорту встановіть оновлення revisions.sql.");
+                        }
                         return error(503, "Структура таблиць не відповідає схемі імпорту ЛЛП.");
                     }
                 }

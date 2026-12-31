@@ -28,6 +28,8 @@ public final class LegacySheetReader {
         public boolean busy() { return !"Saved".equals(status) && !"Finished".equals(status); }
         @Override public String toString() { return "Sheet[redacted]"; }
     }
+    static final class Unlinked extends SQLException {}
+
     public static Sheet read(Connection connection, int patient, int document) throws SQLException {
         Map<Integer, Sheet> result = new HashMap<>();
         try (PreparedStatement query = connection.prepareStatement(QUERY)) {
@@ -37,7 +39,7 @@ public final class LegacySheetReader {
                     int id = rs.getInt("MedicineListID");
                     if (rs.wasNull() || rs.getObject("MedicineListRef") == null || result.containsKey(id)
                             || !Objects.equals(rs.getObject("PatientRef", Integer.class), patient))
-                        throw new SQLException("Invalid legacy document relationship");
+                        throw new Unlinked();
                     Sheet sheet = new Sheet(rs.getString("DocumentName"), rs.getString("MedicineListCreationUser"),
                             rs.getObject("MedicineListCreationDate", LocalDateTime.class),
                             rs.getString("ApprovedRowIndexes"), rs.getString("MedicineDetails"),
@@ -47,7 +49,7 @@ public final class LegacySheetReader {
                 }
             }
         }
-        if (result.size() != 1 || !result.containsKey(document)) throw new SQLException("Missing sheet");
+        if (result.size() != 1 || !result.containsKey(document)) throw new Unlinked();
         return result.get(document);
     }
 

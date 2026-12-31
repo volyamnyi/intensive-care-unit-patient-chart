@@ -40,6 +40,7 @@ class SqlServerImportIT extends ImportTest {
         assertEquals(4,i);
         s.execute(Files.readString(Path.of("install.sql")));
         s.execute(Files.readString(Path.of("route-review.sql")));
+        s.execute(Files.readString(Path.of("revisions.sql")));
         s.execute("""
                 CREATE TABLE dbo.MedicineList(MedicineListID int PRIMARY KEY, PatientRef int,
                     DocumentName nvarchar(255), MedicineListCreationUser nvarchar(255),
@@ -92,5 +93,11 @@ class SqlServerImportIT extends ImportTest {
         assertEquals("0",scalar("SELECT HAS_PERMS_BY_NAME('dbo.MedicineListItem','OBJECT','UPDATE')"));
         run("all",run("all",null).token());
         assertEquals(1,run("all",null).skipped());
+        s.execute("REVERT");
+        s.execute(Files.readString(Path.of("revisions.sql")));
+        s.execute("UPDATE dbo.MedicineList SET DocumentName='changed'");
+        s.execute("EXECUTE AS USER='legacy_reader'");
+        run("all",run("all",null).token());
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet"));
     }
 }

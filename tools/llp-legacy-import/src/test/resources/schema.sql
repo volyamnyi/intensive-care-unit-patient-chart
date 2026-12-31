@@ -173,7 +173,9 @@ CREATE TABLE llp.vital_sign_entries (
 
 
 CREATE TABLE llp_import.legacy_sheet (
-    source_id int NOT NULL PRIMARY KEY,
+    source_id int NOT NULL,
+    revision_id bigint GENERATED ALWAYS AS IDENTITY,
+    PRIMARY KEY(source_id,revision_id),
     patient_id bigint NOT NULL,
     target_id uniqueidentifier NOT NULL UNIQUE REFERENCES llp.prescription_lists(id),
     source_digest char(64) NOT NULL,

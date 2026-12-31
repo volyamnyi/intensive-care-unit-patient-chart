@@ -72,7 +72,23 @@ class ImportTest {
         assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
         run("all",run("all",null).token());
         s.execute("UPDATE dbo.MedicineListItem SET Status='Finished'");
-        assertThrows(Projection.Invalid.class,()->run("all",null));
+        add(2,7,"Finished");
+        add(3,8,"Saved");
+        s.execute("UPDATE llp.prescription_lists SET document_name='local'");
+        var changed = run("all",null);
+        assertEquals(3,changed.pending().size());
+        assertEquals(1,changed.rows().get("changed_sheets"));
+        run("all",changed.token());
+        assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE document_name='local'"));
+        assertEquals(3,run("all",null).skipped());
+        s.execute("UPDATE dbo.MedicineListItem SET Status='Saved' WHERE MedicineListRef=1");
+        var reverted = run("patient=7",null);
+        assertEquals(1,reverted.pending().size());
+        assertEquals(1,reverted.rows().get("archived_open_sheets"));
+        run("patient=7",reverted.token());
+        assertEquals("3",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet WHERE source_id=1"));
+        assertEquals(1,run("sheet=1",null).skipped());
     }
     private String targetStatus(int source) throws Exception {
         return scalar("SELECT p.status FROM llp.prescription_lists p JOIN llp_import.legacy_sheet l "
@@ -156,7 +172,7 @@ class ImportTest {
         run("all",run("all",null).token());
         assertEquals("updated",scalar("SELECT document_name FROM llp.prescription_lists"));
         s.execute("UPDATE llp.prescription_lists SET is_deleted=1");
-        assertThrows(Projection.Invalid.class,()->run("all",null));
+        assertEquals(1,run("all",null).skipped());
     }
     private void updateDetails(int sheet, String details) throws SQLException {
         try (var ps = c.prepareStatement("UPDATE dbo.MedicineListItem SET MedicineDetails=? WHERE MedicineListRef=?")) {
@@ -238,6 +254,10 @@ class ImportTest {
 
     @Test void ambiguousSourceRelationshipIsNotGuessed() throws Exception {
         s.execute("INSERT INTO dbo.MedicineListItem SELECT * FROM dbo.MedicineListItem");
-        assertThrows(SQLException.class,()->run("all",null));
+        add(2,8,"Saved");
+        var plan = run("all",null);
+        assertEquals(1,plan.rows().get("unlinked"));
+        run("all",plan.token());
+        assertEquals("Saved",targetStatus(2));
     }
 }
