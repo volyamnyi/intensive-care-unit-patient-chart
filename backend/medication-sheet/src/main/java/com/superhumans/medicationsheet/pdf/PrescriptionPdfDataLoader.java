@@ -36,21 +36,22 @@ public class PrescriptionPdfDataLoader {
             Медичний центр БО «БФ «СУПЕРЛЮДИ»
             79495, Львівська область, Львівський район,
             м. Винники, вул. Івасюка, буд. 31""";
+    // Raw JDBC bypasses Hibernate's default schema. The MIS login may default to dbo.
     // SQL Server converts the quoted 'true'/'false' literals to bit.
     // Count sibling parts BEFORE joining events: keep even a blank contributor to a key collision.
     private static final String CLINICAL = """
             WITH days AS (
                 SELECT d.id, d.day_date, d.item_id
-                FROM prescription_item_days d JOIN prescription_items i ON i.id = d.item_id
+                FROM llp.prescription_item_days d JOIN llp.prescription_items i ON i.id = d.item_id
                 WHERE i.list_id = ? AND (i.is_deleted IS NULL OR i.is_deleted = 'false') AND (d.is_deleted IS NULL OR d.is_deleted = 'false')
             ), parts AS (
                 SELECT d.item_id, d.day_date, p.*,
                        count(*) OVER (PARTITION BY d.item_id, d.day_date, lower(trim(p.period))) AS siblings
-                FROM days d JOIN prescription_day_parts p ON p.day_id = d.id AND (p.is_deleted IS NULL OR p.is_deleted = 'false')
+                FROM days d JOIN llp.prescription_day_parts p ON p.day_id = d.id AND (p.is_deleted IS NULL OR p.is_deleted = 'false')
             ), facts AS (
                 SELECT p.*, e.id AS event_id, e.day_part_id AS event_part_id, e.status AS event_status,
                        e.executed_by
-                FROM parts p LEFT JOIN prescription_executions e ON e.day_part_id = p.id AND (e.is_deleted IS NULL OR e.is_deleted = 'false')
+                FROM parts p LEFT JOIN llp.prescription_executions e ON e.day_part_id = p.id AND (e.is_deleted IS NULL OR e.is_deleted = 'false')
                 WHERE p.siblings > 1 OR p.is_planned = 'true' OR p.is_planned_finished = 'true' OR p.is_completed = 'true' OR p.is_completed_finished = 'true'
                    OR e.id IS NOT NULL OR nullif(trim(p.dose), '') IS NOT NULL
                    OR nullif(trim(p.doctor_name), '') IS NOT NULL OR nullif(trim(p.nurse_name), '') IS NOT NULL
@@ -58,7 +59,7 @@ public class PrescriptionPdfDataLoader {
             )
             SELECT l.patient_id, (SELECT min(day_date) FROM days) AS first_day,
                    i.medicine_name, i.medicine_method, i.regime, i.sort_order, f.*
-            FROM prescription_lists l LEFT JOIN facts f ON l.patient_id IS NOT NULL LEFT JOIN prescription_items i ON i.id = f.item_id
+            FROM llp.prescription_lists l LEFT JOIN facts f ON l.patient_id IS NOT NULL LEFT JOIN llp.prescription_items i ON i.id = f.item_id
             WHERE l.id = ? AND (l.is_deleted IS NULL OR l.is_deleted = 'false')
             """;
     private static final List<String> SETTINGS = List.of("institution_authority");
