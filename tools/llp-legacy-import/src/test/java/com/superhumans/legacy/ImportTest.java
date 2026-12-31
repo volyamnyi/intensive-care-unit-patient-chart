@@ -205,21 +205,38 @@ class ImportTest {
         assertEquals(2,run("patient=7",null).skipped());
     }
 
-    @Test void invalidApprovalRemainsBlocked() throws Exception {
+    @Test void importsOriginalsAndKeepsRepresentableValues() throws Exception {
         s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[1]'");
-        assertThrows(SQLException.class,()->run("all",null));
-        s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[0]'");
-        s.execute("UPDATE dbo.MedicineListItem SET MedicineDetails=REPLACE(MedicineDetails,N'Пероральний','?')");
-        assertEquals(1,run("all",null).rows().get("pending_routes"));
+        s.execute("UPDATE dbo.MedicineListItem SET VitalList=REPLACE(REPLACE(REPLACE(VitalList,'98','999'),'120/80','text'),'\"0\"','\"15\"')");
+        add(2,7,"Finished");
+        updateDetails(2,DETAILS.replace("\"isPlanned\":true","\"isPlanned\":\"unknown\"")
+                .replace("\"medicineDose\":\"1\"","\"medicineDose\":2"));
+        var plan = run("patient=7",null);
+        assertEquals(2,plan.rows().get("archive_details"));
+        run("patient=7",plan.token());
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.vital_sign_entries WHERE spo2=999 AND systolic_bp IS NULL AND pain_score IS NULL AND pulse=72"));
+        assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts WHERE is_planned IS NULL AND dose='2'"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=1").contains("text"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=2").contains("unknown"));
+        assertEquals(2,run("all",null).skipped());
     }
-    @Test void malformedAndDuplicate() throws Exception {
-        s.execute("UPDATE dbo.MedicineListItem SET Status='editor'");
-        assertThrows(Projection.Invalid.class,()->run("all",null));
-        s.execute("UPDATE dbo.MedicineListItem SET Status='Saved',VitalList=REPLACE(VitalList,'98','999')");
-        assertThrows(Projection.Invalid.class,()->run("all",null));
-        s.execute("UPDATE dbo.MedicineListItem SET VitalList='{'");
-        assertThrows(SQLException.class,()->run("all",null));
-        s.execute("UPDATE dbo.MedicineListItem SET VitalList=null");
+    @Test void malformedContentDoesNotBlockOtherSheets() throws Exception {
+        s.execute("UPDATE dbo.MedicineListItem SET Status='editor',VitalList='{',MedicineDetails='raw value'");
+        add(2,8,"Saved");
+        add(3,9,"Saved");
+        updateDetails(3,DETAILS.replace("2026-01-01","bad date"));
+        var plan = run("all",null);
+        assertEquals(1,plan.rows().get("archived_open_sheets"));
+        run("all",plan.token());
+        assertEquals("Finished",targetStatus(1));
+        assertEquals("Saved",targetStatus(2));
+        assertEquals("Finished",targetStatus(3));
+        assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=1").contains("raw value"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=3").contains("bad date"));
+    }
+
+    @Test void ambiguousSourceRelationshipIsNotGuessed() throws Exception {
         s.execute("INSERT INTO dbo.MedicineListItem SELECT * FROM dbo.MedicineListItem");
         assertThrows(SQLException.class,()->run("all",null));
     }

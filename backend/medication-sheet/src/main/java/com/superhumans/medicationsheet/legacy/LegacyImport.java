@@ -167,7 +167,7 @@ public final class LegacyImport {
         var counts = new TreeMap<String,Integer>();
         var seenSaved = new HashSet<Integer>();
         var archiveAsFinished = new HashSet<Key>();
-        StringBuilder fingerprint = new StringBuilder("legacy-v2/").append(c.getCatalog()).append('/').append(scope);
+        StringBuilder fingerprint = new StringBuilder("legacy-v3/").append(c.getCatalog()).append('/').append(scope);
         for (Key key : keys) {
             var sheet = LegacySheetReader.read(c,key.patient,key.document);
             String hash = digest(archive(sheet));
@@ -192,13 +192,18 @@ public final class LegacyImport {
                     fingerprint.append("/archive");
                 }
             }
-            Projection.project(sheet,key,Projection.id(),archiveAsFinished.contains(key),(table,cols,values) -> {
+            var result = Projection.project(sheet,key,Projection.id(),archiveAsFinished.contains(key),(table,cols,values) -> {
                 counts.merge(table,1,Integer::sum);
                 if ("prescription_items".equals(table) && Projection.PENDING_ROUTE.equals(values[3])) {
                     counts.merge("pending_routes",1,Integer::sum);
                     fingerprint.append("/pending/").append(values[6]);
                 }
             });
+            if (result.partial()) counts.merge("archive_details",1,Integer::sum);
+            if (result.close() && "Saved".equals(sheet.status()) && archiveAsFinished.add(key)) {
+                counts.merge("archived_open_sheets",1,Integer::sum);
+                fingerprint.append("/archive");
+            }
             pending.add(key);
         }
         return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,archiveAsFinished,counts);

@@ -43,7 +43,6 @@ public final class LegacySheetReader {
                             rs.getString("ApprovedRowIndexes"), rs.getString("MedicineDetails"),
                             rs.getString("VitalList"), rs.getString("Status"), rs.getString("MedicineListItemEditUser"),
                             rs.getObject("MedicineListItemEditDate", LocalDateTime.class));
-                    validateEnvelope(sheet);
                     result.put(id, sheet);
                 }
             }
@@ -56,25 +55,5 @@ public final class LegacySheetReader {
         if (value == null || value.isBlank()) return JSON.nullNode();
         try { return JSON.readTree(value); }
         catch (JacksonException e) { throw new SQLException("Malformed legacy JSON"); }
-    }
-
-    private static void validateEnvelope(Sheet sheet) throws SQLException {
-        JsonNode rows = parse(sheet.details);
-        JsonNode vitals = parse(sheet.vitals);
-        JsonNode approvals = parse(sheet.approvals);
-        if (!rows.isArray() || (!vitals.isNull() && !vitals.path("vitalList").isArray())
-                || (!approvals.isNull() && !approvals.isArray())
-                || sheet.status == null || sheet.status.isBlank())
-            throw new SQLException("Invalid legacy envelope");
-        for (JsonNode row : rows)
-            if (!row.isObject() || !row.path("medicineDetails").isArray())
-                throw new SQLException("Invalid legacy row");
-        Set<Integer> seen = new HashSet<>();
-        for (JsonNode index : approvals) {
-            String value = index.asText();
-            if (!(index.isIntegralNumber() || index.isTextual()) || !value.matches("0|[1-9][0-9]{0,9}")
-                    || Long.parseLong(value) >= rows.size() || !seen.add(Integer.parseInt(value)))
-                throw new SQLException("Invalid legacy approval index");
-        }
     }
 }

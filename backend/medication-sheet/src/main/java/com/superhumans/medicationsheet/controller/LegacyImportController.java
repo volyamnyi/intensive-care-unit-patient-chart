@@ -61,12 +61,12 @@ public class LegacyImportController {
         } catch (Projection.Invalid e) {
             String message = switch (e.getMessage()) {
                 case "stale preview" -> "Дані змінилися. Виконайте попередній перегляд ще раз.";
-                case "busy/unknown status" -> "Листок редагується або має невідомий статус.";
+                case "invalid identifier" -> "У dbo.MedicineList поле PatientRef або MedicineListID порожнє чи не є додатним числом.";
                 case "empty selection" -> "За цим запитом листків не знайдено.";
                 case "changed legacy sheet" -> "Джерело змінилося після імпорту. Звірте листки вручну.";
                 case "missing or deleted target" -> "Раніше перенесений листок відсутній або видалений.";
                 case "expected llp v4" -> "Для імпорту потрібна схема ЛЛП версії 4.";
-                default -> "Дані листка не пройшли перевірку. Звірте їх зі старою версією.";
+                default -> "Не вдалося підтвердити цілісність запису в Supercare. Зміни не збережено.";
             };
             return error(409, message);
         } catch (RuntimeException e) {

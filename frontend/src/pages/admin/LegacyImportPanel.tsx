@@ -111,7 +111,7 @@ export default function LegacyImportPanel() {
               aria-invalid={!!id && !valid} onChange={event => { setId(event.target.value.trim()); reset(); }} />
             {id && !valid && <p className="text-destructive">Введіть ціле число від 1 до 2147483647.</p>}
           </div>}
-          <p className="text-muted-foreground">Перегляд не змінює даних. Уже перенесені листки буде пропущено. Чинний відкритий листок Supercare залишиться без змін. Якщо його немає, відкритим залишиться найновіший серед відкритих листків вибірки за датою створення. Решта відкритих листків імпортуються як закриті.</p>
+          <p className="text-muted-foreground">Перегляд не змінює даних. Уже перенесені листки буде пропущено. Чинний відкритий листок Supercare залишиться без змін. Якщо його немає, відкритим залишиться найновіший серед відкритих листків вибірки за датою створення. Решта відкритих листків та листки з неповністю перенесеними призначеннями імпортуються як закриті.</p>
           <Button type="submit" disabled={!valid || !!busy} variant="outline">
             {busy === 'preview' ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}Попередній перегляд
           </Button>
@@ -131,6 +131,9 @@ export default function LegacyImportPanel() {
             {!report.sheets ? <p>Усі вибрані листки вже перенесено.</p> : <dl className="space-y-1">
               {Object.entries(rowNames).map(([key, name]) => <div key={key} className="flex justify-between"><dt>{name}</dt><dd>{report.rows[key] ?? 0}</dd></div>)}
             </dl>}
+            {!!report.rows.archive_details && <p className="mt-3 rounded-lg bg-amber-500/10 p-3">
+              Листків з окремими даними лише в архіві — {report.rows.archive_details}. Оригінал зберігається повністю. Несумісні поля не блокують імпорт.
+            </p>}
             {!!report.rows.archived_open_sheets && <p className="mt-3 rounded-lg bg-amber-500/10 p-3">
               Відкритих листків {done ? "перенесено" : "буде перенесено"} як закриті — {report.rows.archived_open_sheets}. Початкові статуси збережуться в архіві.
             </p>}

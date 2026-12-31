@@ -56,11 +56,12 @@ describe('LegacyImportPanel', () => {
 
   it('shows status changes before applying a patient import', async () => {
     const user = userEvent.setup();
-    vi.mocked(client.post).mockReset().mockResolvedValueOnce({ data: { ...plan, rows: { archived_open_sheets: 1 } } });
+    vi.mocked(client.post).mockReset().mockResolvedValueOnce({ data: { ...plan, rows: { archived_open_sheets: 1, archive_details: 1 } } });
     render(<LegacyImportPanel />);
     await user.click(screen.getByLabelText('За пацієнтом'));
     await user.type(screen.getByLabelText(/ID пацієнта/), '7');
     await user.click(preview());
+    expect(await screen.findByText(/Листків з окремими даними лише в архіві — 1/)).toBeInTheDocument();
     expect(await screen.findByText(/Відкритих листків буде перенесено як закриті — 1/)).toBeInTheDocument();
     await user.click(apply());
     expect(await screen.findByText(/З них відкритих листків буде перенесено як закриті — 1/)).toBeInTheDocument();
