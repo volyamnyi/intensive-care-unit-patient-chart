@@ -86,6 +86,32 @@ class LegacyImportControllerTest {
         assertTrue(response.getBody().toString().contains("route-review.sql"));
     }
 
+    @Test void backgroundApplyReturnsBeforeCompletionAndRestrictsStatus() throws Exception {
+        var auth = login("ADMINISTRATOR");
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var expected = new LegacyImportService.Report(2,0,Map.of(),null);
+        when(service.execute("all",TOKEN,42L)).thenAnswer(call -> {
+            assertSame(auth, SecurityContextHolder.getContext().getAuthentication());
+            assertTrue(release.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            return expected;
+        });
+        var request = new Request("all",TOKEN,true);
+        var started = api.apply(request,auth);
+        assertEquals(202,started.getStatusCode().value());
+        var id = (java.util.UUID)((Map<?,?>)started.getBody()).get("jobId");
+        try {
+            assertEquals(202,api.status(id,auth).getStatusCode().value());
+            assertEquals(409,api.apply(request,auth).getStatusCode().value());
+            var other = new UsernamePasswordAuthenticationToken("other",43L,auth.getAuthorities());
+            assertEquals(404,api.status(id,other).getStatusCode().value());
+        } finally { release.countDown(); }
+        for (int i=0; i<200 && api.status(id,auth).getStatusCode().value()==202; i++) Thread.sleep(10);
+        assertEquals(expected,api.status(id,auth).getBody());
+        verify(service).execute("all",TOKEN,42L);
+        login("AUDITOR");
+        assertThrows(AccessDeniedException.class, () -> api.status(id,auth));
+    }
+
     @Test void adminCanConfirmOnlyWithToken() {
         var auth = login("ADMINISTRATOR");
         var result = new LegacyImportService.Report(1,0,Map.of(),TOKEN);

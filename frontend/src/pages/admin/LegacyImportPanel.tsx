@@ -10,6 +10,8 @@ const endpoint = '/admin/legacy-prescriptions';
 const options = { sheet: 'Один листок', patient: 'За пацієнтом', all: 'Усі листки' };
 type Mode = keyof typeof options;
 type Report = { sheets: number; skipped: number; rows: Record<string, number>; token: string | null };
+const activeApply = 'legacy-import-active-job';
+type Job = { jobId: string };
 type Run = { time: string; actor: string; sheets: number };
 const rowNames = {
   prescription_items: 'Призначення', prescription_item_days: 'Дні призначень',
@@ -54,7 +56,10 @@ function ImportHistory({ revision }: { revision: number }) {
 export default function LegacyImportPanel() {
   const [mode, setMode] = useState<Mode>('sheet');
   const [id, setId] = useState('');
-  const [busy, setBusy] = useState<'preview' | 'apply' | null>(null);
+  const [jobId, setJobId] = useState(() => sessionStorage.getItem(activeApply));
+  const [busy, setBusy] = useState<'preview' | 'apply' | null>(jobId ? 'apply' : null);
+  const [resumed, setResumed] = useState(!!jobId);
+  const [disconnected, setDisconnected] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState(false);
@@ -64,7 +69,45 @@ export default function LegacyImportPanel() {
   const scope = mode === 'all' ? 'all' : mode + '=' + id;
   const selection = mode === 'all' ? options.all : (mode === 'sheet' ? 'Листок №' : 'Пацієнт №') + id;
 
+  useEffect(() => {
+    if (!jobId || !busy) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        const { data } = await client.get<Report | Job>(endpoint + '/jobs/' + jobId, { timeout: 15000 });
+        if (stopped) return;
+        setDisconnected(false);
+        if ('jobId' in data) {
+          timer = setTimeout(check, 4000);
+          return;
+        }
+        setReport(data);
+        setDone(busy === 'apply');
+      } catch (e) {
+        if (stopped) return;
+        const status = (e as { response?: { status?: number } })?.response?.status;
+        if (!status || [502, 504].includes(status)) {
+          setDisconnected(true);
+          timer = setTimeout(check, 10000);
+          return;
+        }
+        setError(getErrorMessage(e, 'Статус недоступний. Перевірте журнал імпорту.'));
+      }
+      if (busy === 'apply') {
+        if (sessionStorage.getItem(activeApply) === jobId) sessionStorage.removeItem(activeApply);
+        setRevision(n => n + 1);
+      }
+      setJobId(null);
+      setBusy(null);
+    }
+    void check();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [jobId, busy]);
+
   function reset() {
+    setResumed(false);
+    setDisconnected(false);
     setReport(null);
     setError('');
     setDone(false);
@@ -76,16 +119,20 @@ export default function LegacyImportPanel() {
     reset();
     try {
       const body = action === 'apply' ? { scope, token: report?.token } : { scope };
-      const { data } = await client.post<Report>(endpoint + '/' + action, body);
+      const { data } = await client.post<Report | Job>(endpoint + '/' + action, { ...body, background: true });
+      if ('jobId' in data) {
+        if (action === 'apply') sessionStorage.setItem(activeApply, data.jobId);
+        setJobId(data.jobId);
+        return;
+      }
       setReport(data);
       setDone(action === 'apply');
     } catch (e) {
       setError(getErrorMessage(e, 'Операцію не завершено.') +
         (action === 'apply' ? ' Перед повторною спробою перевірте журнал і оновіть перегляд.' : ''));
-    } finally {
-      if (action === 'apply') setRevision(n => n + 1);
-      setBusy(null);
     }
+    if (action === 'apply') setRevision(n => n + 1);
+    setBusy(null);
   }
 
   return <div className="space-y-4 text-sm">
@@ -119,11 +166,11 @@ export default function LegacyImportPanel() {
       </form>
       <section className={panel + ' flex flex-col'} aria-live="polite">
         <h3 className="font-rubik text-base font-medium">{done ? 'Результат імпорту' : 'Попередній перегляд'}</h3>
-        {busy ? <p className="m-auto flex items-center gap-2 py-6"><Loader2 className="size-5 animate-spin" />{busy === 'apply' ? 'Переносимо листки…' : 'Звіряємо дані…'}</p>
+        {busy ? <p className="m-auto flex items-center gap-2 py-6"><Loader2 className="size-5 animate-spin" />{disconnected ? 'Зв’язок перервано. Відновлюємо перевірку статусу…' : busy === 'apply' ? 'Імпорт триває у фоновому режимі…' : 'Звіряємо дані…'}</p>
           : error ? <p role="alert" className="mt-4 rounded-lg bg-destructive/10 p-3 text-destructive">{error}</p>
           : !report ? <div className="m-auto max-w-xs py-6 text-center text-muted-foreground"><ClipboardList className="mx-auto mb-3 size-7" />Виберіть листки й виконайте перегляд, щоб побачити обсяг перенесення.</div>
           : <>
-            <p className="mt-3 flex items-center gap-2 font-medium">{done && <CheckCircle2 className="size-4 text-emerald-600" />}{selection}</p>
+            <p className="mt-3 flex items-center gap-2 font-medium">{done && <CheckCircle2 className="size-4 text-emerald-600" />}{resumed ? 'Раніше запущений імпорт' : selection}</p>
             <div className="my-3 grid grid-cols-2 divide-x rounded-lg bg-muted/60 py-3">
               <div className="px-4">{done ? 'Перенесено' : 'До імпорту'}<strong className="block text-2xl">{report.sheets}</strong></div>
               <div className="px-4">Пропущено<strong className="block text-2xl">{report.skipped}</strong></div>

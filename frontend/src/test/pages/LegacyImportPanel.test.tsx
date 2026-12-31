@@ -25,15 +25,47 @@ describe('LegacyImportPanel', () => {
     expect(preview()).toBeDisabled();
     await user.type(screen.getByLabelText('ID листка у старій версії'), '123');
     await user.click(preview());
-    expect(client.post).toHaveBeenCalledWith(endpoint + '/preview', { scope: 'sheet=123' });
+    expect(client.post).toHaveBeenCalledWith(endpoint + '/preview', { background: true, scope: 'sheet=123' });
     await user.click(apply());
     await user.click(screen.getByRole('button', { name: 'Скасувати' }));
     expect(client.post).toHaveBeenCalledTimes(1);
     await user.click(apply());
     await user.click(confirm());
-    expect(client.post).toHaveBeenLastCalledWith(endpoint + '/apply', { scope: 'sheet=123', token: plan.token });
+    expect(client.post).toHaveBeenLastCalledWith(endpoint + '/apply', { background: true, scope: 'sheet=123', token: plan.token });
     expect(await screen.findByText('Результат імпорту')).toBeInTheDocument();
     await waitFor(() => expect(client.get).toHaveBeenCalledTimes(2));
+  });
+
+  it('reads background results without submitting the import twice', async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.post).mockReset().mockResolvedValueOnce({ data: { jobId: 'preview' } })
+      .mockResolvedValueOnce({ data: { jobId: 'apply' } });
+    vi.mocked(client.get).mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: plan })
+      .mockResolvedValueOnce({ data: { ...plan, token: null } });
+    render(<LegacyImportPanel />);
+    await user.click(screen.getByLabelText('Усі листки'));
+    await user.click(preview());
+    await user.click(await screen.findByRole('button', { name: 'Імпортувати' }));
+    await user.click(confirm());
+    expect(await screen.findByText('Результат імпорту')).toBeInTheDocument();
+    expect(client.get).toHaveBeenCalledWith(endpoint + '/jobs/apply', expect.anything());
+    expect(client.post).toHaveBeenCalledTimes(2);
+  });
+
+  it('resumes the status of a running import after a reload without another POST', async () => {
+    sessionStorage.setItem('legacy-import-active-job', 'running');
+    vi.mocked(client.get).mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: { jobId: 'running' } });
+    const view = render(<LegacyImportPanel />);
+    expect(await screen.findByText(/Імпорт триває/)).toBeInTheDocument();
+    expect(preview()).toBeDisabled();
+    view.unmount();
+    vi.mocked(client.get).mockResolvedValueOnce({ data: [] })
+      .mockResolvedValueOnce({ data: { ...plan, token: null } });
+    render(<LegacyImportPanel />);
+    expect(await screen.findByText('Результат імпорту')).toBeInTheDocument();
+    expect(sessionStorage.getItem('legacy-import-active-job')).toBeNull();
+    expect(client.post).not.toHaveBeenCalled();
   });
 
   it('discards the token after edits and does not offer to import duplicates', async () => {
@@ -44,13 +76,13 @@ describe('LegacyImportPanel', () => {
     const input = screen.getByLabelText('ID пацієнта в МІС');
     await user.type(input, '9');
     await user.click(preview());
-    expect(client.post).toHaveBeenCalledWith(endpoint + '/preview', { scope: 'patient=9' });
+    expect(client.post).toHaveBeenCalledWith(endpoint + '/preview', { background: true, scope: 'patient=9' });
     expect(apply()).toBeEnabled();
     await user.type(input, '1');
     expect(screen.queryByText('Імпортувати')).toBeNull();
     await user.click(screen.getByLabelText('Усі листки'));
     await user.click(preview());
-    expect(client.post).toHaveBeenLastCalledWith(endpoint + '/preview', { scope: 'all' });
+    expect(client.post).toHaveBeenLastCalledWith(endpoint + '/preview', { background: true, scope: 'all' });
     expect(await screen.findByText('Усі вибрані листки вже перенесено.')).toBeInTheDocument();
   });
 

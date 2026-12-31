@@ -1,5 +1,6 @@
 package com.superhumans.medicationsheet.controller;
 
+import com.superhumans.audit.AuditRequestContext;
 import com.superhumans.medicationsheet.legacy.Projection;
 import com.superhumans.medicationsheet.service.LegacyImportService;
 import com.superhumans.util.AuthUsers;
@@ -7,9 +8,12 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 @RestController
@@ -21,7 +25,64 @@ public class LegacyImportController {
         this.imports = imports;
     }
 
-    public record Request(String scope, String token) {}
+    public record Request(String scope, String token, Boolean background) {
+        public Request(String scope, String token) { this(scope,token,false); }
+    }
+
+    // Keep only aggregate reports, never sheets, sessions or credentials.
+    private static final class Job {
+        final long owner;
+        volatile ResponseEntity<?> result;
+        Job(long owner) { this.owner = owner; }
+    }
+
+    private final Map<UUID,Job> jobs = new LinkedHashMap<>();
+
+    private ResponseEntity<?> accepted(UUID id) {
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of("jobId",id));
+    }
+
+    @GetMapping("/jobs/{id}")
+    @PreAuthorize("hasRole('ADMINISTRATOR')")
+    public ResponseEntity<?> status(@PathVariable UUID id, Authentication auth) {
+        Job job;
+        synchronized (jobs) { job = jobs.get(id); }
+        Long owner = AuthUsers.idOrNull(auth);
+        if (job == null || owner == null || job.owner != owner.longValue()) {
+            return error(404,"Статус операції недоступний. Перевірте журнал імпорту.");
+        }
+        return job.result == null ? accepted(id) : job.result;
+    }
+
+    private ResponseEntity<?> start(long user, Authentication auth, Supplier<?> action) {
+        UUID id = UUID.randomUUID();
+        Job job = new Job(user);
+        synchronized (jobs) {
+            if (jobs.values().stream().anyMatch(j -> j.result == null)) {
+                return error(409,"Інша операція імпорту ще триває. Дочекайтеся її завершення.");
+            }
+            if (jobs.size() >= 64) jobs.remove(jobs.keySet().iterator().next());
+            jobs.put(id,job);
+        }
+        var audit = AuditRequestContext.current();
+        var security = SecurityContextHolder.createEmptyContext();
+        security.setAuthentication(auth);
+        try {
+            Thread.ofVirtual().name("legacy-import-" + id).start(() -> {
+                try (var ignored = AuditRequestContext.install(audit)) {
+                    SecurityContextHolder.setContext(security);
+                    job.result = respond(action);
+                } finally {
+                    SecurityContextHolder.clearContext();
+                    if (job.result == null) job.result = error(503,"Операцію перервано. Перевірте журнал імпорту.");
+                }
+            });
+        } catch (RuntimeException e) {
+            synchronized (jobs) { jobs.remove(id); }
+            return error(503,"Не вдалося запустити фонову операцію.");
+        }
+        return accepted(id);
+    }
 
     @PostMapping("/preview")
     @PreAuthorize("hasRole('ADMINISTRATOR')")
@@ -52,7 +113,8 @@ public class LegacyImportController {
         if (apply ? request.token() == null || !request.token().matches("[0-9a-f]{64}") : request.token() != null) {
             return error(400, "Спочатку виконайте попередній перегляд.");
         }
-        return respond(() -> imports.execute(scope, request.token(), user));
+        Supplier<?> action = () -> imports.execute(scope, request.token(), user);
+        return Boolean.TRUE.equals(request.background()) ? start(user, auth, action) : respond(action);
     }
 
     private ResponseEntity<?> respond(Supplier<?> action) {
