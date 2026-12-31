@@ -131,6 +131,9 @@ export default function LegacyImportPanel() {
             {!report.sheets ? <p>Усі вибрані листки вже перенесено.</p> : <dl className="space-y-1">
               {Object.entries(rowNames).map(([key, name]) => <div key={key} className="flex justify-between"><dt>{name}</dt><dd>{report.rows[key] ?? 0}</dd></div>)}
             </dl>}
+            {!!report.rows.pending_routes && <p className="mt-3 rounded-lg bg-amber-500/10 p-3">
+              Потребують уточнення способу введення — {report.rows.pending_routes}. Виконання цих призначень заблоковано до підтвердження лікарем.
+            </p>}
             {report.token && !done && <Button className="mt-4 self-start" onClick={() => setConfirm(true)}><Upload className="size-4" />Імпортувати</Button>}
           </>}
       </section>

@@ -12,6 +12,7 @@ import com.superhumans.audit.AuditEvent;
 import com.superhumans.audit.DomainAuditEmitter;
 import com.superhumans.medicationsheet.entity.PrescriptionDayPart;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
+import com.superhumans.medicationsheet.legacy.Projection;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
 import com.superhumans.medicationsheet.entity.PrescriptionList;
 import com.superhumans.exception.BusinessException;
@@ -192,6 +193,36 @@ public class PrescriptionItemService {
                 .source(AuditEvent.AuditSource.API)
                 .build());
         return item;
+    }
+
+    @Transactional("medCommandTransactionManager")
+    public void confirmRoute(UUID itemId, String method, Long physicianId) {
+        if (method == null || !METHODS.contains(method) || physicianId == null || physicianId <= 0) {
+            throw new com.superhumans.exception.BadRequestException("Оберіть спосіб введення зі списку та перевірте обліковий запис");
+        }
+        PrescriptionItem item = itemRepository.findByIdForUpdate(itemId)
+                .orElseThrow(() -> new NotFoundException("Item not found: " + itemId));
+        PrescriptionList list = item.getList();
+        if (list == null || Boolean.TRUE.equals(item.getDeleted()) || Boolean.TRUE.equals(list.getDeleted())) {
+            throw new NotFoundException("Item not found: " + itemId);
+        }
+        requireNotFinished(list);
+        if (!Projection.PENDING_ROUTE.equals(item.getMedicineMethod())) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "Спосіб введення вже визначено. Оновіть листок.");
+        }
+        item.setMedicineMethod(method);
+        item.setUpdatedBy(physicianId);
+        itemRepository.saveAndFlush(item);
+        auditEmitter.emit("medication", () -> AuditEvent.builder()
+                .actor(AuditActorResolver.fromCurrentContext())
+                .eventClass(EventClass.BUSINESS)
+                .module("medication").functionalArea("prescription-item")
+                .action("medication.item.route.confirm").actionType(ActionType.UPDATE)
+                .target(new AuditEvent.AuditTarget("PrescriptionItem", itemId.toString(), null))
+                .parentTarget(new AuditEvent.AuditTarget("PrescriptionList", list.getId().toString(), null))
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .changes(List.of(AuditChanges.fieldChanged("medicineMethod", DataClass.CLINICAL)))
+                .affectedRecords(1).source(AuditEvent.AuditSource.API).build());
     }
 
     /** Whitespace-trimmed, uppercase ATC; blank input stays null (free-text pick → IT notice path). */

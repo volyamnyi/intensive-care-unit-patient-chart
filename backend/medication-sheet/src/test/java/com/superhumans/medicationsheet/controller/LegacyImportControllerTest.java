@@ -77,13 +77,13 @@ class LegacyImportControllerTest {
         assertFalse(result.getBody().toString().contains("secret"));
     }
 
-    @Test void routeConflictIdentifiesSourceSheetAndOneBasedRow() {
+    @Test void missingReviewMigrationIsActionable() {
         var auth = login("ADMINISTRATOR");
-        when(service.execute("patient=7",null,42L))
-                .thenThrow(new com.superhumans.medicationsheet.legacy.Projection.InvalidRoute(58,3,true));
-        var response = api.preview(new Request("patient=7",null),auth);
-        assertEquals(409, response.getStatusCode().value());
-        assertTrue(response.getBody().toString().contains("Листок №58, рядок 3 — спосіб введення не вказано"));
+        when(service.execute("patient=7",TOKEN,42L)).thenThrow(
+                new IllegalStateException(new java.sql.SQLException("route", "S0001", 52030)));
+        var response = api.apply(new Request("patient=7",TOKEN),auth);
+        assertEquals(503, response.getStatusCode().value());
+        assertTrue(response.getBody().toString().contains("route-review.sql"));
     }
 
     @Test void adminCanConfirmOnlyWithToken() {

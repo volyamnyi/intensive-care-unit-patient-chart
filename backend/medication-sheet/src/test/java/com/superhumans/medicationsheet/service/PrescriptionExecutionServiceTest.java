@@ -62,6 +62,18 @@ class PrescriptionExecutionServiceTest {
     private static final String SECOND_USER_LOGIN = "nurse2";
     private static final String SECOND_USER_PASSWORD = "nurse123";
     private static final String TEST_DOSE = "45mg";
+
+    @Test void pendingRouteBlocksExecutionBeforeWitnessCheck() {
+        var item = PrescriptionItem.builder().list(PrescriptionList.builder().status("Saved").build())
+                .medicineMethod("Потребує уточнення").build();
+        testPart.setDay(PrescriptionItemDay.builder().item(item).build());
+        when(partRepository.findById(dayPartId)).thenReturn(Optional.of(testPart));
+        assertThatThrownBy(() -> service.execute(dayPartId, CURRENT_USER_ID, CURRENT_USER_LOGIN,
+                TEST_DOSE, SECOND_USER_LOGIN, SECOND_USER_PASSWORD, null, null))
+                .hasMessageContaining("уточнити спосіб введення");
+        verifyNoInteractions(userRepository, executionRepository, auditEmitter);
+        verify(partRepository,never()).save(any());
+    }
     private static final String TEST_DOSE_NOT_FOUND = "10mg";
     private static final String UNKNOWN_USER_LOGIN = "unknown";
     private static final String WRONG_PASSWORD = "wrong";

@@ -20,10 +20,10 @@ class AuditActionCatalogTest {
     @Test
     void catalog_containsAllAtomicModuleActions() {
         int equipmentActions = EquipmentProvenance.current().enabled() ? 11 : 0;
-        assertThat(AuditActionCatalog.definitions()).hasSize(160 + equipmentActions);
+        assertThat(AuditActionCatalog.definitions()).hasSize(161 + equipmentActions);
         assertThat(AuditActionCatalog.forModule("platform")).hasSize(20 + equipmentActions);
         assertThat(AuditActionCatalog.forModule("icu")).hasSize(43);
-        assertThat(AuditActionCatalog.forModule("medication")).hasSize(26);
+        assertThat(AuditActionCatalog.forModule("medication")).hasSize(27);
         assertThat(AuditActionCatalog.forModule("prosthetics")).hasSize(38);
         assertThat(AuditActionCatalog.forModule("handover")).hasSize(33);
     }

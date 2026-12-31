@@ -58,10 +58,6 @@ public class LegacyImportController {
     private ResponseEntity<?> respond(Supplier<?> action) {
         try {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(action.get());
-        } catch (Projection.InvalidRoute e) {
-            String reason = e.missing() ? "спосіб введення не вказано" : "спосіб введення не розпізнано";
-            return error(409, "Листок №" + e.document() + ", рядок " + e.row() + " — " + reason
-                    + ". Звірте поле «Спосіб введення» у старому листку. Вибірку не імпортовано.");
         } catch (Projection.Invalid e) {
             String message = switch (e.getMessage()) {
                 case "stale preview" -> "Дані змінилися. Виконайте попередній перегляд ще раз.";
@@ -77,6 +73,9 @@ public class LegacyImportController {
         } catch (RuntimeException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof java.sql.SQLException sql) {
+                    if (sql.getErrorCode() == 52030) {
+                        return error(503, "Для імпорту з уточненням способу введення установіть оновлення route-review.sql.");
+                    }
                     if (sql.getErrorCode() == 208) {
                         String detail = String.valueOf(sql.getMessage());
                         if (detail.contains("llp_import.legacy_sheet")) {

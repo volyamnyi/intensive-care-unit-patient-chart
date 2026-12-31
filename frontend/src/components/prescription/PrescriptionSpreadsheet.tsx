@@ -7,6 +7,7 @@ import type { PrescriptionDayPart, PrescriptionInteractionsResponse, PairInterac
 import type { GridItem } from './PrescriptionGrid';
 import { gridDateMeta, shouldMarkAddedCell, formatDay as formatDate, plusDays, MAX_PRESCRIPTION_DAYS } from './prescriptionDateMeta';
 import ExtendDayPopover from './ExtendDayPopover';
+import { PENDING_ROUTE } from './RouteReview';
 import { INTERACTION_SEVERITY, SEVERITY_LABELS, SEVERITY_ORDER } from './interactionSeverity';
 import { formatActualTime } from '@/lib/actualTime';
 import { cn } from '@/lib/utils';
@@ -624,7 +625,7 @@ export default function PrescriptionSpreadsheet({
                           {item.medicineName}
                         </p>
                         {item.medicineMethod?.trim() ? (
-                          <p className="text-xs font-semibold [overflow-wrap:anywhere]">
+                          <p className={cn("text-xs font-semibold [overflow-wrap:anywhere]", item.medicineMethod === PENDING_ROUTE && "text-destructive")}>
                             <span className="font-normal text-muted-foreground">Спосіб введення </span>
                             {item.medicineMethod}
                           </p>
@@ -685,7 +686,7 @@ export default function PrescriptionSpreadsheet({
                           return;
                         }
                         if (isDoctor) { startEdit(dp); return; }
-                        if (isNurse && dp.isPlanned) { onOpenExecute(dp, e.currentTarget as HTMLElement, itemMinDayDate(item)); return; }
+                        if (isNurse && dp.isPlanned && item.medicineMethod !== PENDING_ROUTE) { onOpenExecute(dp, e.currentTarget as HTMLElement, itemMinDayDate(item)); return; }
                       };
 
                       return (

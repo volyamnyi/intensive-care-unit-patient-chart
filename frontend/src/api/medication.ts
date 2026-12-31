@@ -24,6 +24,8 @@ export const prescriptionApi = {
     client.post<PrescriptionList>(`/prescriptions/${id}/close`),
   getItems: (listId: string) =>
     client.get<PrescriptionItem[]>(`/prescriptions/${listId}/items`),
+  confirmRoute: (itemId: string, medicineMethod: string) =>
+    client.put<void>(`/prescriptions/items/${itemId}/confirm-route`, { medicineMethod }),
   addItem: (listId: string, data: PrescriptionItemAddRequest) =>
     client.post<PrescriptionItem>(`/prescriptions/${listId}/items`, data),
   removeItem: (itemId: string) =>

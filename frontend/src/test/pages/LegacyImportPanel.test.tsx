@@ -54,6 +54,16 @@ describe('LegacyImportPanel', () => {
     expect(await screen.findByText('Усі вибрані листки вже перенесено.')).toBeInTheDocument();
   });
 
+  it('reports pending routes without blocking confirmation', async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.post).mockReset().mockResolvedValueOnce({ data: { ...plan, rows: { pending_routes: 2 } } });
+    render(<LegacyImportPanel />);
+    await user.click(screen.getByLabelText('Усі листки'));
+    await user.click(preview());
+    expect(await screen.findByText(/Потребують уточнення способу введення — 2/)).toBeInTheDocument();
+    expect(apply()).toBeEnabled();
+  });
+
   it('blocks replay after a conflict', async () => {
     const user = userEvent.setup();
     vi.mocked(client.post).mockRejectedValueOnce({ response: { data: { message: 'Дані змінилися.' } } });

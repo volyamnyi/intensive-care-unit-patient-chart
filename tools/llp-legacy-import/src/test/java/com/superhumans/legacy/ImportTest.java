@@ -152,25 +152,29 @@ class ImportTest {
         assertEquals(2,run("patient=7",null).skipped());
     }
 
-    @Test void unknownOrAbsentMethodBlocksWholeSelectionAndIdentifiesRow() throws Exception {
+    @Test void unknownOrAbsentMethodKeepsOriginalAndMarksOnlyUnresolvedRows() throws Exception {
         add(2,7,"Finished");
         String row = DETAILS.strip().substring(1,DETAILS.strip().length()-1);
-        for (String bad : new String[]{"в/в або в/м","в/в крапельно","", "  "}) {
-            updateDetails(2,"["+row+","+row.replace("Пероральний",bad)+"]");
-            var failure = assertThrows(Projection.InvalidRoute.class,()->run("patient=7",null));
-            assertEquals(2,failure.document());
-            assertEquals(2,failure.row());
-            assertEquals(bad.replace(' ',' ').isBlank(),failure.missing());
-        }
-        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        String original = "["+row+","+row.replace("Пероральний","в/в або в/м")+","+
+                row.replace("Пероральний","")+","+row.replace("\"Пероральний\"","null")+"]";
+        updateDetails(2,original);
+        var preview = run("patient=7",null);
+        assertEquals(3,preview.rows().get("pending_routes"));
+        assertEquals(2,preview.pending().size());
+        run("patient=7",preview.token());
+        assertEquals("3",scalar("SELECT COUNT(*) FROM llp.prescription_items WHERE medicine_method=N'Потребує уточнення'"));
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp.prescription_items WHERE medicine_method=N'Пероральний'"));
+        assertEquals(original,scalar("SELECT MedicineDetails FROM dbo.MedicineListItem WHERE MedicineListRef=2"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=2").contains("в/в або в/м"));
+        assertEquals(2,run("patient=7",null).skipped());
     }
 
-    @Test void invalidRouteOrApproval() throws Exception {
+    @Test void invalidApprovalRemainsBlocked() throws Exception {
         s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[1]'");
         assertThrows(SQLException.class,()->run("all",null));
         s.execute("UPDATE dbo.MedicineList SET ApprovedRowIndexes='[0]'");
         s.execute("UPDATE dbo.MedicineListItem SET MedicineDetails=REPLACE(MedicineDetails,N'Пероральний','?')");
-        assertThrows(Projection.Invalid.class,()->run("all",null));
+        assertEquals(1,run("all",null).rows().get("pending_routes"));
     }
     @Test void malformedAndDuplicate() throws Exception {
         s.execute("UPDATE dbo.MedicineListItem SET Status='editor'");

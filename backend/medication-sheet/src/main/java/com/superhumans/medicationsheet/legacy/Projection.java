@@ -50,33 +50,13 @@ public final class Projection {
         Invalid(String reason) { super(reason); }
     }
 
-    public static final class InvalidRoute extends Invalid {
-        private final int document;
-        private final int row;
-        private final boolean missing;
+    public static final String PENDING_ROUTE = "Потребує уточнення";
 
-        public InvalidRoute(int document, int row, boolean missing) {
-            super("medicineMethod");
-            this.document = document;
-            this.row = row;
-            this.missing = missing;
-        }
-
-        public int document() { return document; }
-        public int row() { return row; }
-        public boolean missing() { return missing; }
+    private static String method(JsonNode raw) {
+        if (raw == null || !raw.isString() || raw.asString().length() > 255) return PENDING_ROUTE;
+        return ROUTES.getOrDefault(routeKey(raw.asString()), PENDING_ROUTE);
     }
 
-    private static String method(JsonNode raw, int document, int row) {
-        boolean absent = raw == null || raw.isNull();
-        if (!absent && (!raw.isString() || raw.asString().length() > 255)) {
-            throw new InvalidRoute(document, row, false);
-        }
-        String key = absent ? "" : routeKey(raw.asString());
-        String canonical = ROUTES.get(key);
-        if (canonical == null) throw new InvalidRoute(document, row, key.isEmpty());
-        return canonical;
-    }
     public static void require(boolean ok, String field) {
         if (!ok) throw new Invalid(field);
     }
@@ -128,7 +108,7 @@ public final class Projection {
         for (JsonNode row : LegacySheetReader.parse(sheet.details())) {
             String name = text(row,"medicineName",500);
             require(name != null && !name.isBlank(),"medicineName");
-            String method = method(row.get("medicineMethod"), key.document(), order + 1);
+            String method = method(row.get("medicineMethod"));
             String item = id();
             sink.insert("prescription_items","id,list_id,medicine_name,medicine_method,regime,status,sort_order",
                     item,list,name,method,text(row,"regime",255),text(row,"status",32),order++);

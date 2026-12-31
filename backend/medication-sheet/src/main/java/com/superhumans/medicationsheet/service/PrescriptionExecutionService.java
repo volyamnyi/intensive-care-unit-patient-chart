@@ -92,6 +92,11 @@ public class PrescriptionExecutionService {
                     "Дозу вже виконано");
         }
         requireNotFinished(part);
+        var day = part.getDay();
+        if (day != null && day.getItem() != null
+                && com.superhumans.medicationsheet.legacy.Projection.PENDING_ROUTE.equals(day.getItem().getMedicineMethod())) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "До виконання дози лікар має уточнити спосіб введення.");
+        }
         // Only a planned dose can be executed. This guard used to live in
         // PrescriptionItemService.markCompleted, which was removed when the
         // complete endpoint was routed here (#359) - without moving it, the

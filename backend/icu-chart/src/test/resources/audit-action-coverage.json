@@ -659,6 +659,16 @@
                         "level":  "operation"
                     },
                     {
+                        "action":  "medication.item.route.confirm",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.medicationsheet.service.PrescriptionItemServiceTest",
+                                          "module":  "medication-sheet"
+                                      }
+                                  ],
+                        "level":  "emission"
+                    },
+                    {
                         "action":  "medication.item.add",
                         "tests":  [
                                       {

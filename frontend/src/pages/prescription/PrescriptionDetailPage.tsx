@@ -13,6 +13,7 @@ import { useAuth } from '../../services/AuthContext'
 import InteractionAlert from '../../components/prescription/InteractionAlert'
 import InteractionAlertOverlay from '../../components/prescription/InteractionAlertOverlay'
 import PrescriptionGrid, { type GridProps } from '../../components/prescription/PrescriptionGrid'
+import RouteReview from '../../components/prescription/RouteReview'
 import VitalSignGrid from '../../components/prescription/VitalSignGrid'
 import ClosePrescriptionDialog from '../../components/prescription/ClosePrescriptionDialog'
 import ObjectHistorySection from '../../components/common/ObjectHistorySection'
@@ -341,6 +342,13 @@ function PrescriptionDetail({ id }: { id?: string }) {
 
       <InteractionAlertOverlay interactions={interactions} />
 
+      <RouteReview items={items} finished={isFinished}
+        onConfirm={id && !isFinished && (user?.role === 'DOCTOR' || user?.role === 'HEAD_OF_DEPARTMENT')
+          && hasPermission('PRESCRIPTION_CREATE') && hasPermission('MODULE_MEDICATION_ACCESS')
+          ? async (itemId, method) => {
+            await prescriptionApi.confirmRoute(itemId, method)
+            await loadItems(id)
+          } : undefined} />
       <PrescriptionGrid
         items={items}
         canEdit={!isFinished}

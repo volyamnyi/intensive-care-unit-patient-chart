@@ -39,6 +39,7 @@ class SqlServerImportIT extends ImportTest {
         }
         assertEquals(4,i);
         s.execute(Files.readString(Path.of("install.sql")));
+        s.execute(Files.readString(Path.of("route-review.sql")));
         s.execute("""
                 CREATE TABLE dbo.MedicineList(MedicineListID int PRIMARY KEY, PatientRef int,
                     DocumentName nvarchar(255), MedicineListCreationUser nvarchar(255),
@@ -64,6 +65,21 @@ class SqlServerImportIT extends ImportTest {
         assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=1").contains("120/80"));
     }
 
+    @Test void databaseProtectsPendingRoutes() throws Exception {
+        s.execute("UPDATE dbo.MedicineListItem SET MedicineDetails=REPLACE(MedicineDetails,N'Пероральний',N'???')");
+        run("all",run("all",null).token());
+        String insert = "INSERT llp.prescription_executions(id,day_part_id) SELECT TOP 1 NEWID(),id FROM llp.prescription_day_parts";
+        assertEquals(52104,assertThrows(SQLException.class,()->s.execute(insert)).getErrorCode());
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_executions"));
+        s.execute("UPDATE llp.prescription_items SET medicine_method=N'Підшкірний'");
+        s.execute(insert);
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_executions"));
+        assertEquals(52030,assertThrows(SQLException.class,()->s.execute(
+                "UPDATE llp.prescription_items SET medicine_method=N'Потребує уточнення'")).getErrorCode());
+        s.execute("INSERT llp.prescription_lists(id,patient_id) VALUES(NEWID(),88)");
+        assertEquals(52030,assertThrows(SQLException.class,()->s.execute(
+                "INSERT llp.prescription_items(id,list_id,medicine_name,medicine_method) SELECT NEWID(),id,'Test',N'Потребує уточнення' FROM llp.prescription_lists WHERE patient_id=88")).getErrorCode());
+    }
     @Test void limitedImporter() throws Exception {
         s.execute("CREATE USER legacy_reader WITHOUT LOGIN");
         for (String table : List.of("dbo.MedicineList","dbo.MedicineListItem","llp.schema_history"))

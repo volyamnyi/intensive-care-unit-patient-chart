@@ -141,6 +141,18 @@ class PrescriptionControllerTest {
         SecurityContextHolder.clearContext();
     }
 
+    @Test void onlyPrescribersCanConfirmRoute() throws Exception {
+        for (String role : List.of("NURSE","ADMINISTRATOR","DOCTOR","HEAD_OF_DEPARTMENT")) {
+            SecurityContextHolder.getContext().setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                            "test",8L,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+role))));
+            boolean physician = role.equals("DOCTOR") || role.equals("HEAD_OF_DEPARTMENT");
+            mockMvc.perform(put("/api/prescriptions/items/{id}/confirm-route",itemId)
+                    .contentType("application/json").content("{\"medicineMethod\":\"Підшкірний\"}"))
+                    .andExpect(physician ? status().isNoContent() : status().isForbidden());
+        }
+    }
+
     @Test
     void getByPatient_returnsList() throws Exception {
         when(listService.getByPatient(1001L)).thenReturn(List.of(testList));

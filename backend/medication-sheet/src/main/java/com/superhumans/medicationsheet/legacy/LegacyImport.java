@@ -69,10 +69,11 @@ public final class LegacyImport {
                 var rows = new LinkedHashMap<String,List<Object[]>>();
                 Projection.project(sheet,key,target,(table,columns,values) ->
                         rows.computeIfAbsent(table+" "+columns, ignored -> new ArrayList<>()).add(values));
-                for (var group : rows.entrySet()) {
-                    String[] parts = group.getKey().split(" ",2);
-                    insertAndVerify(c,parts[0],parts[1],group.getValue());
-                }
+                // The database accepts pending routes only for lists with an import ledger entry.
+                var header = rows.entrySet().iterator().next();
+                require(header.getKey().startsWith("prescription_lists "), "missing list header");
+                insertAndVerify(c, "prescription_lists", header.getKey().split(" ",2)[1], header.getValue());
+                rows.remove(header.getKey());
                 String archive = archive(sheet);
                 if (actor == null) {
                     execute(c,"INSERT INTO llp_import.legacy_sheet "
@@ -85,6 +86,10 @@ public final class LegacyImport {
                 }
                 require(archive.equals(scalar(c,"SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=?",key.document)),
                         "archive mismatch");
+                for (var group : rows.entrySet()) {
+                    String[] parts = group.getKey().split(" ",2);
+                    insertAndVerify(c,parts[0],parts[1],group.getValue());
+                }
                 if (audit != null) audit.created(key.patient, target);
             }
             c.commit();
@@ -180,7 +185,13 @@ public final class LegacyImport {
                         "SELECT COUNT(*) FROM llp.prescription_lists WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)"
                         + " AND (status IS NULL OR status <> 'Finished')",key.patient)), "another open sheet");
             }
-            Projection.project(sheet,key,Projection.id(),(table,cols,values) -> counts.merge(table,1,Integer::sum));
+            Projection.project(sheet,key,Projection.id(),(table,cols,values) -> {
+                counts.merge(table,1,Integer::sum);
+                if ("prescription_items".equals(table) && Projection.PENDING_ROUTE.equals(values[3])) {
+                    counts.merge("pending_routes",1,Integer::sum);
+                    fingerprint.append("/pending/").append(values[6]);
+                }
+            });
             pending.add(key);
         }
         return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,counts);

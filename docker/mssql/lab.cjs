@@ -46,6 +46,7 @@ function legacyImport(demo) {
   if (sql(guard + " SELECT IIF(OBJECT_ID(N'llp_import.legacy_sheet','U') IS NULL,1,0)") === '1')
     sql(guard + '\n' + read('../../tools/llp-legacy-import/install.sql'));
   sql(guard + '\n' + read('legacy-source.sql'));
+  sql(guard + '\n' + read('../../tools/llp-legacy-import/route-review.sql'));
   if (demo) sql(guard + '\n' + read('legacy-demo.sql'));
   process.stdout.write('LLPLab legacy import ready' + (demo ? ' (demo sheet 900001, patient 10101)' : '') + '\n');
 }

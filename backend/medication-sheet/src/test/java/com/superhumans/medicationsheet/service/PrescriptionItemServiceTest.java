@@ -50,6 +50,38 @@ class PrescriptionItemServiceTest {
     private PrescriptionList testList;
     private PrescriptionItem testItem;
 
+    @Test void physicianResolvesOnlyPendingRouteOnceWithAudit() {
+        testItem.setMedicineMethod("Потребує уточнення");
+        when(itemRepository.findByIdForUpdate(itemId)).thenReturn(Optional.of(testItem));
+        var context = org.springframework.security.core.context.SecurityContextHolder.getContext();
+        context.setAuthentication(new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "doctor", 8L, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DOCTOR"))));
+        try {
+            doAnswer(invocation -> {
+                java.util.function.Supplier<com.superhumans.audit.AuditEvent> event = invocation.getArgument(1);
+                assertThat(event.get().action()).isEqualTo("medication.item.route.confirm");
+                return null;
+            }).when(auditEmitter).emit(eq("medication"),any());
+            service.confirmRoute(itemId,"Підшкірний",8L);
+            assertThat(testItem.getMedicineMethod()).isEqualTo("Підшкірний");
+            assertThat(testItem.getUpdatedBy()).isEqualTo(8L);
+            assertThatThrownBy(() -> service.confirmRoute(itemId,"Пероральний",8L)).hasMessageContaining("вже визначено");
+            verify(itemRepository).saveAndFlush(testItem);
+            verify(auditEmitter).emit(eq("medication"),any());
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test void cannotConfirmInvalidRouteOrClosedSheet() {
+        testItem.setMedicineMethod("Потребує уточнення");
+        assertThatThrownBy(() -> service.confirmRoute(itemId,"?",8L)).hasMessageContaining("Оберіть");
+        testList.setStatus("Finished");
+        when(itemRepository.findByIdForUpdate(itemId)).thenReturn(Optional.of(testItem));
+        assertThatThrownBy(() -> service.confirmRoute(itemId,"Пероральний",8L)).hasMessageContaining("завершено");
+        verify(itemRepository,never()).saveAndFlush(any());
+    }
+
     @BeforeEach
     void setUp() {
         listId = UUID.randomUUID();

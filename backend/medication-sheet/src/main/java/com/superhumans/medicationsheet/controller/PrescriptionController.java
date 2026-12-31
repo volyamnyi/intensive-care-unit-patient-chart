@@ -65,6 +65,15 @@ public class PrescriptionController {
     MedicineCatalogMapper medicineCatalogMapper;
     DomainAuditEmitter auditEmitter;
 
+    public record RouteConfirmation(String medicineMethod) {}
+
+    @PutMapping("/items/{itemId}/confirm-route")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT') and @permissionService.has('PRESCRIPTION_CREATE') and @permissionService.has('MODULE_MEDICATION_ACCESS')")
+    public ResponseEntity<Void> confirmRoute(@PathVariable UUID itemId, @RequestBody RouteConfirmation request) {
+        itemService.confirmRoute(itemId, request.medicineMethod(), com.superhumans.util.AuthUsers.currentIdOrSystem());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping
     @PreAuthorize("@permissionService.has('PATIENT_VIEW')")
     @Operation(summary = "Get prescriptions by patient ID", description = "Retrieves all prescription lists for a specific patient")

@@ -2,7 +2,7 @@
 
 <!-- GENERATED FILE - do not edit by hand. Source of truth: `SecurityConfig`, `ClinicalSecurityRules` and the controller mappings. `AccessMatrixArtifactTest` fails when it goes stale. -->
 
-Endpoint count (code): **251**
+Endpoint count (code): **252**
 
 ## URL rules (first match wins)
 
@@ -64,7 +64,7 @@ Endpoint count (code): **251**
 |---|---|---|
 | `common` | 212 | 45 |
 | `icu-chart` | 89 | 54 |
-| `medication-sheet` | 82 | 36 |
+| `medication-sheet` | 82 | 37 |
 | `prosthesis-manufacturing` | 120 | 54 |
 | `shift-handover` | 55 | 62 |
 
@@ -242,6 +242,7 @@ Endpoint count (code): **251**
 | `medication-sheet` | `PrescriptionController` | PUT | `/api/prescriptions/day-parts/{dayPartId}/replan` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_CREATE')` | - |
 | `medication-sheet` | `PrescriptionController` | PUT | `/api/prescriptions/executions/{executionId}/actual-time` | `hasAnyRole(CLINICAL_ROLES)` | `(class-level)` | - |
 | `medication-sheet` | `PrescriptionController` | DELETE | `/api/prescriptions/items/{itemId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_CREATE')` | - |
+| `medication-sheet` | `PrescriptionController` | PUT | `/api/prescriptions/items/{itemId}/confirm-route` | `hasAnyRole(CLINICAL_ROLES)` | `hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT') and @permissionService.has('PRESCRIPTION_CREATE') and @permissionService.has('MODULE_MEDICATION_ACCESS')` | - |
 | `medication-sheet` | `PrescriptionController` | POST | `/api/prescriptions/items/{itemId}/days` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_CREATE')` | - |
 | `medication-sheet` | `PrescriptionController` | DELETE | `/api/prescriptions/items/{itemId}/days/{dayId}` | `hasAnyRole(CLINICAL_ROLES)` | `@permissionService.has('PRESCRIPTION_CREATE')` | - |
 | `medication-sheet` | `PrescriptionController` | GET | `/api/prescriptions/medicine-catalog` | `spEl(MEDICATION_READ_SPEL)` | `@permissionService.has('PATIENT_VIEW')` | - |
@@ -326,4 +327,4 @@ Endpoint count (code): **251**
 | `medication-sheet` | `VitalSignController` | GET | `/api/vital-signs/grid` | `spEl(MEDICATION_READ_SPEL)` | `-` | - |
 | `medication-sheet` | `VitalSignController` | POST | `/api/vital-signs/grid` | `hasAnyRole(CLINICAL_ROLES)` | `hasRole('NURSE') and @permissionService.has('VITALS_ENTER')` | - |
 
-Endpoints: **251** (with an ownership check: **41**).
+Endpoints: **252** (with an ownership check: **41**).
