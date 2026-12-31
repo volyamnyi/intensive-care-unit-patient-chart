@@ -46,6 +46,18 @@ class ImportTest {
         try { return LegacyImport.run(c,scope,token); }
         finally { c.setAutoCommit(true); }
     }
+    @Test void progressExcludesSkippedSheetsAndSeparatesCommit() throws Exception {
+        run("all",run("all",null).token());
+        add(2,8,"Finished");
+        add(3,9,"Saved");
+        var events = new java.util.ArrayList<LegacyImport.Progress>();
+        var plan = LegacyImport.run(c,"all",run("all",null).token(),null,null,events::add);
+        assertEquals(1,plan.skipped());
+        assertEquals(new LegacyImport.Progress(LegacyImport.Stage.SCANNING,3,3),events.get(3));
+        assertEquals(new LegacyImport.Progress(LegacyImport.Stage.IMPORTING,0,2),events.get(4));
+        assertEquals(new LegacyImport.Progress(LegacyImport.Stage.IMPORTING,1,2),events.get(5));
+        assertEquals(new LegacyImport.Progress(LegacyImport.Stage.COMMITTING,2,2),events.getLast());
+    }
     @Test void roundTrip() throws Exception {
         add(2,8,"Finished");
         var plan = run("patient=7",null);

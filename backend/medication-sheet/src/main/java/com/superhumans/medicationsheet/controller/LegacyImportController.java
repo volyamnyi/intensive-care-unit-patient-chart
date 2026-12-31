@@ -1,6 +1,7 @@
 package com.superhumans.medicationsheet.controller;
 
 import com.superhumans.audit.AuditRequestContext;
+import com.superhumans.medicationsheet.legacy.LegacyImport.Progress;
 import com.superhumans.medicationsheet.legacy.Projection;
 import com.superhumans.medicationsheet.service.LegacyImportService;
 import com.superhumans.util.AuthUsers;
@@ -32,14 +33,17 @@ public class LegacyImportController {
     // Keep only aggregate reports, never sheets, sessions or credentials.
     private static final class Job {
         final long owner;
+        volatile Progress progress;
         volatile ResponseEntity<?> result;
         Job(long owner) { this.owner = owner; }
     }
 
     private final Map<UUID,Job> jobs = new LinkedHashMap<>();
 
-    private ResponseEntity<?> accepted(UUID id) {
-        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(Map.of("jobId",id));
+    private ResponseEntity<?> accepted(UUID id, Job job) {
+        Progress snapshot = job.progress;
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(
+                snapshot == null ? Map.of("jobId",id) : Map.of("jobId",id,"progress",snapshot));
     }
 
     @GetMapping("/jobs/{id}")
@@ -51,10 +55,10 @@ public class LegacyImportController {
         if (job == null || owner == null || job.owner != owner.longValue()) {
             return error(404,"Статус операції недоступний. Перевірте журнал імпорту.");
         }
-        return job.result == null ? accepted(id) : job.result;
+        return job.result == null ? accepted(id,job) : job.result;
     }
 
-    private ResponseEntity<?> start(long user, Authentication auth, Supplier<?> action) {
+    private ResponseEntity<?> start(long user, Authentication auth, Request request) {
         UUID id = UUID.randomUUID();
         Job job = new Job(user);
         synchronized (jobs) {
@@ -71,7 +75,8 @@ public class LegacyImportController {
             Thread.ofVirtual().name("legacy-import-" + id).start(() -> {
                 try (var ignored = AuditRequestContext.install(audit)) {
                     SecurityContextHolder.setContext(security);
-                    job.result = respond(action);
+                    job.result = respond(() -> imports.execute(request.scope(),request.token(),user,
+                            snapshot -> job.progress = snapshot));
                 } finally {
                     SecurityContextHolder.clearContext();
                     if (job.result == null) job.result = error(503,"Операцію перервано. Перевірте журнал імпорту.");
@@ -81,7 +86,7 @@ public class LegacyImportController {
             synchronized (jobs) { jobs.remove(id); }
             return error(503,"Не вдалося запустити фонову операцію.");
         }
-        return accepted(id);
+        return accepted(id,job);
     }
 
     @PostMapping("/preview")
@@ -113,8 +118,8 @@ public class LegacyImportController {
         if (apply ? request.token() == null || !request.token().matches("[0-9a-f]{64}") : request.token() != null) {
             return error(400, "Спочатку виконайте попередній перегляд.");
         }
-        Supplier<?> action = () -> imports.execute(scope, request.token(), user);
-        return Boolean.TRUE.equals(request.background()) ? start(user, auth, action) : respond(action);
+        if (Boolean.TRUE.equals(request.background())) return start(user,auth,request);
+        return respond(() -> imports.execute(scope,request.token(),user));
     }
 
     private ResponseEntity<?> respond(Supplier<?> action) {

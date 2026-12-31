@@ -17,6 +17,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 @Service
 public class LegacyImportService {
@@ -33,8 +34,12 @@ public class LegacyImportService {
 
     public record Report(int sheets, int skipped, Map<String,Integer> rows, String token) {}
     public Report execute(String scope, String token, long actor) {
+        return execute(scope,token,actor,ignored -> {});
+    }
+
+    public Report execute(String scope, String token, long actor, Consumer<LegacyImport.Progress> progress) {
         return isolated(c -> {
-            var plan = LegacyImport.run(c, scope, token, actor, audit(c));
+            var plan = LegacyImport.run(c, scope, token, actor, audit(c), progress);
             return new Report(plan.pending().size(), plan.skipped(), plan.rows(),
                     token == null && !plan.pending().isEmpty() ? plan.token() : null);
         });

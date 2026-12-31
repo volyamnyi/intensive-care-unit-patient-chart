@@ -10,6 +10,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.superhumans.medicationsheet.legacy.LegacyImport;
 import java.util.List;
 import java.util.Map;
 
@@ -90,7 +91,12 @@ class LegacyImportControllerTest {
         var auth = login("ADMINISTRATOR");
         var release = new java.util.concurrent.CountDownLatch(1);
         var expected = new LegacyImportService.Report(2,0,Map.of(),null);
-        when(service.execute("all",TOKEN,42L)).thenAnswer(call -> {
+        var published = new java.util.concurrent.CountDownLatch(1);
+        var snapshot = new LegacyImport.Progress(LegacyImport.Stage.IMPORTING,1,2);
+        when(service.execute(eq("all"),eq(TOKEN),eq(42L),any())).thenAnswer(call -> {
+            java.util.function.Consumer<LegacyImport.Progress> progress = call.getArgument(3);
+            progress.accept(snapshot);
+            published.countDown();
             assertSame(auth, SecurityContextHolder.getContext().getAuthentication());
             assertTrue(release.await(5,java.util.concurrent.TimeUnit.SECONDS));
             return expected;
@@ -100,14 +106,17 @@ class LegacyImportControllerTest {
         assertEquals(202,started.getStatusCode().value());
         var id = (java.util.UUID)((Map<?,?>)started.getBody()).get("jobId");
         try {
-            assertEquals(202,api.status(id,auth).getStatusCode().value());
+            assertTrue(published.await(3,java.util.concurrent.TimeUnit.SECONDS));
+            var status = api.status(id,auth);
+            assertEquals(202,status.getStatusCode().value());
+            assertEquals(snapshot,((Map<?,?>)status.getBody()).get("progress"));
             assertEquals(409,api.apply(request,auth).getStatusCode().value());
             var other = new UsernamePasswordAuthenticationToken("other",43L,auth.getAuthorities());
             assertEquals(404,api.status(id,other).getStatusCode().value());
         } finally { release.countDown(); }
         for (int i=0; i<200 && api.status(id,auth).getStatusCode().value()==202; i++) Thread.sleep(10);
         assertEquals(expected,api.status(id,auth).getBody());
-        verify(service).execute("all",TOKEN,42L);
+        verify(service).execute(eq("all"),eq(TOKEN),eq(42L),any());
         login("AUDITOR");
         assertThrows(AccessDeniedException.class, () -> api.status(id,auth));
     }

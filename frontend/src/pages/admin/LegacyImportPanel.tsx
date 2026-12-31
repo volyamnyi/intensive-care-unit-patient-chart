@@ -11,7 +11,8 @@ const options = { sheet: 'Один листок', patient: 'За пацієнт�
 type Mode = keyof typeof options;
 type Report = { sheets: number; skipped: number; rows: Record<string, number>; token: string | null };
 const activeApply = 'legacy-import-active-job';
-type Job = { jobId: string };
+type Progress = { stage: 'SCANNING' | 'IMPORTING' | 'COMMITTING'; processed: number; total: number };
+type Job = { jobId: string; progress?: Progress };
 type Run = { time: string; actor: string; sheets: number };
 const rowNames = {
   prescription_items: 'Призначення', prescription_item_days: 'Дні призначень',
@@ -20,6 +21,28 @@ const rowNames = {
 };
 const panel = 'rounded-xl border bg-card p-4 shadow-panel sm:p-5';
 const date = new Intl.DateTimeFormat('uk-UA', { dateStyle: 'short', timeStyle: 'medium' });
+
+function ProgressMeter({ progress, complete = false }: { progress: Progress; complete?: boolean }) {
+  const { stage, processed, total } = progress;
+  const scanning = stage === 'SCANNING';
+  const label = scanning ? 'Звірено листків' : complete ? 'Імпортовано листків' : 'Оброблено листків';
+  const percent = complete ? 100 : Math.min(scanning ? 100 : 99, Math.floor(100 * processed / total));
+  return <div className="my-4 space-y-2 tabular-nums">
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <span>{label} <strong>{processed} із {total}</strong></span>
+      <strong className="text-xl">{percent}%</strong>
+    </div>
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={percent} aria-valuetext={processed + ' із ' + total + ', ' + percent + '%'}
+      className="h-2.5 overflow-hidden rounded-full bg-muted">
+      <div className={'h-full rounded-full motion-safe:transition-[width] ' + (complete ? 'bg-emerald-600' : 'bg-primary')}
+        style={{ width: percent + '%' }} />
+    </div>
+    {!complete && !scanning && <p className="text-xs text-muted-foreground">
+      {stage === 'COMMITTING' ? 'Зберігаємо зміни в базі даних…' : 'Остаточну кількість імпортованих листків буде підтверджено після збереження.'}
+    </p>}
+  </div>;
+}
 
 function ImportHistory({ revision }: { revision: number }) {
   const [runs, setRuns] = useState<Run[] | null>(null);
@@ -58,6 +81,7 @@ export default function LegacyImportPanel() {
   const [id, setId] = useState('');
   const [jobId, setJobId] = useState(() => sessionStorage.getItem(activeApply));
   const [busy, setBusy] = useState<'preview' | 'apply' | null>(jobId ? 'apply' : null);
+  const [progress, setProgress] = useState<Progress>();
   const [resumed, setResumed] = useState(!!jobId);
   const [disconnected, setDisconnected] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
@@ -79,7 +103,8 @@ export default function LegacyImportPanel() {
         if (stopped) return;
         setDisconnected(false);
         if ('jobId' in data) {
-          timer = setTimeout(check, 4000);
+          if (data.progress) setProgress(data.progress);
+          timer = setTimeout(check, 2000);
           return;
         }
         setReport(data);
@@ -106,6 +131,7 @@ export default function LegacyImportPanel() {
   }, [jobId, busy]);
 
   function reset() {
+    setProgress(undefined);
     setResumed(false);
     setDisconnected(false);
     setReport(null);
@@ -117,11 +143,13 @@ export default function LegacyImportPanel() {
     if (busy || !valid || (action === 'apply' && !report?.token)) return;
     setBusy(action);
     reset();
+    if (action === 'apply' && report) setProgress({ stage: 'IMPORTING', processed: 0, total: report.sheets });
     try {
       const body = action === 'apply' ? { scope, token: report?.token } : { scope };
       const { data } = await client.post<Report | Job>(endpoint + '/' + action, { ...body, background: true });
       if ('jobId' in data) {
         if (action === 'apply') sessionStorage.setItem(activeApply, data.jobId);
+        if (data.progress) setProgress(data.progress);
         setJobId(data.jobId);
         return;
       }
@@ -165,12 +193,19 @@ export default function LegacyImportPanel() {
         </fieldset>
       </form>
       <section className={panel + ' flex flex-col'} aria-live="polite">
-        <h3 className="font-rubik text-base font-medium">{done ? 'Результат імпорту' : 'Попередній перегляд'}</h3>
-        {busy ? <p className="m-auto flex items-center gap-2 py-6"><Loader2 className="size-5 animate-spin" />{disconnected ? 'Зв’язок перервано. Відновлюємо перевірку статусу…' : busy === 'apply' ? 'Імпорт триває у фоновому режимі…' : 'Звіряємо дані…'}</p>
+        <h3 className="font-rubik text-base font-medium">{done ? 'Результат імпорту' : busy === 'apply' ? 'Прогрес імпорту' : 'Попередній перегляд'}</h3>
+        {busy ? <div className="my-auto py-6">
+          <p className="flex items-center gap-2"><Loader2 className="size-5 animate-spin" />
+            {disconnected ? 'Зв’язок перервано. Відновлюємо перевірку статусу…'
+              : busy === 'apply' && progress?.stage !== 'SCANNING' ? 'Імпорт триває у фоновому режимі…' : 'Звіряємо дані…'}
+          </p>
+          {progress && progress.total > 0 && <ProgressMeter progress={progress} />}
+        </div>
           : error ? <p role="alert" className="mt-4 rounded-lg bg-destructive/10 p-3 text-destructive">{error}</p>
           : !report ? <div className="m-auto max-w-xs py-6 text-center text-muted-foreground"><ClipboardList className="mx-auto mb-3 size-7" />Виберіть листки й виконайте перегляд, щоб побачити обсяг перенесення.</div>
           : <>
             <p className="mt-3 flex items-center gap-2 font-medium">{done && <CheckCircle2 className="size-4 text-emerald-600" />}{resumed ? 'Раніше запущений імпорт' : selection}</p>
+            {done && report.sheets > 0 && <ProgressMeter complete progress={{ stage: 'COMMITTING', processed: report.sheets, total: report.sheets }} />}
             <div className="my-3 grid grid-cols-2 divide-x rounded-lg bg-muted/60 py-3">
               <div className="px-4">{done ? 'Перенесено' : 'До імпорту'}<strong className="block text-2xl">{report.sheets}</strong></div>
               <div className="px-4">Пропущено<strong className="block text-2xl">{report.skipped}</strong></div>

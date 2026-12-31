@@ -55,17 +55,32 @@ describe('LegacyImportPanel', () => {
   it('resumes the status of a running import after a reload without another POST', async () => {
     sessionStorage.setItem('legacy-import-active-job', 'running');
     vi.mocked(client.get).mockResolvedValueOnce({ data: [] })
-      .mockResolvedValueOnce({ data: { jobId: 'running' } });
+       .mockResolvedValueOnce({ data: { jobId: 'running', progress: { stage: 'IMPORTING', processed: 1, total: 4 } } });
     const view = render(<LegacyImportPanel />);
     expect(await screen.findByText(/Імпорт триває/)).toBeInTheDocument();
     expect(preview()).toBeDisabled();
+    expect(await screen.findByText('1 із 4')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
     view.unmount();
     vi.mocked(client.get).mockResolvedValueOnce({ data: [] })
       .mockResolvedValueOnce({ data: { ...plan, token: null } });
     render(<LegacyImportPanel />);
     expect(await screen.findByText('Результат імпорту')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     expect(sessionStorage.getItem('legacy-import-active-job')).toBeNull();
     expect(client.post).not.toHaveBeenCalled();
+  });
+
+  it('reserves 100% for a successful commit', async () => {
+    sessionStorage.setItem('legacy-import-active-job', 'saving');
+    vi.mocked(client.get).mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({
+      data: { jobId: 'saving', progress: { stage: 'COMMITTING', processed: 8, total: 8 } },
+    });
+    render(<LegacyImportPanel />);
+    expect(await screen.findByText('8 із 8')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '99');
+    expect(screen.getByText(/Зберігаємо зміни/)).toBeInTheDocument();
+    sessionStorage.removeItem('legacy-import-active-job');
   });
 
   it('discards the token after edits and does not offer to import duplicates', async () => {

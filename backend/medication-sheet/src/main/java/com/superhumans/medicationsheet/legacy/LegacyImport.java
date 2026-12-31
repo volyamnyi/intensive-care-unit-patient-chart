@@ -6,6 +6,7 @@ import java.security.MessageDigest;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import java.util.function.Consumer;
 import static com.superhumans.medicationsheet.legacy.Projection.require;
 
 public final class LegacyImport {
@@ -40,18 +41,26 @@ public final class LegacyImport {
         return run(c, scope, token, actor, null);
     }
 
+    public enum Stage { SCANNING, IMPORTING, COMMITTING }
+    public record Progress(Stage stage, int processed, int total) {}
+
     public interface Audit {
         void previewed(int count) throws SQLException;
         void created(int patient, String id) throws SQLException;
     }
 
     public static Plan run(Connection c, String scope, String token, Long actor, Audit audit) throws Exception {
+        return run(c,scope,token,actor,audit,ignored -> {});
+    }
+
+    public static Plan run(Connection c, String scope, String token, Long actor, Audit audit,
+                           Consumer<Progress> progress) throws Exception {
         require(c.getAutoCommit(),"dedicated connection required");
         c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
         c.setAutoCommit(false);
         try {
             require("4".equals(scalar(c,"SELECT MAX(schema_version) FROM llp.schema_history")), "expected llp v4");
-            Plan plan = preview(c,scope);
+            Plan plan = preview(c,scope,progress);
             if (token == null) {
                 if (audit == null) {
                     c.rollback();
@@ -63,6 +72,9 @@ public final class LegacyImport {
             }
             require(plan.token.equals(token),"stale preview");
             String run = Projection.id();
+            int total = plan.pending.size();
+            int processed = 0;
+            progress.accept(new Progress(Stage.IMPORTING,0,total));
             for (Key key : plan.pending) {
                 var sheet = LegacySheetReader.read(c,key.patient,key.document);
                 String target = Projection.id();
@@ -91,7 +103,11 @@ public final class LegacyImport {
                     insertAndVerify(c,parts[0],parts[1],group.getValue());
                 }
                 if (audit != null) audit.created(key.patient, target);
+                // Counts are provisional until the transaction commits and the final report is returned.
+                processed++;
+                if (processed < total) progress.accept(new Progress(Stage.IMPORTING,processed,total));
             }
+            progress.accept(new Progress(Stage.COMMITTING,processed,total));
             c.commit();
             return plan;
         } catch (Exception e) {
@@ -143,7 +159,7 @@ public final class LegacyImport {
         }
     }
 
-    private static Plan preview(Connection c,String scope) throws Exception {
+    private static Plan preview(Connection c,String scope,Consumer<Progress> progress) throws Exception {
         String filter = switch(scope.split("=")[0]) {
             case "sheet" -> " WHERE MedicineListID=?";
             case "patient" -> " WHERE PatientRef=?";
@@ -168,7 +184,9 @@ public final class LegacyImport {
         var seenSaved = new HashSet<Integer>();
         var archiveAsFinished = new HashSet<Key>();
         StringBuilder fingerprint = new StringBuilder("legacy-v4/").append(c.getCatalog()).append('/').append(scope);
+        int scanned = 0;
         for (Key key : keys) {
+            progress.accept(new Progress(Stage.SCANNING,scanned++,keys.size()));
             fingerprint.append('/').append(key.patient).append('/').append(key.document);
             if (key.patient <= 0 || key.document <= 0) continue;
             LegacySheetReader.Sheet sheet;
@@ -222,6 +240,7 @@ public final class LegacyImport {
             }
             pending.add(key);
         }
+        progress.accept(new Progress(Stage.SCANNING,keys.size(),keys.size()));
         return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,archiveAsFinished,counts);
     }
 
