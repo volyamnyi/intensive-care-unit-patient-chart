@@ -1115,6 +1115,18 @@ systemctl restart ictc
 systemctl stop ictc
 ```
 
+**Перевірка модуля «Перевірка обладнання» після розгортання**
+
+Збирайте фронтенд і повний бекенд з одного коміту в Git. Для запуску готового JAR залиште `WorkingDirectory=/var/lib/ictc`. Git на сервері виконання не потрібен. Після перезапуску перевірте останнє рішення про доступність модуля.
+
+```bash
+journalctl -u ictc -b --no-pager | grep -F 'Equipment feature provenance:' | tail -1
+```
+
+Очікуйте `enabled=true` і `reason=OK_PACKAGED`. За `METADATA_OFF`, `ASSEMBLY_SHA_INVALID` чи `ASSEMBLY_SHA_MISMATCH` перевірте доступність Git при збірці та виконайте повну чисту збірку з кореня бекенду. За HTTP 409 на маршрутах обладнання перевірте збіг версій фронтенду і бекенду та оновіть сторінку.
+
+Після повторного входу перевірте завантаження списку працівників у вкладці адміністратора «Доступ до обладнання» та картку модуля для лікаря з раніше наданим правом `EQUIPMENT_CHECK`.
+
 **Health-check (systemd 240+):**
 ```bash
 # /etc/systemd/system/ictc.service.d/override.conf

@@ -23,6 +23,19 @@ class EquipmentProvenanceTest {
     }
 
     @Test
+    void packagedApplicationRequiresMatchingAssemblyAndLibraryWithoutLiveCheckout() {
+        var build = metadata(true, "refs/heads/main", SHA);
+        assertThat(EquipmentProvenance.evaluatePackage(build, SHA))
+                .isEqualTo(new EquipmentProvenance.Decision(true, build.branch(), SHA, "OK_PACKAGED"));
+        assertThat(EquipmentProvenance.evaluatePackage(build, null).enabled()).isFalse();
+        assertThat(EquipmentProvenance.evaluatePackage(build, "broken").enabled()).isFalse();
+        assertThat(EquipmentProvenance.evaluatePackage(build, "f".repeat(40)).reason())
+                .isEqualTo("ASSEMBLY_SHA_MISMATCH");
+        assertThat(EquipmentProvenance.evaluatePackage(metadata(false, "", SHA), SHA).enabled()).isFalse();
+        assertThat(EquipmentProvenance.evaluatePackage(metadata(true, "", "broken"), "broken").enabled()).isFalse();
+    }
+
+    @Test
     void matchingShaAndRootTurnTheFeatureOn() {
         var decision = EquipmentProvenance.evaluate(
                 metadata(true, "refs/heads/main", SHA),

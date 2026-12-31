@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
-/** Match the build SHA and repository root at startup. Branch names are diagnostic only. */
+/** Verify the common revision against the packaged application or the live development checkout. */
 public final class EquipmentProvenance {
 
     private static final String METADATA_RESOURCE = "/equipment-provenance.properties";
@@ -31,19 +31,50 @@ public final class EquipmentProvenance {
     public record Decision(boolean enabled, String branch, String sha, String reason) {
     }
 
-    /** Returns the process-wide decision; evaluated once from metadata + git. */
+    /** Returns the process-wide decision; evaluated once at startup. */
     public static Decision current() {
         Decision value = cached;
         if (value == null) {
             synchronized (EquipmentProvenance.class) {
                 value = cached;
                 if (value == null) {
-                    value = evaluate(readMetadata(), probeGit());
+                    Metadata metadata = readMetadata();
+                    var location = EquipmentProvenance.class.getResource("EquipmentProvenance.class");
+                    value = location != null && "jar".equals(location.getProtocol())
+                            && location.getPath().contains("!BOOT-INF/lib/")
+                            ? evaluatePackage(metadata, assemblySha())
+                            : evaluate(metadata, probeGit());
                     cached = value;
                 }
             }
         }
         return value;
+    }
+
+    // A deployed Boot JAR may run on a different host with no checkout or Git executable.
+    private static String assemblySha() {
+        try (InputStream stream = EquipmentProvenance.class.getResourceAsStream("/equipment-assembly.sha")) {
+            return stream == null ? null : new String(stream.readAllBytes(), StandardCharsets.US_ASCII).strip();
+        } catch (IOException failure) {
+            return null;
+        }
+    }
+
+    static Decision evaluatePackage(Metadata metadata, String revision) {
+        if (metadata == null || !metadata.enabled()) {
+            return off("METADATA_OFF");
+        }
+        String sha = strip(metadata.sha());
+        if (!validSha(sha)) {
+            return off("METADATA_SHA_INVALID");
+        }
+        if (!validSha(revision)) {
+            return off("ASSEMBLY_SHA_INVALID");
+        }
+        if (!sha.equalsIgnoreCase(revision)) {
+            return off("ASSEMBLY_SHA_MISMATCH");
+        }
+        return new Decision(true, metadata.branch(), sha.toLowerCase(), "OK_PACKAGED");
     }
 
     /** Test seam: evaluate an explicit metadata/git pair. */
