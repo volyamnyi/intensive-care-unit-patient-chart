@@ -111,7 +111,7 @@ export default function LegacyImportPanel() {
               aria-invalid={!!id && !valid} onChange={event => { setId(event.target.value.trim()); reset(); }} />
             {id && !valid && <p className="text-destructive">Введіть ціле число від 1 до 2147483647.</p>}
           </div>}
-          <p className="text-muted-foreground">Перегляд не змінює даних. Уже перенесені листки буде пропущено. У разі конфлікту зупиниться весь імпорт.</p>
+          <p className="text-muted-foreground">Перегляд не змінює даних. Уже перенесені листки буде пропущено. Чинний відкритий листок Supercare залишиться без змін. Якщо його немає, відкритим залишиться найновіший серед відкритих листків вибірки за датою створення. Решта відкритих листків імпортуються як закриті.</p>
           <Button type="submit" disabled={!valid || !!busy} variant="outline">
             {busy === 'preview' ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}Попередній перегляд
           </Button>
@@ -131,6 +131,9 @@ export default function LegacyImportPanel() {
             {!report.sheets ? <p>Усі вибрані листки вже перенесено.</p> : <dl className="space-y-1">
               {Object.entries(rowNames).map(([key, name]) => <div key={key} className="flex justify-between"><dt>{name}</dt><dd>{report.rows[key] ?? 0}</dd></div>)}
             </dl>}
+            {!!report.rows.archived_open_sheets && <p className="mt-3 rounded-lg bg-amber-500/10 p-3">
+              Відкритих листків {done ? "перенесено" : "буде перенесено"} як закриті — {report.rows.archived_open_sheets}. Початкові статуси збережуться в архіві.
+            </p>}
             {!!report.rows.pending_routes && <p className="mt-3 rounded-lg bg-amber-500/10 p-3">
               Потребують уточнення способу введення — {report.rows.pending_routes}. Виконання цих призначень заблоковано до підтвердження лікарем.
             </p>}
@@ -142,7 +145,7 @@ export default function LegacyImportPanel() {
     <Dialog open={confirm} onOpenChange={setConfirm}>
       <DialogContent>
         <DialogHeader><DialogTitle>Підтвердити імпорт?</DialogTitle>
-          <DialogDescription>{selection}. Кількість нових листків — {report?.sheets}. Переконайтеся, що редагування зупинено. Старі дані залишаться без змін. Позначки затвердження збережуться в архіві без створення підписів у Supercare.</DialogDescription>
+          <DialogDescription>{selection}. Кількість нових листків — {report?.sheets}. {!!report?.rows.archived_open_sheets && <>З них відкритих листків буде перенесено як закриті — {report.rows.archived_open_sheets}. </>}Переконайтеся, що редагування зупинено. Старі дані залишаться без змін. Позначки затвердження збережуться в архіві без створення підписів у Supercare.</DialogDescription>
         </DialogHeader>
         <DialogFooter><Button variant="outline" onClick={() => setConfirm(false)}>Скасувати</Button>
           <Button disabled={!!busy || !report?.token} onClick={() => void submit('apply')}>Підтвердити імпорт</Button></DialogFooter>

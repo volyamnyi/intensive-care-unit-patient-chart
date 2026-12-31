@@ -30,7 +30,7 @@ public final class LegacyImport {
     }
 
     public record Key(int patient, int document) {}
-    public record Plan(String token, int skipped, List<Key> pending, Map<String,Integer> rows) {}
+    public record Plan(String token, int skipped, List<Key> pending, Set<Key> archiveAsFinished, Map<String,Integer> rows) {}
 
     public static Plan run(Connection c, String scope, String token) throws Exception {
         return run(c, scope, token, null);
@@ -67,7 +67,7 @@ public final class LegacyImport {
                 var sheet = LegacySheetReader.read(c,key.patient,key.document);
                 String target = Projection.id();
                 var rows = new LinkedHashMap<String,List<Object[]>>();
-                Projection.project(sheet,key,target,(table,columns,values) ->
+                Projection.project(sheet,key,target,plan.archiveAsFinished.contains(key),(table,columns,values) ->
                         rows.computeIfAbsent(table+" "+columns, ignored -> new ArrayList<>()).add(values));
                 // The database accepts pending routes only for lists with an import ledger entry.
                 var header = rows.entrySet().iterator().next();
@@ -152,7 +152,7 @@ public final class LegacyImport {
         };
         List<Key> keys = new ArrayList<>();
         try (PreparedStatement ps = c.prepareStatement(
-                "SELECT PatientRef,MedicineListID FROM dbo.MedicineList" + filter + " ORDER BY PatientRef,MedicineListID")) {
+                "SELECT PatientRef,MedicineListID FROM dbo.MedicineList" + filter + " ORDER BY PatientRef,MedicineListCreationDate DESC,MedicineListID DESC")) {
             if (!filter.isEmpty()) ps.setInt(1,Integer.parseInt(scope.split("=")[1]));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -165,8 +165,9 @@ public final class LegacyImport {
         require(!keys.isEmpty(),"empty selection");
         var pending = new ArrayList<Key>();
         var counts = new TreeMap<String,Integer>();
-        var open = new HashSet<Integer>();
-        StringBuilder fingerprint = new StringBuilder("legacy-v1/").append(c.getCatalog()).append('/').append(scope);
+        var seenSaved = new HashSet<Integer>();
+        var archiveAsFinished = new HashSet<Key>();
+        StringBuilder fingerprint = new StringBuilder("legacy-v2/").append(c.getCatalog()).append('/').append(scope);
         for (Key key : keys) {
             var sheet = LegacySheetReader.read(c,key.patient,key.document);
             String hash = digest(archive(sheet));
@@ -181,11 +182,17 @@ public final class LegacyImport {
                 continue;
             }
             if ("Saved".equals(sheet.status())) {
-                require(open.add(key.patient) && "0".equals(scalar(c,
+                // The first Saved sheet per patient is the newest one in the selection.
+                boolean keepOpen = seenSaved.add(key.patient) && "0".equals(scalar(c,
                         "SELECT COUNT(*) FROM llp.prescription_lists WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)"
-                        + " AND (status IS NULL OR status <> 'Finished')",key.patient)), "another open sheet");
+                        + " AND (status IS NULL OR status <> 'Finished')",key.patient));
+                if (!keepOpen) {
+                    archiveAsFinished.add(key);
+                    counts.merge("archived_open_sheets",1,Integer::sum);
+                    fingerprint.append("/archive");
+                }
             }
-            Projection.project(sheet,key,Projection.id(),(table,cols,values) -> {
+            Projection.project(sheet,key,Projection.id(),archiveAsFinished.contains(key),(table,cols,values) -> {
                 counts.merge(table,1,Integer::sum);
                 if ("prescription_items".equals(table) && Projection.PENDING_ROUTE.equals(values[3])) {
                     counts.merge("pending_routes",1,Integer::sum);
@@ -194,7 +201,7 @@ public final class LegacyImport {
             });
             pending.add(key);
         }
-        return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,counts);
+        return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,archiveAsFinished,counts);
     }
 
     // Match the original CLI archive exactly, including LocalDateTime.toString().

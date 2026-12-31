@@ -74,11 +74,47 @@ class ImportTest {
         s.execute("UPDATE dbo.MedicineListItem SET Status='Finished'");
         assertThrows(Projection.Invalid.class,()->run("all",null));
     }
-    @Test void duplicateActive() throws Exception {
+    private String targetStatus(int source) throws Exception {
+        return scalar("SELECT p.status FROM llp.prescription_lists p JOIN llp_import.legacy_sheet l "
+                + "ON p.id=l.target_id WHERE l.source_id="+source);
+    }
+    @Test void newestOpenPerPatientAndAllHistory() throws Exception {
         add(2,7,"Saved");
-        assertThrows(Projection.Invalid.class,()->run("all",null));
+        add(3,7,"Saved");
+        add(4,7,"Finished");
+        add(5,8,"Saved");
+        s.execute("UPDATE dbo.MedicineList SET MedicineListCreationDate=CASE WHEN MedicineListID=3 "
+                + "THEN '2023-01-01' ELSE '2024-01-01' END");
+        var plan = run("all",null);
+        assertEquals(5,plan.pending().size());
+        assertEquals(2,plan.rows().get("archived_open_sheets"));
+        run("all",plan.token());
+        assertEquals("Finished",targetStatus(1));
+        assertEquals("Saved",targetStatus(2));
+        assertEquals("Finished",targetStatus(3));
+        assertEquals("Finished",targetStatus(4));
+        assertEquals("Saved",targetStatus(5));
+        assertEquals("5",scalar("SELECT COUNT(*) FROM llp.prescription_items"));
+        assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=1").contains("\"status\":\"Saved\""));
+        assertEquals(5,run("all",null).skipped());
+    }
+    @Test void existingOpenSurvivesPatientAndSheetImport() throws Exception {
+        add(2,7,"Saved");
+        add(3,7,"Saved");
+        var stale = run("sheet=2",null);
         run("sheet=1",run("sheet=1",null).token());
-        assertThrows(Projection.Invalid.class,()->run("sheet=2",null));
+        assertThrows(Projection.Invalid.class,()->run("sheet=2",stale.token()));
+        var sheet = run("sheet=2",null);
+        assertEquals(1,sheet.rows().get("archived_open_sheets"));
+        run("sheet=2",sheet.token());
+        var patient = run("patient=7",null);
+        assertEquals(2,patient.skipped());
+        assertEquals(1,patient.rows().get("archived_open_sheets"));
+        run("patient=7",patient.token());
+        assertEquals("Saved",targetStatus(1));
+        assertEquals("Finished",targetStatus(2));
+        assertEquals("Finished",targetStatus(3));
+        assertEquals("3",scalar("SELECT COUNT(*) FROM dbo.MedicineListItem WHERE Status='Saved'"));
     }
     @Test void failedAuditRollsBackImport() throws Exception {
         var token = run("all",null).token();

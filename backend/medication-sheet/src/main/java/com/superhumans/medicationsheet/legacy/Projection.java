@@ -99,11 +99,11 @@ public final class Projection {
         return v;
     }
 
-    static void project(LegacySheetReader.Sheet sheet, LegacyImport.Key key, String list, Sink sink) throws SQLException {
+    static void project(LegacySheetReader.Sheet sheet, LegacyImport.Key key, String list, boolean archiveAsFinished, Sink sink) throws SQLException {
         require(!sheet.busy(), "busy/unknown status");
         require(sheet.created() != null && (sheet.name() == null || sheet.name().length() <= 255), "header");
         sink.insert("prescription_lists","id,patient_id,document_name,status,created_at",
-                list,key.patient(),sheet.name(),sheet.status(),sheet.created().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+                list,key.patient(),sheet.name(),archiveAsFinished ? "Finished" : sheet.status(),sheet.created().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         int order = 0;
         for (JsonNode row : LegacySheetReader.parse(sheet.details())) {
             String name = text(row,"medicineName",500);

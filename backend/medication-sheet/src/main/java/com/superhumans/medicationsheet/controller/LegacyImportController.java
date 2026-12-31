@@ -61,7 +61,6 @@ public class LegacyImportController {
         } catch (Projection.Invalid e) {
             String message = switch (e.getMessage()) {
                 case "stale preview" -> "Дані змінилися. Виконайте попередній перегляд ще раз.";
-                case "another open sheet" -> "У пацієнта вже є відкритий листок або у вибірці їх кілька.";
                 case "busy/unknown status" -> "Листок редагується або має невідомий статус.";
                 case "empty selection" -> "За цим запитом листків не знайдено.";
                 case "changed legacy sheet" -> "Джерело змінилося після імпорту. Звірте листки вручну.";

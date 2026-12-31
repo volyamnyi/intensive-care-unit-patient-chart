@@ -54,6 +54,18 @@ describe('LegacyImportPanel', () => {
     expect(await screen.findByText('Усі вибрані листки вже перенесено.')).toBeInTheDocument();
   });
 
+  it('shows status changes before applying a patient import', async () => {
+    const user = userEvent.setup();
+    vi.mocked(client.post).mockReset().mockResolvedValueOnce({ data: { ...plan, rows: { archived_open_sheets: 1 } } });
+    render(<LegacyImportPanel />);
+    await user.click(screen.getByLabelText('За пацієнтом'));
+    await user.type(screen.getByLabelText(/ID пацієнта/), '7');
+    await user.click(preview());
+    expect(await screen.findByText(/Відкритих листків буде перенесено як закриті — 1/)).toBeInTheDocument();
+    await user.click(apply());
+    expect(await screen.findByText(/З них відкритих листків буде перенесено як закриті — 1/)).toBeInTheDocument();
+  });
+
   it('reports pending routes without blocking confirmation', async () => {
     const user = userEvent.setup();
     vi.mocked(client.post).mockReset().mockResolvedValueOnce({ data: { ...plan, rows: { pending_routes: 2 } } });
