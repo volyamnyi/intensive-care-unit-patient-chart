@@ -162,6 +162,22 @@ class ImportTest {
         assertEquals(2,LegacyImport.archivePage(c,null,1).sheets().size());
     }
 
+    @Test void reimportCannotReplaceOrCloseAReopenedSheet() throws Exception {
+        run("all",run("all",null).token());
+        var archived = LegacyImport.archivePage(c,7L,0).sheets().getFirst();
+        assertEquals(0,archived.version());
+        s.execute("UPDATE llp.prescription_lists SET status='Saved',version=version+1,updated_by=42");
+        s.execute("UPDATE dbo.MedicineList SET DocumentName='changed'");
+        assertTrue(LegacyImport.archivePage(c,7L,0).sheets().isEmpty());
+        assertTrue(LegacyImport.importedIds(c,7).contains(archived.id()));
+        var plan = run("all",null);
+        assertEquals(1,plan.rows().get("protected_sheets"));
+        assertTrue(plan.pending().isEmpty());
+        assertEquals("Saved",targetStatus(1));
+        s.execute("UPDATE llp.prescription_lists SET status='Finished',version=version+1");
+        assertEquals(2,LegacyImport.archivePage(c,7L,0).sheets().getFirst().version());
+    }
+
     @Test void allImportsAreClosedAndArchiveIsPatientScoped() throws Exception {
         add(2,7,"Saved");
         add(3,7,"Saved");

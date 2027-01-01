@@ -77,6 +77,15 @@ public class PrescriptionController {
         return ResponseEntity.noContent().build();
     }
 
+    public record ReopenImport(Long patientId, Integer version) {}
+
+    @PostMapping("/archive/{id}/reopen")
+    @PreAuthorize("hasAnyRole('DOCTOR','HEAD_OF_DEPARTMENT') and @permissionService.has('PRESCRIPTION_LIST_CREATE') and @permissionService.has('MODULE_MEDICATION_ACCESS') and @permissionService.has('PATIENT_VIEW')")
+    public ResponseEntity<Void> reopenImport(@PathVariable UUID id, @RequestBody ReopenImport request) {
+        listService.reopenImport(id, request.patientId(), request.version(), com.superhumans.util.AuthUsers.currentIdOrSystem());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/archive")
     @PreAuthorize("@permissionService.has('PATIENT_VIEW') and @permissionService.has('MODULE_MEDICATION_ACCESS')")
     public ArchivePage archive(@RequestParam(required = false) String patientId,
@@ -96,7 +105,7 @@ public class PrescriptionController {
 
     @GetMapping
     @PreAuthorize("@permissionService.has('PATIENT_VIEW')")
-    @Operation(summary = "Get prescriptions by patient ID", description = "Retrieves native prescription lists for a patient, excluding the import archive")
+    @Operation(summary = "Get prescriptions by patient ID", description = "Retrieves working prescription lists for a patient, including manually reopened imports")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successfully retrieved prescription lists"),
             @ApiResponse(responseCode = "401", description = "Unauthorized")
@@ -106,8 +115,12 @@ public class PrescriptionController {
         var lists = listService.getByPatient(patientId);
         if (lists.isEmpty()) return List.of();
         var imported = legacyImports.importedIds(patientId);
-        return lists.stream().filter(list -> !imported.contains(list.getId()))
-                .map(prescriptionListMapper::toResponse).toList();
+        return lists.stream().filter(list -> !imported.contains(list.getId()) || "Saved".equals(list.getStatus()))
+                .map(list -> {
+                    var response = prescriptionListMapper.toResponse(list);
+                    response.setImported(imported.contains(list.getId()));
+                    return response;
+                }).toList();
     }
 
     @GetMapping("/{id}")

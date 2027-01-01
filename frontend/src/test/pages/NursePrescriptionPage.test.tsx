@@ -84,6 +84,19 @@ describe('NursePrescriptionPage', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('/prescriptions/archive?patientId=1003');
   });
 
+  it('labels the reopened import next to native sheets', async () => {
+    mockGetByPatient.mockResolvedValue({ data: [
+      { ...makeList('imp', 1003), status: 'Saved', imported: true, documentName: 'З архіву' },
+      makeList('native', 1003, 'Finished'),
+    ] });
+    renderPage();
+    const row = (await screen.findByText('Сидоренко Олег')).closest('tr')!;
+    await userEvent.click(within(row).getByRole('button', { name: /Відкрити/ }));
+    expect(await screen.findByText('З архіву')).toBeInTheDocument();
+    expect(screen.getByText('Листок')).toBeInTheDocument();
+    expect(screen.getByText('(Імпортований)')).toBeInTheDocument();
+  });
+
   it('fetches the medication roster once via searchByModule', async () => {
     renderPage();
 

@@ -27,6 +27,13 @@ public interface PrescriptionListRepository extends JpaRepository<PrescriptionLi
             """)
     List<AntibioticReport.Plan> reportPlans(Long patientId, UUID hospitalizationId, UUID listId);
 
+    // Bind the UUID as text so SQL Server uses the uniqueidentifier index on the ledger.
+    @Query(value = """
+            SELECT COUNT_BIG(*) FROM llp_import.legacy_sheet
+            WHERE patient_id=:patientId AND target_id=CONVERT(uniqueidentifier,:target)
+            """, nativeQuery = true)
+    long importRevisions(Long patientId, String target);
+
     // Newest-first with id tiebreaker (#411 items 4-5).
     List<PrescriptionList> findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(Long patientId);
 

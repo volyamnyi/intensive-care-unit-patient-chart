@@ -125,7 +125,7 @@ export default function PatientPoolSection({ onOpenDrawer, storageKey }: Patient
           async (patient, signal) => {
             try {
               const lr = await prescriptionApi.getByPatient(patient.id, signal);
-              return [patient.id, lr.data.filter(list => !list.imported)] as const;
+              return [patient.id, lr.data.filter(list => !list.imported || list.status === 'Saved')] as const;
             } catch (err) {
               if (signal?.aborted) {
                 throw err;

@@ -158,6 +158,38 @@ class PrescriptionListServiceTest {
                 .doesNotContain("isEditing", "getEditingUserId", "setEditingUserId");
     }
 
+    @Test
+    void reopenUsesExistingImportedListAndPatientLock() {
+        testList.setStatus("Finished");
+        when(listRepository.findById(listId)).thenReturn(Optional.of(testList));
+        when(listRepository.importRevisions(1001L,listId.toString())).thenReturn(2L);
+        service.reopenImport(listId,1001L,0,8L);
+        verify(patientListLock).lock(1001L);
+        verify(listRepository).saveAndFlush(testList);
+        assertThat(testList.getStatus()).isEqualTo("Saved");
+        assertThat(testList.getUpdatedBy()).isEqualTo(8L);
+        verify(auditEmitter).emit(eq("medication"),any());
+    }
+
+    @Test
+    void reopenRejectsWrongPatientNativeAndStaleVersion() {
+        testList.setStatus("Finished");
+        when(listRepository.findById(listId)).thenReturn(Optional.of(testList));
+        assertThatThrownBy(() -> service.reopenImport(listId,1002L,0,8L)).isInstanceOf(DocumentLockedException.class);
+        assertThatThrownBy(() -> service.reopenImport(listId,1001L,0,8L)).isInstanceOf(DocumentLockedException.class);
+        when(listRepository.importRevisions(1001L,listId.toString())).thenReturn(1L);
+        assertThatThrownBy(() -> service.reopenImport(listId,1001L,1,8L)).isInstanceOf(DocumentLockedException.class);
+        assertThat(testList.isFinished()).isTrue();
+        verifyNoInteractions(auditEmitter);
+    }
+
+    @Test
+    void reopenCannotReplaceAnActiveList() {
+        when(listRepository.findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(1001L)).thenReturn(List.of(testList));
+        assertThatThrownBy(() -> service.reopenImport(listId,1001L,0,8L)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(auditEmitter);
+    }
+
     // --- close ---
 
     @Test

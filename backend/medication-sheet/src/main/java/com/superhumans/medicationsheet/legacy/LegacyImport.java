@@ -34,7 +34,7 @@ public final class LegacyImport {
     }
 
     public record ArchivedSheet(UUID id, long patientId, String documentName, LocalDateTime createdAt,
-                                boolean hasVitals) {}
+                                boolean hasVitals, int version) {}
     public record ArchivePage(List<ArchivedSheet> sheets, boolean hasMore) {}
 
     public static ArchivePage archivePage(Connection c, Long patient, int page) throws SQLException {
@@ -43,7 +43,7 @@ public final class LegacyImport {
         String query = """
                 SELECT p.id, p.patient_id, p.document_name, p.created_at,
                     CASE WHEN EXISTS (SELECT 1 FROM llp.vital_sign_lists v
-                        WHERE v.prescription_list_id=p.id AND v.is_deleted=0) THEN 1 ELSE 0 END
+                        WHERE v.prescription_list_id=p.id AND v.is_deleted=0) THEN 1 ELSE 0 END, p.version
                 FROM llp.prescription_lists p
                 WHERE p.status='Finished' AND p.is_deleted=0
                   AND EXISTS (SELECT 1 FROM llp_import.legacy_sheet m
@@ -59,7 +59,7 @@ public final class LegacyImport {
                 while (rs.next()) {
                     if (sheets.size() == size) return new ArchivePage(sheets,true);
                     sheets.add(new ArchivedSheet(UUID.fromString(rs.getString(1)),rs.getLong(2),
-                            rs.getString(3),rs.getObject(4,LocalDateTime.class),rs.getBoolean(5)));
+                            rs.getString(3),rs.getObject(4,LocalDateTime.class),rs.getBoolean(5),rs.getInt(6)));
                 }
             }
         }
@@ -278,7 +278,8 @@ public final class LegacyImport {
                             continue;
                         }
                         if (hash.equals(rs.getString(2))) continue;
-                        if (rs.getObject(4)==null || rs.getBoolean(5) || rs.getObject(6)!=null) {
+                        if (rs.getObject(4)==null || rs.getBoolean(5) || rs.getObject(6)!=null
+                                || !"Finished".equals(rs.getString(8))) {
                             counts.merge("protected_sheets",1,Integer::sum);
                             continue;
                         }

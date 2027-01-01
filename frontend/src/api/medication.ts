@@ -10,11 +10,13 @@ import type {
 } from '../types/medication';
 
 export interface ArchivePage {
-  sheets: { id: string; patientId: number; documentName: string; createdAt: string; hasVitals: boolean }[];
+  sheets: { id: string; patientId: number; documentName: string; createdAt: string; hasVitals: boolean; version: number }[];
   hasMore: boolean;
 }
 
 export const prescriptionApi = {
+  reopenImport: ({ id, patientId, version }: ArchivePage['sheets'][number]) =>
+    client.post<void>(`/prescriptions/archive/${id}/reopen`, { patientId, version }),
   archive: (patientId: number | undefined, page: number, signal?: AbortSignal) =>
     client.get<ArchivePage>('/prescriptions/archive', { params: { patientId, page }, signal }),
   antibiotics: (listId: string, signal?: AbortSignal) =>

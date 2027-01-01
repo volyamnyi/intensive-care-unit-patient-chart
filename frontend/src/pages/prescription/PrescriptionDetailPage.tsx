@@ -28,7 +28,7 @@ export default function PrescriptionDetailPage() {
   return <PrescriptionDetail key={`${id}:${user?.id}:${user?.role}`} id={id} />
 }
 
-export function PrescriptionDetail({ id, archivePatientId }: { id?: string; archivePatientId?: number }) {
+export function PrescriptionDetail({ id, archivePatientId, archiveAction }: { id?: string; archivePatientId?: number; archiveAction?: React.ReactNode }) {
   const archive = archivePatientId !== undefined
   useEffect(() => { document.title = 'Призначення — Деталі' }, [])
   const { user, hasPermission } = useAuth()
@@ -301,6 +301,7 @@ export function PrescriptionDetail({ id, archivePatientId }: { id?: string; arch
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {archive && archiveAction}
           <Button variant="outline" size="sm" onClick={() => handlePdf('download')} disabled={pdfBusy}>
             <Download />
             Завантажити PDF

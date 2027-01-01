@@ -144,6 +144,23 @@ class PrescriptionControllerTest {
         SecurityContextHolder.clearContext();
     }
 
+    @Test void reopenImportRequiresPhysicianAndListPermission() throws Exception {
+        for (String role : List.of("NURSE","ADMINISTRATOR","DOCTOR","HEAD_OF_DEPARTMENT")) {
+            SecurityContextHolder.getContext().setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                            "test",8L,List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_"+role))));
+            boolean physician = role.equals("DOCTOR") || role.equals("HEAD_OF_DEPARTMENT");
+            mockMvc.perform(post("/api/prescriptions/archive/{id}/reopen",listId)
+                    .contentType("application/json").content("{\"patientId\":1001,\"version\":3}"))
+                    .andExpect(physician ? status().isNoContent() : status().isForbidden());
+        }
+        when(permissionService.has("PRESCRIPTION_LIST_CREATE")).thenReturn(false);
+        mockMvc.perform(post("/api/prescriptions/archive/{id}/reopen",listId)
+                .contentType("application/json").content("{\"patientId\":1001,\"version\":3}"))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verify(listService,org.mockito.Mockito.times(2)).reopenImport(listId,1001L,3,8L);
+    }
+
     @Test void onlyPrescribersCanConfirmRoute() throws Exception {
         for (String role : List.of("NURSE","ADMINISTRATOR","DOCTOR","HEAD_OF_DEPARTMENT")) {
             SecurityContextHolder.getContext().setAuthentication(
@@ -154,6 +171,17 @@ class PrescriptionControllerTest {
                     .contentType("application/json").content("{\"medicineMethod\":\"Підшкірний\"}"))
                     .andExpect(physician ? status().isNoContent() : status().isForbidden());
         }
+    }
+
+    @Test
+    void getByPatientIncludesReopenedImportWithLabel() throws Exception {
+        when(legacyImports.importedIds(1001L)).thenReturn(java.util.Set.of(listId));
+        when(listService.getByPatient(1001L)).thenReturn(List.of(testList));
+        mockMvc.perform(get("/api/prescriptions").param("patientId", TEST_PATIENT_ID)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].imported").value(true))
+                .andExpect(jsonPath("$[0].status").value("Saved"));
     }
 
     @Test

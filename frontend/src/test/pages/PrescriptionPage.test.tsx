@@ -154,7 +154,8 @@ describe('PrescriptionPage', () => {
 
   it('keeps imports out of the working drawer and links to the patient archive', async () => {
     mockGetByPatient.mockResolvedValue({ data: [
-      { ...makeList('old'), imported: true, documentName: 'Зі старої системи' },
+      { ...makeList('old'), imported: true, status: 'Finished', documentName: 'Зі старої системи' },
+      { ...makeList('reopened'), imported: true, status: 'Saved', documentName: 'Повернуто з архіву' },
       { ...makeList('here'), imported: false, status: 'Finished', documentName: 'Створено тут' },
     ] });
     renderPage();
@@ -162,6 +163,8 @@ describe('PrescriptionPage', () => {
     await userEvent.click(within(row).getByRole('button', { name: /Відкрити/ }));
     expect(await screen.findByText('Створено тут')).toBeInTheDocument();
     expect(screen.queryByText('Зі старої системи')).not.toBeInTheDocument();
+    expect(screen.getByText('Повернуто з архіву')).toBeInTheDocument();
+    expect(screen.getByText('(Імпортований)')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Архів листків пацієнта' }));
     expect(mockNavigate).toHaveBeenCalledWith('/prescriptions/archive?patientId=1001');
   });

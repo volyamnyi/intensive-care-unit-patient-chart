@@ -95,8 +95,11 @@ public class PrescriptionListService {
 
     @Transactional("medCommandTransactionManager")
     public PrescriptionList create(Long patientId) {
-        // #569: SQL Server locks the patient index range, so a concurrent
-        // create waits and then sees the committed active list.
+        lockAndRequireNoActiveList(patientId);
+        return createNewList(patientId);
+    }
+
+    private void lockAndRequireNoActiveList(Long patientId) {
         patientListLock.lock(patientId);
         List<PrescriptionList> existing = listRepository.findByPatientIdAndDeletedFalseOrderByCreatedAtDescIdDesc(patientId);
         boolean hasOpen = existing.stream().anyMatch(list -> !list.isFinished());
@@ -104,6 +107,40 @@ public class PrescriptionListService {
             throw new BusinessException(ErrorCode.BUSINESS_RULE,
                     "Пацієнт вже має активний листок призначень");
         }
+    }
+
+    @Transactional("medCommandTransactionManager")
+    public void reopenImport(UUID id, Long patientId, Integer version, Long doctorId) {
+        if (patientId == null || patientId <= 0 || version == null || doctorId == null || doctorId <= 0) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE, "Не вдалося перевірити дані відкриття листка.");
+        }
+        lockAndRequireNoActiveList(patientId);
+        PrescriptionList list = loadById(id);
+        if (!patientId.equals(list.getPatientId()) || !list.isFinished()
+                || listRepository.importRevisions(patientId, id.toString()) == 0) {
+            throw new DocumentLockedException("Відкрити можна лише закритий імпортований листок цього пацієнта.");
+        }
+        if (!version.equals(list.getVersion())) {
+            throw new DocumentLockedException("Листок змінився. Оновіть архів і перевірте його ще раз.");
+        }
+        list.setStatus("Saved");
+        list.setUpdatedBy(doctorId);
+        listRepository.saveAndFlush(list);
+        auditEmitter.emit("medication", () -> AuditEvent.builder()
+                .actor(AuditActorResolver.fromCurrentContext())
+                .eventClass(EventClass.BUSINESS)
+                .module("medication")
+                .functionalArea("prescription-list")
+                .action("medication.list.reopen")
+                .actionType(ActionType.UPDATE)
+                .target(new AuditEvent.AuditTarget("PrescriptionList", id.toString(), patientId.toString()))
+                .outcome(AuditEvent.AuditOutcome.SUCCESS)
+                .changes(List.of(AuditChanges.statusChanged("Finished", "Saved")))
+                .source(AuditEvent.AuditSource.API)
+                .build());
+    }
+
+    private PrescriptionList createNewList(Long patientId) {
         PrescriptionList list = PrescriptionList.builder()
                 .patientId(patientId)
                 .departmentId(patientDepartment(patientId))

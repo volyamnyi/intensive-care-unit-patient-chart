@@ -85,7 +85,7 @@ export default function NursePrescriptionPage() {
         try {
           const lr = await prescriptionApi.getByPatient(p.id, controller.signal);
           setRows(prev =>
-            prev.map(r => r.patient.id === p.id ? { ...r, lists: lr.data.filter(list => !list.imported) } : r)
+            prev.map(r => r.patient.id === p.id ? { ...r, lists: lr.data.filter(list => !list.imported || list.status === 'Saved') } : r)
           );
         } catch (err) {
           if (controller.signal.aborted) {
@@ -139,10 +139,13 @@ export default function NursePrescriptionPage() {
     setClosingId(list.id);
     try {
       await prescriptionApi.close(list.id);
-      setDrawerLists(prev => prev.map(l => l.id === list.id ? { ...l, status: 'Finished' } : l));
+      const afterClose = (lists: PrescriptionList[]): PrescriptionList[] => list.imported
+        ? lists.filter(l => l.id !== list.id)
+        : lists.map(l => l.id === list.id ? { ...l, status: 'Finished' } : l);
+      setDrawerLists(afterClose);
       setRows(prev => prev.map(r => ({
         ...r,
-        lists: r.lists.map(l => l.id === list.id ? { ...l, status: 'Finished' } : l),
+        lists: afterClose(r.lists),
       })));
     } catch (err) {
       setError(getErrorMessage(err, 'Не вдалося закрити листок'));
@@ -394,6 +397,7 @@ export default function NursePrescriptionPage() {
                         <div className="flex items-center gap-1">
                           <FileText className="size-4 text-primary" />
                           <span className="text-sm font-semibold">{pl.documentName}</span>
+                          {pl.imported && <Badge variant="outline" className="text-xs">(Імпортований)</Badge>}
                         </div>
                         <div className="flex items-center gap-1">
                           <Badge

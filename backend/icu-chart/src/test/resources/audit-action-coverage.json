@@ -649,6 +649,16 @@
                         "excluded":  "No rename operation exists in the product; the catalog reserves the code."
                     },
                     {
+                        "action":  "medication.list.reopen",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.medicationsheet.controller.PrescriptionControllerTest",
+                                          "module":  "medication-sheet"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
                         "action":  "medication.list.close",
                         "tests":  [
                                       {
