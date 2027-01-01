@@ -33,6 +33,39 @@ public final class LegacyImport {
         return ids;
     }
 
+    public record ArchivedSheet(UUID id, long patientId, String documentName, LocalDateTime createdAt,
+                                boolean hasVitals) {}
+    public record ArchivePage(List<ArchivedSheet> sheets, boolean hasMore) {}
+
+    public static ArchivePage archivePage(Connection c, Long patient, int page) throws SQLException {
+        final int size = 30;
+        var sheets = new ArrayList<ArchivedSheet>();
+        String query = """
+                SELECT p.id, p.patient_id, p.document_name, p.created_at,
+                    CASE WHEN EXISTS (SELECT 1 FROM llp.vital_sign_lists v
+                        WHERE v.prescription_list_id=p.id AND v.is_deleted=0) THEN 1 ELSE 0 END
+                FROM llp.prescription_lists p
+                WHERE p.status='Finished' AND p.is_deleted=0
+                  AND EXISTS (SELECT 1 FROM llp_import.legacy_sheet m
+                              WHERE m.target_id=p.id AND m.patient_id=p.patient_id)
+                """ + (patient == null ? "" : " AND p.patient_id=? ")
+                + " ORDER BY p.created_at DESC,p.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        try (var ps = c.prepareStatement(query)) {
+            int index = 1;
+            if (patient != null) ps.setLong(index++, patient);
+            ps.setLong(index++, (long) page * size);
+            ps.setInt(index, size + 1);
+            try (var rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    if (sheets.size() == size) return new ArchivePage(sheets,true);
+                    sheets.add(new ArchivedSheet(UUID.fromString(rs.getString(1)),rs.getLong(2),
+                            rs.getString(3),rs.getObject(4,LocalDateTime.class),rs.getBoolean(5)));
+                }
+            }
+        }
+        return new ArchivePage(sheets,false);
+    }
+
     public static List<Run> history(Connection c) throws SQLException {
         var runs = new ArrayList<Run>();
         try (var ps = c.prepareStatement("""
@@ -51,7 +84,7 @@ public final class LegacyImport {
 
     public record Key(int patient, int document) {}
     public record Update(String id, int version, boolean medicines, boolean vitals, boolean rename) {}
-    public record Plan(String token, int skipped, List<Key> pending, Set<Key> archiveAsFinished, Map<Key,Update> updates, Map<String,Integer> rows) {}
+    public record Plan(String token, int skipped, List<Key> pending, Map<Key,Update> updates, Map<String,Integer> rows) {}
 
     public static Plan run(Connection c, String scope, String token) throws Exception {
         return run(c, scope, token, null);
@@ -101,7 +134,7 @@ public final class LegacyImport {
                 Update update = plan.updates.get(key);
                 String target = update == null ? Projection.id() : update.id;
                 var rows = new LinkedHashMap<String,List<Object[]>>();
-                Projection.project(sheet,key,target,plan.archiveAsFinished.contains(key),(table,columns,values) ->
+                Projection.project(sheet,key,target,(table,columns,values) ->
                         rows.computeIfAbsent(table+" "+columns, ignored -> new ArrayList<>()).add(values));
                 // The database accepts pending routes only for lists with an import ledger entry.
                 var header = rows.entrySet().iterator().next();
@@ -211,10 +244,8 @@ public final class LegacyImport {
         }
         require(!keys.isEmpty() || scope.equals("all"),"empty selection");
         var pending = new ArrayList<Key>();
-        var seenSaved = new HashSet<Integer>();
-        var archiveAsFinished = new HashSet<Key>();
         var updates = new HashMap<Key,Update>();
-        StringBuilder fingerprint = new StringBuilder("legacy-v5/").append(c.getCatalog()).append('/').append(scope);
+        StringBuilder fingerprint = new StringBuilder("legacy-v6-archive/").append(c.getCatalog()).append('/').append(scope);
         int scanned = 0;
         for (Key key : keys) {
             progress.accept(new Progress(Stage.SCANNING,scanned++,keys.size()));
@@ -263,8 +294,6 @@ public final class LegacyImport {
                         }
                         fingerprint.append("/target/").append(update.id).append('/').append(update.version);
                         updates.put(key,update);
-                        if ("Finished".equals(rs.getString(8)) && "Saved".equals(old.get("status").textValue())
-                                && "Saved".equals(sheet.status())) archiveAsFinished.add(key);
                     }
                 }
             }
@@ -278,14 +307,7 @@ public final class LegacyImport {
                 }
                 counts.merge("changed_sheets",1,Integer::sum);
             }
-            if ("Saved".equals(sheet.status()) && !archiveAsFinished.contains(key)) {
-                String sql = "SELECT COUNT(*) FROM llp.prescription_lists WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)"
-                        + " AND (status IS NULL OR status <> 'Finished')";
-                String others = update == null ? scalar(c,sql,key.patient)
-                        : scalar(c,sql+" AND id<>?",key.patient,update.id);
-                if (!"0".equals(others) || !seenSaved.add(key.patient)) archiveAsFinished.add(key);
-            }
-            var result = Projection.project(sheet,key,Projection.id(),archiveAsFinished.contains(key),(table,cols,values) -> {
+            var result = Projection.project(sheet,key,Projection.id(),(table,cols,values) -> {
                 if (update != null && !changedSection(update,table)) return;
                 counts.merge(table,1,Integer::sum);
                 if ("prescription_items".equals(table) && Projection.PENDING_ROUTE.equals(values[3])) {
@@ -294,15 +316,14 @@ public final class LegacyImport {
                 }
             });
             if (result.partial()) counts.merge("archive_details",1,Integer::sum);
-            if (result.close() && "Saved".equals(sheet.status())) archiveAsFinished.add(key);
-            if (archiveAsFinished.contains(key)) {
+            if ("Saved".equals(sheet.status())) {
                 counts.merge("archived_open_sheets",1,Integer::sum);
                 fingerprint.append("/archive");
             }
             pending.add(key);
         }
         progress.accept(new Progress(Stage.SCANNING,keys.size(),keys.size()));
-        return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,archiveAsFinished,updates,counts);
+        return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,updates,counts);
     }
 
     private static boolean changedSection(Update update,String table) {

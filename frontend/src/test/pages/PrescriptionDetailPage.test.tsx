@@ -91,7 +91,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
-import PrescriptionDetailPage from '../../pages/prescription/PrescriptionDetailPage';
+import PrescriptionDetailPage, { PrescriptionDetail } from '../../pages/prescription/PrescriptionDetailPage';
 
 function makeList() {
   return {
@@ -584,6 +584,17 @@ describe('vital sign access', () => {
     mockGetGrid.mockResolvedValueOnce({ data: [{ id: 'd1', dayDate: '2026-01-01', entries: [
       { period: 'morning', temperature: 36.6 },
     ] }] });
+  });
+
+  it('opens archived vitals without provisioning or editing for a nurse', async () => {
+    mockAuth = () => nurseAuth;
+    mockGetById.mockResolvedValueOnce({ data: { ...makeList(), status: 'Finished' } });
+    mockGetItems.mockResolvedValueOnce({ data: [makeItem()] });
+    render(<ThemeModeProvider><PrescriptionDetail id="list-1" archivePatientId={1001} /></ThemeModeProvider>);
+    expect(await screen.findByText('36.6')).toBeInTheDocument();
+    expect(mockGetGrid).toHaveBeenCalledWith('list-1', false);
+    expect(screen.getByText('Лише перегляд')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Температура,/)).not.toBeInTheDocument();
   });
 
   it.each([

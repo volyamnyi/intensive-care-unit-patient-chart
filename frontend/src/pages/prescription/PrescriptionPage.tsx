@@ -1,4 +1,4 @@
-import PrescriptionListGroups from '../../components/prescription/PrescriptionListGroups';
+import ArchiveButton from '../../components/prescription/ArchiveButton';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, ExternalLink, FileText, Plus, RotateCcw, Search } from 'lucide-react';
@@ -91,7 +91,7 @@ export default function PrescriptionPage() {
         async (p, signal) => {
           try {
             const lr = await prescriptionApi.getByPatient(p.id, signal);
-            return { patient: p, lists: lr.data, loading: false };
+            return { patient: p, lists: lr.data.filter(list => !list.imported), loading: false };
           } catch (err) {
             if (signal?.aborted) {
               throw err;
@@ -319,6 +319,7 @@ export default function PrescriptionPage() {
         <h1 className="mr-auto font-brand text-2xl font-bold text-foreground">
           Листок лікарських призначень
         </h1>
+        <ArchiveButton />
         <Button variant="outline" onClick={() => navigate('/prescriptions/antibiotics')}>
           <FileText className="size-4" /> Звіт про антибіотики
         </Button>
@@ -493,11 +494,12 @@ export default function PrescriptionPage() {
                 </Button>
               )}
 
+              {drawerPatient && <ArchiveButton patientId={drawerPatient.id} />}
               {drawerLists.length === 0 ? (
                 <div className="py-4 text-center text-muted-foreground">Немає листків призначень</div>
               ) : (
-                <PrescriptionListGroups lists={drawerLists}>
-                  {pl => (
+                <div className="flex flex-col gap-1">
+                  {drawerLists.map(pl => (
                     <div key={pl.id} className="rounded-xl border bg-card p-0">
                       <button
                         className="flex w-full flex-col gap-1 rounded-xl px-3 py-2 text-left hover:bg-muted/50"
@@ -546,8 +548,8 @@ export default function PrescriptionPage() {
                         </Button>
                       </div>
                     </div>
-                  )}
-                </PrescriptionListGroups>
+                  ))}
+                </div>
               )}
             </div>
           </div>

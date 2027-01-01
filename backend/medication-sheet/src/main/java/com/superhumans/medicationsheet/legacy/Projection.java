@@ -122,13 +122,13 @@ public final class Projection {
         return v.setScale(1);
     }
 
-    record Result(boolean partial, boolean close) {}
+    record Result(boolean partial) {}
 
     static Result project(LegacySheetReader.Sheet sheet, LegacyImport.Key key, String list,
-                          boolean archiveAsFinished, Sink sink) throws SQLException {
+                          Sink sink) throws SQLException {
         Projection p = new Projection();
         boolean unknown = sheet.busy();
-        String status = archiveAsFinished || unknown ? "Finished" : sheet.status();
+        String status = "Finished"; // The original status is retained only in the source snapshot.
         String name = p.fit(sheet.name(),255);
         if (sheet.created() == null) {
             p.partial = true;
@@ -140,9 +140,8 @@ public final class Projection {
         boolean headerPartial = p.partial || unknown;
         p.partial = false;
         p.medicines(sheet.details(),list,sink);
-        boolean close = unknown || p.partial;
         p.vitals(sheet.vitals(),list,sink);
-        return new Result(headerPartial || p.partial,close);
+        return new Result(headerPartial || p.partial);
     }
 
     private void medicines(String source, String list, Sink sink) throws SQLException {

@@ -186,7 +186,7 @@ export default function LegacyImportPanel() {
               aria-invalid={!!id && !valid} onChange={event => { setId(event.target.value.trim()); reset(); }} />
             {id && !valid && <p className="text-destructive">Введіть ціле число від 1 до 2147483647.</p>}
           </div>}
-          <p className="text-muted-foreground">Перегляд не змінює даних. Нові листки буде створено, змінені — оновлено зі збереженням ID, незмінені — пропущено. Якщо вже відкрито інший листок пацієнта, імпортований буде закритим.</p>
+          <p className="text-muted-foreground">Перегляд не змінює даних. Нові листки буде створено, змінені — оновлено зі збереженням ID, незмінені — пропущено. Усі імпортовані листки призначень і життєвих показників потраплять до архіву закритими.</p>
           <Button type="submit" disabled={!valid || !!busy} variant="outline">
             {busy === 'preview' ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}Попередній перегляд
           </Button>
@@ -229,7 +229,7 @@ export default function LegacyImportPanel() {
               Відкритих листків {done ? "перенесено" : "буде перенесено"} як закриті — {report.rows.archived_open_sheets}. Початкові статуси збережуться в архіві.
             </p>}
             {!!report.rows.pending_routes && <p className="mt-3 rounded-lg bg-amber-500/10 p-3">
-              Потребують уточнення способу введення — {report.rows.pending_routes}. Виконання цих призначень заблоковано до підтвердження лікарем.
+              Потребують уточнення способу введення — {report.rows.pending_routes}. Архівні призначення доступні лише для перегляду.
             </p>}
             {report.token && !done && <Button className="mt-4 self-start" onClick={() => setConfirm(true)}><Upload className="size-4" />Імпортувати</Button>}
           </>}

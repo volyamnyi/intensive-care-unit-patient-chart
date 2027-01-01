@@ -74,7 +74,7 @@ function PatientLists({ patient }: { patient: Patient }) {
     const request = new AbortController();
     prescriptionApi.getByPatient(patient.id, request.signal).then(({ data }) => {
       if (request.signal.aborted) return;
-      const groups = admissions(data, patient.id);
+      const groups = admissions(data.filter(list => !list.imported), patient.id);
       setOptions(groups);
       if (groups.length === 1) setId(groups[0].id);
     }).catch(() => { if (!request.signal.aborted) setFailed(true); });

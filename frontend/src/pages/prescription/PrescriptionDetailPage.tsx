@@ -28,7 +28,8 @@ export default function PrescriptionDetailPage() {
   return <PrescriptionDetail key={`${id}:${user?.id}:${user?.role}`} id={id} />
 }
 
-function PrescriptionDetail({ id }: { id?: string }) {
+export function PrescriptionDetail({ id, archivePatientId }: { id?: string; archivePatientId?: number }) {
+  const archive = archivePatientId !== undefined
   useEffect(() => { document.title = 'Призначення — Деталі' }, [])
   const { user, hasPermission } = useAuth()
   const isNurseUser = user?.role === 'NURSE'
@@ -47,7 +48,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
   const [pdfBusy, setPdfBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const isFinished = prescription?.status === 'Finished'
+  const isFinished = archive || prescription?.status === 'Finished'
 
   const loadItems = useCallback(async (listId: string) => {
     try {
@@ -66,7 +67,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
     } catch { /* non-blocking */ }
   }, [])
 
-  const mayEnterVitals = isNurseUser && hasPermission('VITALS_ENTER')
+  const mayEnterVitals = !archive && isNurseUser && hasPermission('VITALS_ENTER')
   const [vitalReadOnly, setVitalReadOnly] = useState(false)
   const canEditVitals = mayEnterVitals && !!prescription && !isFinished && !vitalReadOnly
   const [vitalError, setVitalError] = useState(false)
@@ -91,6 +92,11 @@ function PrescriptionDetail({ id }: { id?: string }) {
     setError(null)
     prescriptionApi.getById(id)
       .then((res) => {
+        if (archivePatientId !== undefined &&
+            (res.data.patientId !== archivePatientId || res.data.status !== 'Finished')) {
+          setError('Листок не відповідає вибраному архіву. Оновіть список.')
+          return
+        }
         setPrescription(res.data)
         void loadItems(res.data.id)
         void loadInteractions(res.data.id)
@@ -98,7 +104,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
       })
       .catch((err) => setError(getErrorMessage(err, 'Не вдалося завантажити листок призначень')))
       .finally(() => setLoading(false))
-  }, [id, loadItems, loadInteractions, loadVitalGrid, mayEnterVitals])
+  }, [id, archivePatientId, loadItems, loadInteractions, loadVitalGrid, mayEnterVitals])
 
   // Any mutation of the planned set changes the interaction warnings — refetch both.
   const reloadAfterMutation = useCallback(async (listId: string) => {
@@ -226,7 +232,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
 
   // Actual-time correction (#444/#446): a dedicated permission, a mandatory
   // reason and an optimistic lock on the server.
-  const canCorrectActualTime = hasPermission('PRESCRIPTION_ACTUAL_TIME_EDIT')
+  const canCorrectActualTime = !archive && hasPermission('PRESCRIPTION_ACTUAL_TIME_EDIT')
 
   const handleActualTimeUpdated = async () => {
     if (id) await reloadAfterMutation(id)
@@ -281,7 +287,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
   }
 
   if (loading && !prescription) return <Loader2 className="mx-auto mt-4 size-6 animate-spin text-primary" />
-  if (!prescription) return <Alert>Листок призначень не знайдено</Alert>
+  if (!prescription) return <Alert>{error || 'Листок призначень не знайдено'}</Alert>
 
   return (
     <div>
@@ -338,7 +344,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
 
       <InteractionAlert interactions={interactions} listId={id} />
 
-      {id && canSeeHandover && <HandoverStrip listId={id} />}
+      {!archive && id && canSeeHandover && <HandoverStrip listId={id} />}
 
       <InteractionAlertOverlay interactions={interactions} />
 
@@ -360,7 +366,7 @@ function PrescriptionDetail({ id }: { id?: string }) {
         onCancelAssignment={handleCancelAssignment}
         onAddDay={isNurseUser ? undefined : handleAddDay}
         onRemoveDay={isNurseUser ? undefined : handleRemoveDay}
-        onExecute={isNurseUser ? handleExecute : undefined}
+        onExecute={!archive && isNurseUser ? handleExecute : undefined}
         onAddItem={isNurseUser ? async () => {} : handleAddItem}
         onRemoveItem={isNurseUser ? async () => {} : handleRemoveItem}
         onSearchMedicine={(keyword, signal) => prescriptionApi.getMedicineCatalog(keyword, signal).then(r => r.data)}

@@ -9,7 +9,14 @@ import type {
   VitalSignEntry, VitalSignDay, VitalSignEntryCreateRequest, VitalGridDay,
 } from '../types/medication';
 
+export interface ArchivePage {
+  sheets: { id: string; patientId: number; documentName: string; createdAt: string; hasVitals: boolean }[];
+  hasMore: boolean;
+}
+
 export const prescriptionApi = {
+  archive: (patientId: number | undefined, page: number, signal?: AbortSignal) =>
+    client.get<ArchivePage>('/prescriptions/archive', { params: { patientId, page }, signal }),
   antibiotics: (listId: string, signal?: AbortSignal) =>
     client.get<AntibioticSnapshot>(`/prescriptions/${listId}/antibiotics`, { signal }),
   getByPatient: (patientId: number, signal?: AbortSignal) =>

@@ -94,6 +94,10 @@ public class LegacyImportService {
                 ? LegacyImport.importedIds(c,patient) : Set.of());
     }
 
+    public LegacyImport.ArchivePage archive(Long patientId, int page) {
+        return isolated(c -> LegacyImport.archivePage(c, patientId, page));
+    }
+
     public List<Run> history() {
         return isolated(LegacyImport::history);
     }

@@ -1,4 +1,4 @@
-import PrescriptionListGroups from '../../components/prescription/PrescriptionListGroups';
+import ArchiveButton from '../../components/prescription/ArchiveButton';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, X, ExternalLink, RotateCcw, Search } from 'lucide-react';
@@ -85,7 +85,7 @@ export default function NursePrescriptionPage() {
         try {
           const lr = await prescriptionApi.getByPatient(p.id, controller.signal);
           setRows(prev =>
-            prev.map(r => r.patient.id === p.id ? { ...r, lists: lr.data } : r)
+            prev.map(r => r.patient.id === p.id ? { ...r, lists: lr.data.filter(list => !list.imported) } : r)
           );
         } catch (err) {
           if (controller.signal.aborted) {
@@ -237,6 +237,7 @@ export default function NursePrescriptionPage() {
         <h1 className="mr-auto font-brand text-2xl font-bold text-foreground">
           Виконання призначень
         </h1>
+        <ArchiveButton />
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
           <Button
             variant={dept === 'surgery' ? 'default' : 'ghost'}
@@ -339,8 +340,7 @@ export default function NursePrescriptionPage() {
                   <TableCell className="person-cell">{row.patient.doctorName || '—'}</TableCell>
                   <TableCell><span className="roster-status">{getStatusText(row.patient, row.lists)}</span></TableCell>
                   <TableCell>
-                    {row.lists.length > 0 && (
-                      <Button
+                    <Button
                         size="sm"
                         className="rounded-full px-3 text-[0.8125rem] font-medium normal-case"
                         variant="outline"
@@ -348,8 +348,7 @@ export default function NursePrescriptionPage() {
                       >
                         <FileText className="mr-1 size-4" />
                         Відкрити
-                      </Button>
-                    )}
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))
@@ -381,11 +380,12 @@ export default function NursePrescriptionPage() {
                 Листки призначень ({drawerLists.length})
               </div>
 
+              {drawerPatient && <ArchiveButton patientId={drawerPatient.id} />}
               {drawerLists.length === 0 ? (
                 <div className="py-4 text-center text-muted-foreground">Немає листків призначень</div>
               ) : (
-                <PrescriptionListGroups lists={drawerLists}>
-                  {pl => (
+                <div className="flex flex-col gap-1">
+                  {drawerLists.map(pl => (
                     <div key={pl.id} className="rounded-xl border bg-card p-0">
                       <button
                         className="flex w-full flex-col gap-1 rounded-xl px-3 py-2 text-left hover:bg-muted/50"
@@ -434,8 +434,8 @@ export default function NursePrescriptionPage() {
                         </Button>
                       </div>
                     </div>
-                  )}
-                </PrescriptionListGroups>
+                  ))}
+                </div>
               )}
             </div>
           </div>

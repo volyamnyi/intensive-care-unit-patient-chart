@@ -17,6 +17,7 @@ import com.superhumans.medicationsheet.entity.PrescriptionDayPart;
 import com.superhumans.medicationsheet.entity.PrescriptionExecution;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
+import com.superhumans.medicationsheet.legacy.LegacyImport.ArchivePage;
 import com.superhumans.medicationsheet.service.LegacyImportService;
 import com.superhumans.medicationsheet.service.MedicineCategoryResolver;
 import com.superhumans.medicationsheet.service.PrescriptionExecutionService;
@@ -76,9 +77,26 @@ public class PrescriptionController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/archive")
+    @PreAuthorize("@permissionService.has('PATIENT_VIEW') and @permissionService.has('MODULE_MEDICATION_ACCESS')")
+    public ArchivePage archive(@RequestParam(required = false) String patientId,
+                               @RequestParam(defaultValue = "0") int page) {
+        if (page < 0) throw new BadRequestException("Перевірте номер сторінки.");
+        // Only an omitted filter may select the global archive. A blank ID is invalid.
+        if (patientId == null) return legacyImports.archive(null, page);
+        long id;
+        try {
+            id = Long.parseLong(patientId);
+        } catch (NumberFormatException e) {
+            throw new BadRequestException("Перевірте ID пацієнта.");
+        }
+        if (id <= 0) throw new BadRequestException("Перевірте ID пацієнта.");
+        return legacyImports.archive(id, page);
+    }
+
     @GetMapping
     @PreAuthorize("@permissionService.has('PATIENT_VIEW')")
-    @Operation(summary = "Get prescriptions by patient ID", description = "Retrieves all prescription lists for a specific patient")
+    @Operation(summary = "Get prescriptions by patient ID", description = "Retrieves native prescription lists for a patient, excluding the import archive")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successfully retrieved prescription lists"),
             @ApiResponse(responseCode = "401", description = "Unauthorized")
@@ -88,11 +106,8 @@ public class PrescriptionController {
         var lists = listService.getByPatient(patientId);
         if (lists.isEmpty()) return List.of();
         var imported = legacyImports.importedIds(patientId);
-        return lists.stream().map(list -> {
-            var response = prescriptionListMapper.toResponse(list);
-            response.setImported(imported.contains(list.getId()));
-            return response;
-        }).toList();
+        return lists.stream().filter(list -> !imported.contains(list.getId()))
+                .map(prescriptionListMapper::toResponse).toList();
     }
 
     @GetMapping("/{id}")

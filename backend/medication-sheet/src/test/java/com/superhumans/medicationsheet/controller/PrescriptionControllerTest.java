@@ -157,17 +157,39 @@ class PrescriptionControllerTest {
     }
 
     @Test
-    void getByPatient_returnsList() throws Exception {
-        when(legacyImports.importedIds(1001L)).thenReturn(java.util.Set.of(listId));
-        when(listService.getByPatient(1001L)).thenReturn(List.of(testList));
+    void getByPatient_keepsNativeClosedSheetAndExcludesImports() throws Exception {
+        testList.setStatus("Finished");
+        var archived = PrescriptionList.builder().patientId(1001L).status("Finished").build();
+        archived.setId(UUID.randomUUID());
+        when(legacyImports.importedIds(1001L)).thenReturn(java.util.Set.of(archived.getId()));
+        when(listService.getByPatient(1001L)).thenReturn(List.of(archived, testList));
 
         mockMvc.perform(get("/api/prescriptions")
                         .param("patientId", TEST_PATIENT_ID)
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].imported").value(true))
+                .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(listId.toString()))
                 .andExpect(jsonPath("$[0].patientId").value(1001));
+    }
+
+    @Test
+    void archiveRestrictsResultsToRequestedPatientAndRejectsInvalidScopes() throws Exception {
+        when(legacyImports.archive(1001L, 0)).thenReturn(
+                new com.superhumans.medicationsheet.legacy.LegacyImport.ArchivePage(List.of(), false));
+        mockMvc.perform(get("/api/prescriptions/archive").param("patientId", TEST_PATIENT_ID)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sheets").isArray());
+        when(legacyImports.archive(null, 0)).thenReturn(
+                new com.superhumans.medicationsheet.legacy.LegacyImport.ArchivePage(List.of(), true));
+        mockMvc.perform(get("/api/prescriptions/archive").header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hasMore").value(true));
+        mockMvc.perform(get("/api/prescriptions/archive").param("patientId", "")
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/prescriptions/archive").param("patientId", "0")
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

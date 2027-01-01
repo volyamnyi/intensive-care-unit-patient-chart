@@ -35,6 +35,7 @@ const ROUTE_BREADCRUMBS: Record<string, BreadcrumbItem[]> = {
     { label: 'Призначення', to: '/prescriptions/nurse' },
     { label: 'Листок' },
   ],
+  '/prescriptions/archive': [{ label: 'Архів листків призначень' }],
   '/admin': [{ label: 'Адмін', to: '/admin' }],
 };
 
@@ -49,6 +50,7 @@ function matchBreadcrumbs(pathname: string): BreadcrumbItem[] {
   if (pathname.startsWith('/prescriptions/nurse/')) return ROUTE_BREADCRUMBS['/prescriptions/nurse/:id'];
   if (pathname.startsWith('/prescriptions/doctor')) return ROUTE_BREADCRUMBS['/prescriptions/doctor'];
   if (pathname.startsWith('/prescriptions/nurse')) return ROUTE_BREADCRUMBS['/prescriptions/nurse'];
+  if (pathname === '/prescriptions/archive') return ROUTE_BREADCRUMBS[pathname];
   if (pathname.startsWith('/admin')) return ROUTE_BREADCRUMBS['/admin'];
   return [];
 }

@@ -53,6 +53,24 @@ class SqlServerImportIT extends ImportTest {
         add(1,7,"Saved");
     }
 
+    @Test void resetTargetsOnlyLedgerSheetsAndAllowsFreshImport() throws Exception {
+        run("all",run("all",null).token());
+        c.setAutoCommit(true);
+        s.execute("INSERT INTO llp.prescription_lists(id,patient_id,document_name,status) VALUES (NEWID(),7,'native','Finished')");
+        String sql = Files.readString(Path.of("reset-imported.sql"));
+        s.execute(sql);
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        assertEquals(1,LegacyImport.archivePage(c,null,0).sheets().size());
+        String apply = sql.replace("sysname = NULL","sysname = DB_NAME()")
+                .replace("bigint = NULL","bigint = 1");
+        s.execute(apply);
+        assertEquals("native",scalar("SELECT document_name FROM llp.prescription_lists"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.vital_sign_lists"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet"));
+        run("all",run("all",null).token());
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE status='Finished'"));
+    }
+
     @Test void webImportHistoryAndCliCompatibility() throws Exception {
         add(2, 8, "Finished");
         var plan = run("all",null);

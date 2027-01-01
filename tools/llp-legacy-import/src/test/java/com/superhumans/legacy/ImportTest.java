@@ -97,7 +97,7 @@ class ImportTest {
         s.execute("UPDATE dbo.MedicineListItem SET Status='Saved' WHERE MedicineListRef=1");
         var reverted = run("patient=7",null);
         assertEquals(1,reverted.pending().size());
-        assertNull(reverted.rows().get("archived_open_sheets"));
+        assertEquals(1,reverted.rows().get("archived_open_sheets"));
         run("patient=7",reverted.token());
         assertEquals("3",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet WHERE source_id=1"));
         assertEquals(1,run("sheet=1",null).skipped());
@@ -111,7 +111,7 @@ class ImportTest {
         assertEquals(id,scalar("SELECT id FROM llp.prescription_lists"));
         assertEquals(java.util.Set.of(java.util.UUID.fromString(id)),LegacyImport.importedIds(c,7));
         assertTrue(LegacyImport.importedIds(c,8).isEmpty());
-        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE status='Saved'"));
+        assertEquals("0",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE status='Saved'"));
         assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_items"));
         assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts"));
         assertEquals("1",scalar("SELECT COUNT(*) FROM llp.vital_sign_entries WHERE systolic_bp=125"));
@@ -142,7 +142,27 @@ class ImportTest {
         return scalar("SELECT p.status FROM llp.prescription_lists p JOIN llp_import.legacy_sheet l "
                 + "ON p.id=l.target_id WHERE l.source_id="+source);
     }
-    @Test void newestOpenPerPatientAndAllHistory() throws Exception {
+    @Test void archivePagingKeepsPatientBoundariesAndOneRowPerTargetAcrossRevisions() throws Exception {
+        for (int id=2; id<=31; id++) add(id,7,"Saved");
+        add(32,8,"Finished");
+        run("all",run("all",null).token());
+        s.execute("UPDATE dbo.MedicineList SET DocumentName='changed' WHERE MedicineListID=1");
+        run("sheet=1",run("sheet=1",null).token());
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet WHERE source_id=1"));
+        var first = LegacyImport.archivePage(c,7L,0);
+        var last = LegacyImport.archivePage(c,7L,1);
+        assertEquals(30,first.sheets().size());
+        assertTrue(first.hasMore());
+        assertEquals(1,last.sheets().size());
+        assertFalse(last.hasMore());
+        var rows = java.util.stream.Stream.concat(first.sheets().stream(),last.sheets().stream()).toList();
+        assertEquals(31,rows.stream().map(LegacyImport.ArchivedSheet::id).distinct().count());
+        assertTrue(rows.stream().allMatch(row -> row.patientId()==7 && row.hasVitals()));
+        assertEquals("32",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE status='Finished'"));
+        assertEquals(2,LegacyImport.archivePage(c,null,1).sheets().size());
+    }
+
+    @Test void allImportsAreClosedAndArchiveIsPatientScoped() throws Exception {
         add(2,7,"Saved");
         add(3,7,"Saved");
         add(4,7,"Finished");
@@ -151,23 +171,29 @@ class ImportTest {
                 + "THEN '2023-01-01' ELSE '2024-01-01' END");
         var plan = run("all",null);
         assertEquals(5,plan.pending().size());
-        assertEquals(2,plan.rows().get("archived_open_sheets"));
+        assertEquals(4,plan.rows().get("archived_open_sheets"));
         run("all",plan.token());
         assertEquals("Finished",targetStatus(1));
-        assertEquals("Saved",targetStatus(2));
+        assertEquals("Finished",targetStatus(2));
         assertEquals("Finished",targetStatus(3));
         assertEquals("Finished",targetStatus(4));
-        assertEquals("Saved",targetStatus(5));
+        assertEquals("Finished",targetStatus(5));
+        assertEquals(5,LegacyImport.archivePage(c,null,0).sheets().size());
+        var archive = LegacyImport.archivePage(c,7L,0);
+        assertEquals(4,archive.sheets().size());
+        assertTrue(archive.sheets().stream().allMatch(row -> row.patientId()==7 && row.hasVitals()));
+        assertFalse(archive.hasMore());
+        assertTrue(LegacyImport.archivePage(c,7L,1).sheets().isEmpty());
         assertEquals("5",scalar("SELECT COUNT(*) FROM llp.prescription_items"));
         assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=1").contains("\"status\":\"Saved\""));
         assertEquals(5,run("all",null).skipped());
     }
-    @Test void existingOpenSurvivesPatientAndSheetImport() throws Exception {
+    @Test void unrelatedImportsDoNotInvalidateArchivePreview() throws Exception {
         add(2,7,"Saved");
         add(3,7,"Saved");
         var stale = run("sheet=2",null);
         run("sheet=1",run("sheet=1",null).token());
-        assertThrows(Projection.Invalid.class,()->run("sheet=2",stale.token()));
+        assertEquals(stale.token(),run("sheet=2",null).token());
         var sheet = run("sheet=2",null);
         assertEquals(1,sheet.rows().get("archived_open_sheets"));
         run("sheet=2",sheet.token());
@@ -175,7 +201,7 @@ class ImportTest {
         assertEquals(2,patient.skipped());
         assertEquals(1,patient.rows().get("archived_open_sheets"));
         run("patient=7",patient.token());
-        assertEquals("Saved",targetStatus(1));
+        assertEquals("Finished",targetStatus(1));
         assertEquals("Finished",targetStatus(2));
         assertEquals("Finished",targetStatus(3));
         assertEquals("3",scalar("SELECT COUNT(*) FROM dbo.MedicineListItem WHERE Status='Saved'"));
@@ -291,10 +317,10 @@ class ImportTest {
         add(3,9,"Saved");
         updateDetails(3,DETAILS.replace("2026-01-01","bad date"));
         var plan = run("all",null);
-        assertEquals(1,plan.rows().get("archived_open_sheets"));
+        assertEquals(2,plan.rows().get("archived_open_sheets"));
         run("all",plan.token());
         assertEquals("Finished",targetStatus(1));
-        assertEquals("Saved",targetStatus(2));
+        assertEquals("Finished",targetStatus(2));
         assertEquals("Finished",targetStatus(3));
         assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts"));
         assertTrue(scalar("SELECT source_json FROM llp_import.legacy_sheet WHERE source_id=1").contains("raw value"));
@@ -307,6 +333,6 @@ class ImportTest {
         var plan = run("all",null);
         assertEquals(1,plan.rows().get("unlinked"));
         run("all",plan.token());
-        assertEquals("Saved",targetStatus(2));
+        assertEquals("Finished",targetStatus(2));
     }
 }

@@ -123,6 +123,12 @@ describe('AdminPage', () => {
     expect(document.title).toBe('Адмін — Superhumans Lviv');
   });
 
+  it('opens the global prescription archive from administration', async () => {
+    await renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'Архів листків призначень' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/prescriptions/archive');
+  });
+
   it('renders the page title', async () => {
     await renderPage();
     expect(screen.getByText('Адміністративна панель')).toBeInTheDocument();

@@ -74,6 +74,16 @@ describe('NursePrescriptionPage', () => {
     mockSearchByModule.mockResolvedValue({ data: [makePatient()] });
   });
 
+  it('opens the global and patient archives even with no working sheets', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Архів листків призначень' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/prescriptions/archive');
+    const row = (await screen.findByText('Сидоренко Олег')).closest('tr')!;
+    await userEvent.click(within(row).getByRole('button', { name: /Відкрити/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Архів листків пацієнта' }));
+    expect(mockNavigate).toHaveBeenLastCalledWith('/prescriptions/archive?patientId=1003');
+  });
+
   it('fetches the medication roster once via searchByModule', async () => {
     renderPage();
 

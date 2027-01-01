@@ -14,6 +14,7 @@ import PatientDayPage from './pages/doctor/PatientDayPage';
 import DepartmentDashboardPage from './pages/doctor/DepartmentDashboardPage';
 import NurseDashboardPage from './pages/nurse/NurseDashboardPage';
 import AdminPage from './pages/admin/AdminPage';
+import PrescriptionArchivePage from './pages/prescription/PrescriptionArchivePage';
 import PrescriptionPage from './pages/prescription/PrescriptionPage';
 import PrescriptionDetailPage from './pages/prescription/PrescriptionDetailPage';
 import NursePrescriptionPage from './pages/prescription/NursePrescriptionPage';
@@ -184,6 +185,11 @@ function AppRoutes() {
         </Route>
 
         <Route path="/prescriptions">
+          <Route path="archive" element={
+            <Guard roles={['ADMINISTRATOR', 'DOCTOR', 'HEAD_OF_DEPARTMENT', 'NURSE']} permissions={[MODULE_MEDICATION]}>
+              <PrescriptionArchivePage />
+            </Guard>
+          } />
           <Route path="antibiotics" element={
             <Guard roles={['DOCTOR', 'HEAD_OF_DEPARTMENT']} permissions={[MODULE_MEDICATION]} excludeRoles={['NURSE']}>
               <Suspense fallback={<p>Завантаження звіту…</p>}><AntibioticPage /></Suspense>

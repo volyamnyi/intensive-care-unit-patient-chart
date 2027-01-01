@@ -42,6 +42,7 @@ import type { LegacyBackfillReport, AuditRetentionReport } from '../../types/cor
 import AuditLogTable from '../../components/common/AuditLogTable';
 import { SEVERITY_LABELS } from '../../components/prescription/interactionSeverity';
 import AuditEventConsole from '../../components/common/AuditEventConsole';
+import ArchiveButton from '../../components/prescription/ArchiveButton';
 import LegacyImportPanel from './LegacyImportPanel';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { EQUIPMENT_ENABLED } from '../../equipment/featureGate';
@@ -323,6 +324,7 @@ export default function AdminPage() {
     <div>
       <div className="mb-3 flex items-center justify-between">
         <h1 className="font-rubik text-2xl font-bold">Адміністративна панель</h1>
+        {isDiAdmin && <ArchiveButton />}
       </div>
 
       <Tabs value={tabValue} onValueChange={setTabValue} className="mb-3">
