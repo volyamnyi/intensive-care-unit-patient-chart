@@ -17,6 +17,7 @@ import com.superhumans.medicationsheet.entity.PrescriptionDayPart;
 import com.superhumans.medicationsheet.entity.PrescriptionExecution;
 import com.superhumans.medicationsheet.entity.PrescriptionItem;
 import com.superhumans.medicationsheet.entity.PrescriptionItemDay;
+import com.superhumans.medicationsheet.service.LegacyImportService;
 import com.superhumans.medicationsheet.service.MedicineCategoryResolver;
 import com.superhumans.medicationsheet.service.PrescriptionExecutionService;
 import com.superhumans.medicationsheet.service.PrescriptionItemService;
@@ -53,6 +54,7 @@ import com.superhumans.exception.BadRequestException;
 public class PrescriptionController {
 
     PrescriptionListService listService;
+    LegacyImportService legacyImports;
     PrescriptionItemService itemService;
     PrescriptionExecutionService executionService;
     VitalSignService vitalSignService;
@@ -83,7 +85,14 @@ public class PrescriptionController {
     })
     public List<PrescriptionListResponse> getByPatient(
             @Parameter(description = "Patient ID from MIS") @RequestParam Long patientId) {
-        return listService.getByPatient(patientId).stream().map(prescriptionListMapper::toResponse).toList();
+        var lists = listService.getByPatient(patientId);
+        if (lists.isEmpty()) return List.of();
+        var imported = legacyImports.importedIds(patientId);
+        return lists.stream().map(list -> {
+            var response = prescriptionListMapper.toResponse(list);
+            response.setImported(imported.contains(list.getId()));
+            return response;
+        }).toList();
     }
 
     @GetMapping("/{id}")

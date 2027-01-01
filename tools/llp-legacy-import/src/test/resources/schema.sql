@@ -177,7 +177,7 @@ CREATE TABLE llp_import.legacy_sheet (
     revision_id bigint GENERATED ALWAYS AS IDENTITY,
     PRIMARY KEY(source_id,revision_id),
     patient_id bigint NOT NULL,
-    target_id uniqueidentifier NOT NULL UNIQUE REFERENCES llp.prescription_lists(id),
+    target_id uniqueidentifier NOT NULL REFERENCES llp.prescription_lists(id),
     source_digest char(64) NOT NULL,
     source_json nvarchar(max) NOT NULL,
     imported_at datetime2(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,

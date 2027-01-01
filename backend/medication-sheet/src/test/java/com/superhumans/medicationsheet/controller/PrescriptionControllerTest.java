@@ -76,6 +76,9 @@ class PrescriptionControllerTest {
     private PrescriptionListService listService;
 
     @MockitoBean
+    private LegacyImportService legacyImports;
+
+    @MockitoBean
     private PrescriptionItemService itemService;
 
     @MockitoBean
@@ -155,12 +158,14 @@ class PrescriptionControllerTest {
 
     @Test
     void getByPatient_returnsList() throws Exception {
+        when(legacyImports.importedIds(1001L)).thenReturn(java.util.Set.of(listId));
         when(listService.getByPatient(1001L)).thenReturn(List.of(testList));
 
         mockMvc.perform(get("/api/prescriptions")
                         .param("patientId", TEST_PATIENT_ID)
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].imported").value(true))
                 .andExpect(jsonPath("$[0].id").value(listId.toString()))
                 .andExpect(jsonPath("$[0].patientId").value(1001));
     }

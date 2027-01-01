@@ -91,16 +91,52 @@ class ImportTest {
         assertEquals(3,changed.pending().size());
         assertEquals(1,changed.rows().get("changed_sheets"));
         run("all",changed.token());
-        assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+        assertEquals("3",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
         assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE document_name='local'"));
         assertEquals(3,run("all",null).skipped());
         s.execute("UPDATE dbo.MedicineListItem SET Status='Saved' WHERE MedicineListRef=1");
         var reverted = run("patient=7",null);
         assertEquals(1,reverted.pending().size());
-        assertEquals(1,reverted.rows().get("archived_open_sheets"));
+        assertNull(reverted.rows().get("archived_open_sheets"));
         run("patient=7",reverted.token());
         assertEquals("3",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet WHERE source_id=1"));
         assertEquals(1,run("sheet=1",null).skipped());
+    }
+    @Test void refreshesSameIdWithoutDuplicatingChildren() throws Exception {
+        run("all",run("all",null).token());
+        String id = scalar("SELECT id FROM llp.prescription_lists");
+        s.execute("UPDATE dbo.MedicineListItem SET MedicineDetails=REPLACE(MedicineDetails,'07:30','08:30'),"
+                + " VitalList=REPLACE(VitalList,'120/80','125/80')");
+        run("sheet=1",run("sheet=1",null).token());
+        assertEquals(id,scalar("SELECT id FROM llp.prescription_lists"));
+        assertEquals(java.util.Set.of(java.util.UUID.fromString(id)),LegacyImport.importedIds(c,7));
+        assertTrue(LegacyImport.importedIds(c,8).isEmpty());
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_lists WHERE status='Saved'"));
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_items"));
+        assertEquals("4",scalar("SELECT COUNT(*) FROM llp.prescription_day_parts"));
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.vital_sign_entries WHERE systolic_bp=125"));
+        assertEquals("1",scalar("SELECT COUNT(DISTINCT target_id) FROM llp_import.legacy_sheet"));
+        assertEquals(1,run("all",null).skipped());
+        s.execute("UPDATE llp.prescription_items SET version=1");
+        updateDetails(1,DETAILS);
+        add(2,8,"Finished");
+        var plan=run("all",null);
+        assertEquals(1,plan.rows().get("protected_sheets"));
+        run("all",plan.token());
+        assertEquals("2",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
+    }
+    @Test void failedRefreshKeepsThePreviousContentsAndRevision() throws Exception {
+        run("all",run("all",null).token());
+        String id=scalar("SELECT id FROM llp.prescription_items");
+        updateDetails(1,DETAILS.replace("Тест","Changed"));
+        var plan=run("all",null);
+        s.execute("ALTER TABLE llp.prescription_items ADD CHECK(medicine_name <> 'Changed')");
+        assertThrows(SQLException.class,()->run("all",plan.token()));
+        assertEquals(id,scalar("SELECT id FROM llp.prescription_items"));
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet"));
+        s.execute("UPDATE dbo.MedicineList SET PatientRef=11");
+        assertEquals(1,run("all",null).rows().get("unlinked"));
+        assertTrue(run("all",null).pending().isEmpty());
     }
     private String targetStatus(int source) throws Exception {
         return scalar("SELECT p.status FROM llp.prescription_lists p JOIN llp_import.legacy_sheet l "
@@ -147,6 +183,7 @@ class ImportTest {
     @Test void failedAuditRollsBackImport() throws Exception {
         var token = run("all",null).token();
         var audit = new LegacyImport.Audit() {
+            public void updated(int patient,String id) { fail("Unexpected update"); }
             public void previewed(int count) { fail("Unexpected preview"); }
             public void created(int patient,String id) throws SQLException {
                 assertEquals("1",scalarCount());

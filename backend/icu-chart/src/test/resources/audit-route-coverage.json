@@ -4,7 +4,7 @@
   "routes": [
     { "method": "PUT", "path": "/api/prescriptions/items/{itemId}/confirm-route", "actions": ["medication.item.route.confirm"] },
     { "method": "POST", "path": "/api/admin/legacy-prescriptions/preview", "actions": ["medication.list.view"] },
-    { "method": "POST", "path": "/api/admin/legacy-prescriptions/apply", "actions": ["medication.list.create"] },
+    { "method": "POST", "path": "/api/admin/legacy-prescriptions/apply", "actions": ["medication.list.create", "medication.list.reimport"] },
     { "method": "POST", "path": "/api/auth/login", "actions": ["platform.auth.session.login"] },
     { "method": "POST", "path": "/api/auth/logout", "actions": ["platform.auth.session.logout"] },
     { "method": "PUT", "path": "/api/admin/users/{id}/role", "actions": ["platform.user.role.change"] },

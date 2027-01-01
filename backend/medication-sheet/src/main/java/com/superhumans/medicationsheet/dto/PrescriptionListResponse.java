@@ -13,6 +13,7 @@ public class PrescriptionListResponse {
     UUID hospitalizationId;
     Long departmentId;
     String documentName;
+    Boolean imported;
     String status;
     UUID editingUserId;
     LocalDateTime createdAt;

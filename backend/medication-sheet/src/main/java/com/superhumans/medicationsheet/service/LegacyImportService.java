@@ -17,6 +17,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 @Service
@@ -62,6 +64,14 @@ public class LegacyImportService {
                         .affectedRecords(1));
             }
 
+            @Override
+            public void updated(int patient, String id) throws SQLException {
+                append(AuditEvent.builder().eventClass(EventClass.BUSINESS)
+                        .action("medication.list.reimport").actionType(ActionType.UPDATE)
+                        .target(new AuditEvent.AuditTarget("PrescriptionList", id, Integer.toString(patient)))
+                        .affectedRecords(1));
+            }
+
             // This connection is owned by the importer, outside Spring's transaction manager.
             // The event must commit or roll back together with the sheet and import ledger.
             private void append(AuditEvent.AuditEventBuilder builder) throws SQLException {
@@ -77,6 +87,11 @@ public class LegacyImportService {
                 }
             }
         };
+    }
+
+    public Set<UUID> importedIds(long patient) {
+        return isolated(c -> "Microsoft SQL Server".equals(c.getMetaData().getDatabaseProductName())
+                ? LegacyImport.importedIds(c,patient) : Set.of());
     }
 
     public List<Run> history() {

@@ -48,6 +48,7 @@ function legacyImport(demo) {
   sql(guard + '\n' + read('legacy-source.sql'));
   sql(guard + '\n' + read('../../tools/llp-legacy-import/route-review.sql'));
   sql(guard + '\n' + read('../../tools/llp-legacy-import/revisions.sql'));
+  sql(guard + '\n' + read('../../tools/llp-legacy-import/in-place.sql'));
   if (demo) sql(guard + '\n' + read('legacy-demo.sql'));
   process.stdout.write('LLPLab legacy import ready' + (demo ? ' (demo sheet 900001, patient 10101)' : '') + '\n');
 }

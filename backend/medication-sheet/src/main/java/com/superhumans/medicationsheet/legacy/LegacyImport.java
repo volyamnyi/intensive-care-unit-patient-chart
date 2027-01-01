@@ -14,6 +14,25 @@ public final class LegacyImport {
             .disable(tools.jackson.core.json.JsonWriteFeature.ESCAPE_FORWARD_SLASHES).build();
     public record Run(String time, String actor, int sheets) {}
 
+    // The import extension is optional. EXISTS also handles several revisions of one sheet.
+    public static Set<UUID> importedIds(Connection c, long patient) throws SQLException {
+        Set<UUID> ids = new HashSet<>();
+        try (var ps = c.prepareStatement("""
+                SELECT p.id FROM llp.prescription_lists p
+                WHERE p.patient_id=? AND p.is_deleted=0 AND EXISTS (
+                    SELECT 1 FROM llp_import.legacy_sheet m
+                    WHERE m.target_id=p.id AND m.patient_id=p.patient_id)
+                """)) {
+            ps.setLong(1,patient);
+            try (var rs = ps.executeQuery()) {
+                while (rs.next()) ids.add(UUID.fromString(rs.getString(1)));
+            }
+        } catch (SQLException e) {
+            if (e.getErrorCode() != 208 || !String.valueOf(e.getMessage()).contains("llp_import.legacy_sheet")) throw e;
+        }
+        return ids;
+    }
+
     public static List<Run> history(Connection c) throws SQLException {
         var runs = new ArrayList<Run>();
         try (var ps = c.prepareStatement("""
@@ -31,7 +50,8 @@ public final class LegacyImport {
     }
 
     public record Key(int patient, int document) {}
-    public record Plan(String token, int skipped, List<Key> pending, Set<Key> archiveAsFinished, Map<String,Integer> rows) {}
+    public record Update(String id, int version, boolean medicines, boolean vitals, boolean rename) {}
+    public record Plan(String token, int skipped, List<Key> pending, Set<Key> archiveAsFinished, Map<Key,Update> updates, Map<String,Integer> rows) {}
 
     public static Plan run(Connection c, String scope, String token) throws Exception {
         return run(c, scope, token, null);
@@ -47,6 +67,7 @@ public final class LegacyImport {
     public interface Audit {
         void previewed(int count) throws SQLException;
         void created(int patient, String id) throws SQLException;
+        void updated(int patient, String id) throws SQLException;
     }
 
     public static Plan run(Connection c, String scope, String token, Long actor, Audit audit) throws Exception {
@@ -77,14 +98,20 @@ public final class LegacyImport {
             progress.accept(new Progress(Stage.IMPORTING,0,total));
             for (Key key : plan.pending) {
                 var sheet = LegacySheetReader.read(c,key.patient,key.document);
-                String target = Projection.id();
+                Update update = plan.updates.get(key);
+                String target = update == null ? Projection.id() : update.id;
                 var rows = new LinkedHashMap<String,List<Object[]>>();
                 Projection.project(sheet,key,target,plan.archiveAsFinished.contains(key),(table,columns,values) ->
                         rows.computeIfAbsent(table+" "+columns, ignored -> new ArrayList<>()).add(values));
                 // The database accepts pending routes only for lists with an import ledger entry.
                 var header = rows.entrySet().iterator().next();
                 require(header.getKey().startsWith("prescription_lists "), "missing list header");
-                insertAndVerify(c, "prescription_lists", header.getKey().split(" ",2)[1], header.getValue());
+                if (update == null) {
+                    insertAndVerify(c, "prescription_lists", header.getKey().split(" ",2)[1], header.getValue());
+                } else {
+                    replace(c,key,update,header.getValue().getFirst(),actor);
+                    rows.keySet().removeIf(group -> !changedSection(update,group));
+                }
                 rows.remove(header.getKey());
                 String archive = archive(sheet);
                 if (actor == null) {
@@ -96,13 +123,16 @@ public final class LegacyImport {
                             + "(source_id,patient_id,target_id,source_digest,source_json,run_id,imported_by) VALUES (?,?,?,?,?,?,?)",
                             key.document,key.patient,target,digest(archive),archive,run,"Supercare #"+actor);
                 }
-                require(archive.equals(scalar(c,"SELECT source_json FROM llp_import.legacy_sheet WHERE target_id=?",target)),
+                require(archive.equals(scalar(c,"SELECT source_json FROM llp_import.legacy_sheet WHERE target_id=? AND run_id=?",target,run)),
                         "archive mismatch");
                 for (var group : rows.entrySet()) {
                     String[] parts = group.getKey().split(" ",2);
                     insertAndVerify(c,parts[0],parts[1],group.getValue());
                 }
-                if (audit != null) audit.created(key.patient, target);
+                if (audit != null) {
+                    if (update == null) audit.created(key.patient, target);
+                    else audit.updated(key.patient,target);
+                }
                 // Counts are provisional until the transaction commits and the final report is returned.
                 processed++;
                 if (processed < total) progress.accept(new Progress(Stage.IMPORTING,processed,total));
@@ -183,7 +213,8 @@ public final class LegacyImport {
         var pending = new ArrayList<Key>();
         var seenSaved = new HashSet<Integer>();
         var archiveAsFinished = new HashSet<Key>();
-        StringBuilder fingerprint = new StringBuilder("legacy-v4/").append(c.getCatalog()).append('/').append(scope);
+        var updates = new HashMap<Key,Update>();
+        StringBuilder fingerprint = new StringBuilder("legacy-v5/").append(c.getCatalog()).append('/').append(scope);
         int scanned = 0;
         for (Key key : keys) {
             progress.accept(new Progress(Stage.SCANNING,scanned++,keys.size()));
@@ -201,32 +232,61 @@ public final class LegacyImport {
             fingerprint.append('/').append(hash);
             // Compare only the most recent import, including when the source reverts A -> B -> A.
             try (var ps = c.prepareStatement("""
-                    SELECT TOP (1) revision_id, source_digest
-                    FROM llp_import.legacy_sheet
-                    WHERE source_id=? AND patient_id=? ORDER BY revision_id DESC
+                    SELECT TOP (1) m.revision_id,m.source_digest,m.target_id,p.version,p.is_deleted,
+                           p.editing_user_id,m.source_json,p.status,m.patient_id,p.document_name
+                    FROM llp_import.legacy_sheet m LEFT JOIN llp.prescription_lists p
+                      ON p.id=m.target_id AND p.patient_id=m.patient_id
+                    WHERE m.source_id=? ORDER BY m.revision_id DESC
                     """)) {
                 ps.setInt(1,key.document);
-                ps.setInt(2,key.patient);
                 try (var rs = ps.executeQuery()) {
                     if (rs.next()) {
                         fingerprint.append("/revision/").append(rs.getLong(1));
+                        if (rs.getInt(9)!=key.patient) {
+                            counts.merge("unlinked",1,Integer::sum);
+                            continue;
+                        }
                         if (hash.equals(rs.getString(2))) continue;
-                        counts.merge("changed_sheets",1,Integer::sum);
+                        if (rs.getObject(4)==null || rs.getBoolean(5) || rs.getObject(6)!=null) {
+                            counts.merge("protected_sheets",1,Integer::sum);
+                            continue;
+                        }
+                        var old = JSON.readTree(rs.getString(7));
+                        var update = new Update(rs.getString(3),rs.getInt(4),
+                                !Objects.equals(old.get("details").textValue(),sheet.details()),
+                                !Objects.equals(old.get("vitals").textValue(),sheet.vitals()),
+                                !Objects.equals(old.get("name").textValue(),sheet.name()));
+                        if (update.rename && !Objects.equals(rs.getString(10),old.get("name").textValue())
+                                && !Objects.equals(rs.getString(10),sheet.name())) {
+                            counts.merge("protected_sheets",1,Integer::sum);
+                            continue;
+                        }
+                        fingerprint.append("/target/").append(update.id).append('/').append(update.version);
+                        updates.put(key,update);
+                        if ("Finished".equals(rs.getString(8)) && "Saved".equals(old.get("status").textValue())
+                                && "Saved".equals(sheet.status())) archiveAsFinished.add(key);
                     }
                 }
             }
-            if ("Saved".equals(sheet.status())) {
-                // The first Saved sheet per patient is the newest one in the selection.
-                boolean keepOpen = seenSaved.add(key.patient) && "0".equals(scalar(c,
-                        "SELECT COUNT(*) FROM llp.prescription_lists WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)"
-                        + " AND (status IS NULL OR status <> 'Finished')",key.patient));
-                if (!keepOpen) {
-                    archiveAsFinished.add(key);
-                    counts.merge("archived_open_sheets",1,Integer::sum);
-                    fingerprint.append("/archive");
+            Update update = updates.get(key);
+            if (update != null) {
+                if (protectedDetails(c,update)) {
+                    updates.remove(key);
+                    counts.merge("protected_sheets",1,Integer::sum);
+                    fingerprint.append("/protected");
+                    continue;
                 }
+                counts.merge("changed_sheets",1,Integer::sum);
+            }
+            if ("Saved".equals(sheet.status()) && !archiveAsFinished.contains(key)) {
+                String sql = "SELECT COUNT(*) FROM llp.prescription_lists WHERE patient_id=? AND (is_deleted=0 OR is_deleted IS NULL)"
+                        + " AND (status IS NULL OR status <> 'Finished')";
+                String others = update == null ? scalar(c,sql,key.patient)
+                        : scalar(c,sql+" AND id<>?",key.patient,update.id);
+                if (!"0".equals(others) || !seenSaved.add(key.patient)) archiveAsFinished.add(key);
             }
             var result = Projection.project(sheet,key,Projection.id(),archiveAsFinished.contains(key),(table,cols,values) -> {
+                if (update != null && !changedSection(update,table)) return;
                 counts.merge(table,1,Integer::sum);
                 if ("prescription_items".equals(table) && Projection.PENDING_ROUTE.equals(values[3])) {
                     counts.merge("pending_routes",1,Integer::sum);
@@ -234,14 +294,70 @@ public final class LegacyImport {
                 }
             });
             if (result.partial()) counts.merge("archive_details",1,Integer::sum);
-            if (result.close() && "Saved".equals(sheet.status()) && archiveAsFinished.add(key)) {
+            if (result.close() && "Saved".equals(sheet.status())) archiveAsFinished.add(key);
+            if (archiveAsFinished.contains(key)) {
                 counts.merge("archived_open_sheets",1,Integer::sum);
                 fingerprint.append("/archive");
             }
             pending.add(key);
         }
         progress.accept(new Progress(Stage.SCANNING,keys.size(),keys.size()));
-        return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,archiveAsFinished,counts);
+        return new Plan(digest(fingerprint.toString()),keys.size()-pending.size(),pending,archiveAsFinished,updates,counts);
+    }
+
+    private static boolean changedSection(Update update,String table) {
+        if (table.startsWith("prescription_lists")) return true;
+        return table.startsWith("vital_") ? update.vitals : update.medicines;
+    }
+
+    // Only replace an untouched projection. Never detach an execution or signature.
+    private static final String ITEMS = "SELECT id FROM llp.prescription_items WHERE list_id=?";
+    private static final String DAYS = "SELECT id FROM llp.prescription_item_days WHERE item_id IN ("+ITEMS+")";
+    private static final String PARTS = "SELECT id FROM llp.prescription_day_parts WHERE day_id IN ("+DAYS+")";
+    private static final String VITALS = "SELECT id FROM llp.vital_sign_lists WHERE prescription_list_id=?";
+    private static final String VDAYS = "SELECT id FROM llp.vital_sign_days WHERE vital_list_id IN ("+VITALS+")";
+    private static final String LOCAL = " AND (version<>0 OR created_by<>0 OR updated_by<>0 OR is_deleted=1)";
+
+    private static boolean protectedDetails(Connection c,Update u) throws SQLException {
+        var checks = new ArrayList<String>();
+        if (u.medicines) {
+            checks.add(ITEMS+LOCAL);
+            checks.add(DAYS+LOCAL);
+            checks.add(PARTS+LOCAL);
+            checks.add("SELECT id FROM llp.prescription_signatures WHERE item_id IN ("+ITEMS+")");
+            checks.add("SELECT id FROM llp.prescription_executions WHERE day_part_id IN ("+PARTS+")");
+        }
+        if (u.vitals) {
+            checks.add(VITALS+LOCAL);
+            checks.add(VDAYS+LOCAL);
+            checks.add("SELECT id FROM llp.vital_sign_entries WHERE day_id IN ("+VDAYS+")"+LOCAL);
+        }
+        for (String sql : checks) if (scalar(c,sql,u.id)!=null) return true;
+        return false;
+    }
+
+    private static void replace(Connection c, Key key, Update u, Object[] header, Long actor) throws SQLException {
+        execute(c,"UPDATE llp.prescription_lists SET status=?, document_name=CASE WHEN ?=1 THEN ? ELSE document_name END,"
+                +" created_at=COALESCE(?,created_at), version=version+1, updated_at=CURRENT_TIMESTAMP, updated_by=?"
+                +" WHERE id=? AND patient_id=? AND version=?",
+                header[3],u.rename ? 1 : 0,header[2],header.length>4 ? header[4] : null,actor==null ? 0L : actor,u.id,key.patient,u.version);
+        if (u.medicines) {
+            clear(c,"prescription_day_parts","day_id IN ("+DAYS+")",u.id);
+            clear(c,"prescription_item_days","item_id IN ("+ITEMS+")",u.id);
+            clear(c,"prescription_items","list_id=?",u.id);
+        }
+        if (u.vitals) {
+            clear(c,"vital_sign_entries","day_id IN ("+VDAYS+")",u.id);
+            clear(c,"vital_sign_days","vital_list_id IN ("+VITALS+")",u.id);
+            clear(c,"vital_sign_lists","prescription_list_id=?",u.id);
+        }
+    }
+
+    private static void clear(Connection c,String table,String where,String id) throws SQLException {
+        try (var ps = c.prepareStatement("DELETE FROM llp."+table+" WHERE "+where)) {
+            ps.setString(1,id);
+            ps.executeUpdate();
+        }
     }
 
     // Match the original CLI archive exactly, including LocalDateTime.toString().

@@ -41,6 +41,7 @@ class SqlServerImportIT extends ImportTest {
         s.execute(Files.readString(Path.of("install.sql")));
         s.execute(Files.readString(Path.of("route-review.sql")));
         s.execute(Files.readString(Path.of("revisions.sql")));
+        s.execute(Files.readString(Path.of("in-place.sql")));
         s.execute("""
                 CREATE TABLE dbo.MedicineList(MedicineListID int PRIMARY KEY, PatientRef int,
                     DocumentName nvarchar(255), MedicineListCreationUser nvarchar(255),
@@ -89,15 +90,19 @@ class SqlServerImportIT extends ImportTest {
                 "llp.prescription_day_parts","llp.vital_sign_lists","llp.vital_sign_days","llp.vital_sign_entries",
                 "llp_import.legacy_sheet"))
             s.execute("GRANT SELECT, INSERT ON "+table+" TO legacy_reader");
+        s.execute("GRANT UPDATE ON llp.prescription_lists TO legacy_reader");
         s.execute("EXECUTE AS USER='legacy_reader'");
         assertEquals("0",scalar("SELECT HAS_PERMS_BY_NAME('dbo.MedicineListItem','OBJECT','UPDATE')"));
         run("all",run("all",null).token());
         assertEquals(1,run("all",null).skipped());
         s.execute("REVERT");
         s.execute(Files.readString(Path.of("revisions.sql")));
+        s.execute(Files.readString(Path.of("in-place.sql")));
         s.execute("UPDATE dbo.MedicineList SET DocumentName='changed'");
         s.execute("EXECUTE AS USER='legacy_reader'");
         run("all",run("all",null).token());
         assertEquals("2",scalar("SELECT COUNT(*) FROM llp_import.legacy_sheet"));
+        assertEquals("changed",scalar("SELECT document_name FROM llp.prescription_lists"));
+        assertEquals("1",scalar("SELECT COUNT(*) FROM llp.prescription_lists"));
     }
 }

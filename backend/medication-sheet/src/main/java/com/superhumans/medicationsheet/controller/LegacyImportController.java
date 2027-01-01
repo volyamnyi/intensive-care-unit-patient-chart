@@ -136,6 +136,10 @@ public class LegacyImportController {
         } catch (RuntimeException e) {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof java.sql.SQLException sql) {
+                    if ((sql.getErrorCode() == 2627 || sql.getErrorCode() == 2601)
+                            && String.valueOf(sql.getMessage()).contains("llp_import.legacy_sheet")) {
+                        return error(503,"Перевірте встановлення in-place.sql для оновлення листків за ID.");
+                    }
                     if (sql.getErrorCode() == 52030) {
                         return error(503, "Для імпорту з уточненням способу введення установіть оновлення route-review.sql.");
                     }

@@ -62,6 +62,9 @@ class PrescriptionPdfControllerTest {
     private PrescriptionListService listService;
 
     @MockitoBean
+    private com.superhumans.medicationsheet.service.LegacyImportService legacyImports;
+
+    @MockitoBean
     private PrescriptionItemService itemService;
 
     @MockitoBean

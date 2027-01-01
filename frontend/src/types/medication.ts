@@ -1,6 +1,7 @@
 export type PrescriptionListStatus = 'Active' | 'Saved' | 'Finished';
 
 export interface PrescriptionList {
+  imported?: boolean | null;
   id: string;
   patientId: number;
   hospitalizationId: string | null;

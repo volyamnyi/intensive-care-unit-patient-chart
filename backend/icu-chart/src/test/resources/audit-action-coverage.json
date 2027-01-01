@@ -635,6 +635,16 @@
                         "level":  "emission"
                     },
                     {
+                        "action":  "medication.list.reimport",
+                        "tests":  [
+                                      {
+                                          "class":  "com.superhumans.medicationsheet.service.LegacyImportAuditTest",
+                                          "module":  "medication-sheet"
+                                      }
+                                  ],
+                        "level":  "operation"
+                    },
+                    {
                         "action":  "medication.list.rename",
                         "excluded":  "No rename operation exists in the product; the catalog reserves the code."
                     },

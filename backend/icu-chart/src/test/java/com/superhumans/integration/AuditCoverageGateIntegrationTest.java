@@ -39,7 +39,7 @@ class AuditCoverageGateIntegrationTest extends AbstractIntegrationTest {
     @Test
     void catalog_isSelfConsistent_v1() {
         var definitions = AuditActionCatalog.definitions();
-        int expected = EquipmentProvenance.current().enabled() ? 172 : 161;
+        int expected = EquipmentProvenance.current().enabled() ? 173 : 162;
         assertThat(definitions).hasSize(expected);
         Set<String> codes = new HashSet<>();
         for (var definition : definitions) {

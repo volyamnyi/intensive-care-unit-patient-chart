@@ -152,6 +152,21 @@ describe('PrescriptionPage', () => {
     }
   });
 
+  it('groups imported sheets below native sheets regardless of status or source order', async () => {
+    mockGetByPatient.mockResolvedValue({ data: [
+      { ...makeList('old'), imported: true, documentName: 'Зі старої системи' },
+      { ...makeList('here'), imported: false, status: 'Finished', documentName: 'Створено тут' },
+    ] });
+    renderPage();
+    const row = (await screen.findByText('Петренко Іван')).closest('tr')!;
+    await userEvent.click(within(row).getByRole('button', { name: /Відкрити/ }));
+    const group = await screen.findByRole('region', { name: 'Імпортовані листки' });
+    expect(within(group).getByText('1')).toBeInTheDocument();
+    expect(within(group).getByText('Зі старої системи')).toBeInTheDocument();
+    expect(within(group).queryByText('Створено тут')).not.toBeInTheDocument();
+    expect(screen.getByText('Створено тут').compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('shows Відкрити for every patient, creation lives inside the drawer', async () => {
     // 1001 has no list, 1002 has one
     mockGetByPatient.mockImplementation((patientId: number) =>
