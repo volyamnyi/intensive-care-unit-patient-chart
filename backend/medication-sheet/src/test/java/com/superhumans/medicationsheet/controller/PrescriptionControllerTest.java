@@ -305,6 +305,20 @@ class PrescriptionControllerTest {
     }
 
     @Test
+    void reportSelectorIncludesClosedImportAndRequiresModuleAccess() throws Exception {
+        testList.setStatus("Finished");
+        when(legacyImports.importedIds(1001L)).thenReturn(java.util.Set.of(listId));
+        when(listService.getByPatient(1001L)).thenReturn(List.of(testList));
+        mockMvc.perform(get("/api/prescriptions/antibiotics/lists").param("patientId", TEST_PATIENT_ID)
+                        .with(TestSecurityHelper.doctor()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].imported").value(true))
+                .andExpect(jsonPath("$[0].id").value(listId.toString()));
+        when(permissionService.has("MODULE_MEDICATION_ACCESS")).thenReturn(false);
+        mockMvc.perform(get("/api/prescriptions/antibiotics/lists").param("patientId", TEST_PATIENT_ID)
+                        .with(TestSecurityHelper.doctor())).andExpect(status().isForbidden());
+    }
+
+    @Test
     void reportRequiresPatientViewAndMedicationAccess() throws Exception {
         when(permissionService.has("PATIENT_VIEW")).thenReturn(false);
         mockMvc.perform(get("/api/prescriptions/{listId}/antibiotics", listId)

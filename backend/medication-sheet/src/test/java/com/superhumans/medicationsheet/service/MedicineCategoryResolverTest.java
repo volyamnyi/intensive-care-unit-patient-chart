@@ -44,6 +44,39 @@ class MedicineCategoryResolverTest {
         assertThat(resolver.resolveMedicine("Test").medicineCategoryName()).isNull();
     }
 
+    @Test
+    void resolvesOnlyImportedPlansFromOneSnapshotWithoutInventingExecutions() {
+        var imported = java.util.UUID.randomUUID();
+        var nativeId = java.util.UUID.randomUUID();
+        var first = catalogItem(1, "Test", 7L);
+        first.setMedicineCategoryName("Антибіотики");
+        var conflict = catalogItem(2, "Test", 8L);
+        conflict.setMedicineCategoryName("Інша");
+        when(misService.searchMedicineCatalog("")).thenReturn(List.of(first))
+                .thenReturn(List.of(first, conflict)).thenThrow(new IllegalStateException());
+        var old = plan(imported, "Finished");
+        var reopened = plan(imported, "Saved");
+        var local = plan(nativeId, "Saved");
+        var rows = List.of(old, reopened, local);
+        var ids = java.util.Set.of(imported);
+        var resolved = resolver.resolveReportCategories(rows, ids);
+        verify(misService, times(1)).searchMedicineCatalog("");
+        assertThat(resolved.get(2)).isSameAs(local);
+        assertThat(old.categoryId()).isNull();
+        var report = com.superhumans.medicationsheet.dto.AntibioticReport.from(
+                1L, null, imported, resolved, java.util.Map.of());
+        assertThat(report.cells()).hasSize(2).allMatch(c -> c.executionId() == null);
+        assertThat(report.unclassified()).isEqualTo(1);
+        assertThat(resolver.resolveReportCategories(rows, ids)).isEqualTo(rows);
+        assertThat(resolver.resolveReportCategories(rows, ids)).isEqualTo(rows);
+    }
+
+    private com.superhumans.medicationsheet.dto.AntibioticReport.Plan plan(java.util.UUID id, String status) {
+        return new com.superhumans.medicationsheet.dto.AntibioticReport.Plan(id, status, java.util.UUID.randomUUID(),
+                false, " test ", null, null, null, null, java.time.LocalDate.of(2026,1,1),
+                java.util.UUID.randomUUID(), "morning", "1", false, true, false);
+    }
+
     @BeforeEach
     void setUp() {
         resolver = new MedicineCategoryResolver(misService);

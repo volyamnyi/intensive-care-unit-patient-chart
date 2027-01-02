@@ -16,6 +16,15 @@ public record AntibioticReport(Long patientId, UUID hospitalizationId, UUID list
             String method, String regime, Long categoryId, String categoryName, LocalDate day, UUID partId,
             String period, String dose, Boolean cancelled, Boolean completed, Boolean completedFinished) {
 
+        public boolean missingCategory() {
+            return categoryId == null && (categoryName == null || categoryName.isBlank());
+        }
+
+        public Plan withCategory(Long id, String name) {
+            return new Plan(listId, listStatus, itemId, removed, medicine, method, regime, id, name,
+                    day, partId, period, dose, cancelled, completed, completedFinished);
+        }
+
         public boolean antibiotic() {
             return Long.valueOf(7).equals(categoryId) && "Антибіотики".equals(categoryName);
         }

@@ -112,10 +112,20 @@ public class PrescriptionController {
     })
     public List<PrescriptionListResponse> getByPatient(
             @Parameter(description = "Patient ID from MIS") @RequestParam Long patientId) {
+        return patientLists(patientId, false);
+    }
+
+    @GetMapping("/antibiotics/lists")
+    @PreAuthorize("@permissionService.has('PATIENT_VIEW') and @permissionService.has('MODULE_MEDICATION_ACCESS')")
+    public List<PrescriptionListResponse> antibioticLists(@RequestParam Long patientId) {
+        return patientLists(patientId, true);
+    }
+
+    private List<PrescriptionListResponse> patientLists(Long patientId, boolean includeArchive) {
         var lists = listService.getByPatient(patientId);
         if (lists.isEmpty()) return List.of();
         var imported = legacyImports.importedIds(patientId);
-        return lists.stream().filter(list -> !imported.contains(list.getId()) || "Saved".equals(list.getStatus()))
+        return lists.stream().filter(list -> includeArchive || !imported.contains(list.getId()) || "Saved".equals(list.getStatus()))
                 .map(list -> {
                     var response = prescriptionListMapper.toResponse(list);
                     response.setImported(imported.contains(list.getId()));
@@ -179,6 +189,12 @@ public class PrescriptionController {
     public AntibioticReport antibiotics(@PathVariable UUID listId) {
         PrescriptionList list = listService.getById(listId);
         var plans = listService.reportPlans(list);
+        if (plans.stream().anyMatch(AntibioticReport.Plan::missingCategory)) {
+            var imported = legacyImports.importedIds(list.getPatientId());
+            if (!imported.isEmpty()) {
+                plans = medicineCategoryResolver.resolveReportCategories(plans, imported);
+            }
+        }
         var ids = plans.stream().filter(AntibioticReport.Plan::antibiotic)
                 .map(AntibioticReport.Plan::partId).toList();
         return AntibioticReport.from(list.getPatientId(), list.getHospitalizationId(), list.getId(),

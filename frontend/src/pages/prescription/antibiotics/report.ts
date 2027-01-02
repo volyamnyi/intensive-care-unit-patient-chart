@@ -40,7 +40,12 @@ export function admissions(lists: PrescriptionList[], patientId: number) {
     const label = first.hospitalizationId
       ? 'Госпіталізація ' + first.hospitalizationId + ' · листків ' + group.length
       : 'Листок ' + first.id;
-    return { id: first.id, stay: first.hospitalizationId, label: dateLabel(first.createdAt) + ' · ' + label };
+    const imported = group.some(list => list.imported);
+    const source = imported ? (first.hospitalizationId ? 'Є імпортовані листки' :
+      first.status === 'Finished' ? 'Імпортований · Архів' : 'Імпортований · Відкритий') : '';
+    return { id: first.id, stay: first.hospitalizationId, imported,
+      label: [dateLabel(first.createdAt), source, imported && !first.hospitalizationId && first.documentName, label]
+        .filter(Boolean).join(' · ') };
   });
 }
 

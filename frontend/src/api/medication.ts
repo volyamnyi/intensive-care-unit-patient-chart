@@ -19,6 +19,8 @@ export const prescriptionApi = {
     client.post<void>(`/prescriptions/archive/${id}/reopen`, { patientId, version }),
   archive: (patientId: number | undefined, page: number, signal?: AbortSignal) =>
     client.get<ArchivePage>('/prescriptions/archive', { params: { patientId, page }, signal }),
+  antibioticLists: (patientId: number, signal?: AbortSignal) =>
+    client.get<PrescriptionList[]>('/prescriptions/antibiotics/lists', { params: { patientId }, signal }),
   antibiotics: (listId: string, signal?: AbortSignal) =>
     client.get<AntibioticSnapshot>(`/prescriptions/${listId}/antibiotics`, { signal }),
   getByPatient: (patientId: number, signal?: AbortSignal) =>

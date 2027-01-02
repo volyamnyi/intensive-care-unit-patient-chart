@@ -69,6 +69,15 @@ describe('Датовані режими антибіотикотерапії', (
     expect(admissions([list('a','x'), list('b','x'), list('c','y'), list('d',null), list('e',null), list('f','x',2)], 1)
       .map(g => g.id)).toEqual(['a','c','d','e']);
   });
+  it('offers archived and reopened imports independently without mixing patients', () => {
+    const archived = { id: 'a', patientId: 1, hospitalizationId: null, imported: true,
+      status: 'Finished', documentName: 'Листок А', createdAt: cell(1).day } as PrescriptionList;
+    const groups = admissions([archived, { ...archived, id: 'b', status: 'Saved' },
+      { ...archived, id: 'c', patientId: 2 }], 1);
+    expect(groups.map(g => g.id)).toEqual(['a', 'b']);
+    expect(groups[0].label).toContain('Імпортований · Архів · Листок А');
+    expect(groups[1].label).toContain('Імпортований · Відкритий');
+  });
   it('uses leap dates without a timezone offset', () => {
     expect(rows(cell(1, { day: '2024-02-29' }), cell(2, { day: '2024-03-01' }))[0].days).toBe(2);
   });

@@ -72,9 +72,9 @@ function PatientLists({ patient }: { patient: Patient }) {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const request = new AbortController();
-    prescriptionApi.getByPatient(patient.id, request.signal).then(({ data }) => {
+    prescriptionApi.antibioticLists(patient.id, request.signal).then(({ data }) => {
       if (request.signal.aborted) return;
-      const groups = admissions(data.filter(list => !list.imported || list.status === 'Saved'), patient.id);
+      const groups = admissions(data, patient.id);
       setOptions(groups);
       if (groups.length === 1) setId(groups[0].id);
     }).catch(() => { if (!request.signal.aborted) setFailed(true); });
@@ -122,6 +122,8 @@ function ReportLoader({ patient, admission }: Selection) {
   return <ReportView snapshot={snapshot} patient={patient} admission={admission} />;
 }
 
+const importedNote = 'Для імпортованих призначень без категорії використано довідник МІС. У фактичних дозах враховано лише підтверджені введення Supercare.';
+
 function ReportView({ snapshot, patient, admission }: Selection & { snapshot: Snapshot }) {
   const [custom, setCustom] = useState(false);
   const [from, setFrom] = useState('');
@@ -136,7 +138,7 @@ function ReportView({ snapshot, patient, admission }: Selection & { snapshot: Sn
     try {
       const { workbook } = await import('./excel');
       const file = workbook(report, {
-        patient: patient.fullName + ' · ID ' + patient.id, admission: admission.label,
+        patient: patient.fullName + ' · ID ' + patient.id, admission: admission.imported ? admission.label + '\n' + importedNote : admission.label,
         period, unclassified: snapshot.unclassified,
       });
       await file.toFile('Антибіотики_' + admission.id + (custom ? '_' + from + '_' + to : '') + '.xlsx');
@@ -160,6 +162,7 @@ function ReportView({ snapshot, patient, admission }: Selection & { snapshot: Sn
         <Download className="size-4" />{saving ? 'Формування…' : 'Експорт Excel'}
       </Button>
     </div>
+    {admission.imported && <p className="text-sm text-muted-foreground">{importedNote}</p>}
     {snapshot.unclassified > 0 && <p role="status" className="rounded-lg border p-3 text-sm">
       За весь період є призначення без підтвердженої категорії ({snapshot.unclassified}). Їх не включено у звіт.
     </p>}

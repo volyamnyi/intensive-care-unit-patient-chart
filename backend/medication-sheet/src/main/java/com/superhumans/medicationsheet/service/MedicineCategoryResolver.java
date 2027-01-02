@@ -1,5 +1,6 @@
 package com.superhumans.medicationsheet.service;
 
+import com.superhumans.medicationsheet.dto.AntibioticReport.Plan;
 import com.superhumans.mis.MisApiException;
 import com.superhumans.mis.MisService;
 import com.superhumans.mis.dto.MedicineMisDTO;
@@ -11,6 +12,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
+import java.util.HashMap;
+import java.util.stream.Collectors;
 
 /**
  * Resolves MIS catalog facts of a medicine ({@code medicineCategoryID} and
@@ -81,6 +85,35 @@ public class MedicineCategoryResolver {
             log.info("MIS knows no catalog entry named '{}' - category and package stay unknown", medicineName);
             return ResolvedMedicine.UNKNOWN;
         }
+        return match(medicineName, catalog);
+    }
+
+    // Resolve only the report snapshot. Never change stored categories or execution rules.
+    public List<Plan> resolveReportCategories(List<Plan> plans, Set<UUID> imported) {
+        var names = plans.stream().filter(p -> imported.contains(p.listId()) && p.missingCategory())
+                .map(p -> normalizeName(p.medicine())).filter(name -> !name.isEmpty()).collect(Collectors.toSet());
+        if (names.isEmpty()) return plans;
+        List<MedicineMisDTO> catalog;
+        try {
+            catalog = misService.searchMedicineCatalog("");
+        } catch (MisApiException | IllegalStateException ex) {
+            log.warn("MIS medicine catalog unavailable for imported prescription report");
+            return plans;
+        }
+        if (catalog == null || catalog.isEmpty()) return plans;
+        var matches = catalog.stream().filter(m -> names.contains(normalizeName(m.getName())))
+                .collect(Collectors.groupingBy(m -> normalizeName(m.getName())));
+        var resolved = new HashMap<String, ResolvedMedicine>();
+        matches.forEach((name, entries) -> resolved.put(name, match(name, entries)));
+        return plans.stream().map(p -> {
+            if (!imported.contains(p.listId()) || !p.missingCategory()) return p;
+            var category = resolved.get(normalizeName(p.medicine()));
+            if (category == null || category.medicineCategoryName() == null) return p;
+            return p.withCategory(category.medicineCategoryId(), category.medicineCategoryName());
+        }).toList();
+    }
+
+    private static ResolvedMedicine match(String medicineName, List<MedicineMisDTO> catalog) {
         String wanted = normalizeName(medicineName);
         Set<Long> categories = new LinkedHashSet<>();
         Set<String> categoryNames = new LinkedHashSet<>();
