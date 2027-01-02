@@ -26,10 +26,19 @@ export const rangeLabel = (range?: Range, linked = true) => range
   ? dateLabel(range.from) + ' – ' + dateLabel(range.to)
   : linked ? 'Вся госпіталізація' : 'Весь листок';
 
-export function admissions(lists: PrescriptionList[], patientId: number) {
-  const groups = new Map<string, PrescriptionList[]>();
+export type ReportList = Pick<PrescriptionList, 'id' | 'patientId' | 'hospitalizationId' | 'imported' | 'status' | 'documentName' | 'createdAt'>;
+
+export function patientKey(id: unknown): string {
+  if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) return String(id);
+  if (typeof id === 'string' && /^[1-9][0-9]*$/.test(id) && Number.isSafeInteger(Number(id))) return id;
+  throw new Error('Invalid patient ID');
+}
+
+export function admissions(lists: ReportList[], patientId: number) {
+  const groups = new Map<string, ReportList[]>();
+  const patient = patientKey(patientId);
   for (const list of lists) {
-    if (list.patientId !== patientId) continue;
+    if (patientKey(list.patientId) !== patient) continue;
     const key = list.hospitalizationId ? 'stay:' + list.hospitalizationId : 'list:' + list.id;
     const group = groups.get(key) ?? [];
     group.push(list);
@@ -43,7 +52,7 @@ export function admissions(lists: PrescriptionList[], patientId: number) {
     const imported = group.some(list => list.imported);
     const source = imported ? (first.hospitalizationId ? 'Є імпортовані листки' :
       first.status === 'Finished' ? 'Імпортований · Архів' : 'Імпортований · Відкритий') : '';
-    return { id: first.id, stay: first.hospitalizationId, imported,
+    return { id: first.id, stay: first.hospitalizationId ?? null, imported,
       label: [dateLabel(first.createdAt), source, imported && !first.hospitalizationId && first.documentName, label]
         .filter(Boolean).join(' · ') };
   });

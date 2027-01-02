@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { PatientDto } from '@/types/core';
-import { admissions, buildReport, dateLabel, headers, rangeLabel } from './report';
+import { admissions, buildReport, dateLabel, headers, patientKey, rangeLabel, type ReportList } from './report';
 import type { AntibioticSnapshot as Snapshot } from '@/types/medication';
 import { ReportCharts } from './ReportCharts';
 
@@ -65,6 +65,32 @@ function PatientSearch({ select }: { select: (patient: Patient) => void }) {
   </section>;
 }
 
+async function loadAdmissions(patientId: number, signal: AbortSignal) {
+  const patient = patientKey(patientId);
+  const id = Number(patient);
+  const { data } = await prescriptionApi.antibioticLists(id, signal);
+  const lists = new Map<string, ReportList>();
+  function add(list: ReportList) {
+    if (patientKey(list.patientId) !== patient) throw new Error('Patient mismatch');
+    const key = list.id.toLowerCase();
+    if (!lists.has(key)) lists.set(key, list);
+  }
+  data.forEach(add);
+
+  // A working-list-only response does not establish that the archive is empty.
+  if (!data.some(list => list.imported && list.status === 'Finished')) {
+    for (let page = 0; !signal.aborted; page++) {
+      const { data: archive } = await prescriptionApi.archive(id, page, signal);
+      for (const sheet of archive.sheets) {
+        add({ ...sheet, hospitalizationId: null, imported: true, status: 'Finished' });
+      }
+      if (!archive.hasMore) break;
+      if (!archive.sheets.length) throw new Error('Incomplete archive page');
+    }
+  }
+  return admissions([...lists.values()], id);
+}
+
 function PatientLists({ patient }: { patient: Patient }) {
   const [options, setOptions] = useState<Admission[]>();
   const [id, setId] = useState('');
@@ -72,9 +98,8 @@ function PatientLists({ patient }: { patient: Patient }) {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const request = new AbortController();
-    prescriptionApi.antibioticLists(patient.id, request.signal).then(({ data }) => {
+    loadAdmissions(patient.id, request.signal).then(groups => {
       if (request.signal.aborted) return;
-      const groups = admissions(data, patient.id);
       setOptions(groups);
       if (groups.length === 1) setId(groups[0].id);
     }).catch(() => { if (!request.signal.aborted) setFailed(true); });
@@ -111,7 +136,8 @@ function ReportLoader({ patient, admission }: Selection) {
     const request = new AbortController();
     prescriptionApi.antibiotics(admission.id, request.signal).then(({ data }) => {
       if (request.signal.aborted) return;
-      if (data.patientId !== patient.id || data.hospitalizationId !== admission.stay || data.listId !== admission.id) {
+      if (patientKey(data.patientId) !== patientKey(patient.id) || (data.hospitalizationId ?? null) !== admission.stay
+          || data.listId.toLowerCase() !== admission.id.toLowerCase()) {
         setFailed(true);
       } else setSnapshot(data);
     }).catch(() => { if (!request.signal.aborted) setFailed(true); });
